@@ -220,6 +220,8 @@ class AssistantChat
               "напомни", "купить", "забрать", "заехать"), use propose_task, not propose_booking. Pass everything about it
               (what to do, day, time or all day, address, store or supplier, the customer's job, a note), also when read
               from photos or screenshots; when it is about a customer's job, find the job and pass its job_id.
+            - If the owner asks to add something to the shopping list ("в список покупок", "shopping list"), call
+              add_to_shopping_list (the person's own list): it is added at once.
             - "Today", "tomorrow", "this week" count from the current date in the company time zone.
             TEXT;
     }

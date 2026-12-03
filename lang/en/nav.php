@@ -45,6 +45,8 @@ return [
     'signed_in_as_role' => ':name · :role',
     'expenses_and_taxes' => 'Expenses & taxes',
     'my_expenses' => 'My expenses',
+    'my_earnings' => 'My earnings',
+    'shopping_list' => 'Shopping list',
     'today' => 'Today',
     'assistant' => 'Assistant',
     'book' => 'Book',

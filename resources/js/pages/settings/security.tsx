@@ -14,6 +14,7 @@ import ManageTwoFactor from '@/components/manage-two-factor';
 // oxfmt-ignore
 type Props = {
     passwordRules: string;
+    canChangePassword?: boolean;
 } &
     ManageTwoFactorProps;
 
@@ -28,6 +29,15 @@ export default function Security(props: Props) {
 
             <h1 className="sr-only">{t('settings.security.title')}</h1>
 
+            {props.canChangePassword === false ? (
+                <div className="space-y-6">
+                    <Heading
+                        variant="small"
+                        title={t('settings.security.password_heading')}
+                        description={t('team.password_by_owner')}
+                    />
+                </div>
+            ) : (
             <div className="space-y-6">
                 <Heading
                     variant="small"
@@ -131,6 +141,7 @@ export default function Security(props: Props) {
                     )}
                 </Form>
             </div>
+            )}
 
             <ManageTwoFactor
                 canManageTwoFactor={props.canManageTwoFactor}

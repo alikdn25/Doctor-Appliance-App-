@@ -29,6 +29,7 @@ export type JobMyExpenses = {
         spent_on: string;
         by: string | null;
         can_edit: boolean;
+        paid_by_technician?: boolean;
     }[];
 };
 
@@ -55,12 +56,15 @@ export function JobMyExpensesSection({
     const [lines, setLines] = useState<Line[]>([emptyLine()]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    // The technician paid it: paid back with the payout (Team → Payouts).
+    const [paidByTechnician, setPaidByTechnician] = useState(false);
 
     const close = () => {
         setAdding(false);
         setEditing(null);
         setLines([emptyLine()]);
         setError(null);
+        setPaidByTechnician(false);
     };
     const setLine = (index: number, patch: Partial<Line>) =>
         setLines((all) =>
@@ -77,11 +81,20 @@ export function JobMyExpensesSection({
     const submit = (e: FormEvent) => {
         e.preventDefault();
         if (editing === null) {
-            router.post(storeExpenses(jobId).url, { lines }, options);
+            router.post(
+                storeExpenses(jobId).url,
+                {
+                    lines: lines.map((line) => ({
+                        ...line,
+                        paid_by_technician: paidByTechnician,
+                    })),
+                },
+                options,
+            );
         } else {
             router.put(
                 updateExpense({ job: jobId, expense: editing }).url,
-                lines[0],
+                { ...lines[0], paid_by_technician: paidByTechnician },
                 options,
             );
         }
@@ -90,6 +103,7 @@ export function JobMyExpensesSection({
         setEditing(line.id);
         setAdding(true);
         setError(null);
+        setPaidByTechnician(line.paid_by_technician === true);
         setLines([
             {
                 description: line.description,
@@ -160,6 +174,14 @@ export function JobMyExpensesSection({
                         >
                             <span className="min-w-0 flex-1">
                                 {line.description}
+                                {line.paid_by_technician && (
+                                    <span
+                                        className="block text-xs font-medium text-primary"
+                                        data-test="paid-by-technician"
+                                    >
+                                        {t('expenses.job_block.paid_by_technician')}
+                                    </span>
+                                )}
                                 {line.by && (
                                     <span className="block text-xs text-muted-foreground">
                                         {t('expenses.job_block.by', {
@@ -282,6 +304,18 @@ export function JobMyExpensesSection({
                             )}
                         </div>
                     )}
+                    <label className="flex min-h-11 items-center gap-2">
+                        <input
+                            type="checkbox"
+                            className="size-5 accent-primary"
+                            checked={paidByTechnician}
+                            onChange={(e) =>
+                                setPaidByTechnician(e.target.checked)
+                            }
+                            data-test="job-my-expenses-paid-by-technician"
+                        />
+                        {t('expenses.job_block.paid_by_technician')}
+                    </label>
                     <InputError message={error ?? undefined} />
                     <div className="grid grid-cols-2 gap-2">
                         <Button type="button" variant="outline" onClick={close}>

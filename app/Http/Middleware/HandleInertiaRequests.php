@@ -157,6 +157,9 @@ class HandleInertiaRequests extends Middleware
                 // Data protection: Deleted items (office), the change log and the booking bot (Owner).
                 'viewTrash' => $user->hasRole(UserRole::Owner, UserRole::Admin),
                 'viewChangeLog' => $user->hasRole(UserRole::Owner),
+                // December 3 task: a technician's My earnings, everyone's own Shopping list.
+                'viewEarnings' => $user->hasRole(UserRole::Technician),
+                'useShoppingList' => true,
             ],
             'unreadNotifications' => $user->unreadNotifications()->count(),
         ];

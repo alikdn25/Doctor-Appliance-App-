@@ -763,4 +763,9 @@ return [
         'no_payment' => 'The card payment was not found. Try again.',
         'closed' => 'Job #:number closed',
     ],
+
+    // A technician closed their job: push to the Owners.
+    'closed_by_technician' => [
+        'title' => 'Job #:number closed by :name — :amount',
+    ],
 ];

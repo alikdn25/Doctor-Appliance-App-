@@ -48,14 +48,15 @@ test('an owner can invite a new person', function () {
     $this->post(route('team.store'), [
         'name' => 'Tom Tech',
         'email' => 'Tom@Example.com',
-        'role' => 'technician',
+        // Technicians get the password the Owner sets (December 3); other roles are still invited by email.
+        'role' => 'admin',
         'brand_ids' => [$brand->id],
     ])->assertRedirect(route('team.index'));
 
     $user = User::where('email', 'tom@example.com')->sole();
     $membership = membershipOf($user, $this->company);
 
-    expect($membership->role)->toBe(UserRole::Technician)
+    expect($membership->role)->toBe(UserRole::Admin)
         ->and(DB::table('brand_user')->where('user_id', $user->id)->pluck('brand_id')->all())->toBe([$brand->id])
         ->and(AuditLog::where('action', 'member.added')->exists())->toBeTrue();
 
@@ -71,7 +72,8 @@ test('new staff can receive usable credentials when mail is unavailable', functi
     ])->assertSessionHasNoErrors()->assertRedirect(route('team.index'));
     $user = User::where('email', 'manual@example.com')->sole();
     expect(Hash::check('Technician-password-123!', $user->password))->toBeTrue()
-        ->and($user->hasVerifiedEmail())->toBeFalse();
+        // The Owner set the technician's password: no email step.
+        ->and($user->hasVerifiedEmail())->toBeTrue();
     Notification::assertNothingSent();
     $this->post(route('logout'));
     $this->post(route('login.store'), ['email' => $user->email, 'password' => 'Technician-password-123!'])->assertRedirect(route('jobs.mine', absolute: false));
@@ -210,7 +212,7 @@ test('removing a member keeps the user account and their other companies', funct
 });
 
 test('an invitation can be sent again until the person signs in', function () {
-    $this->post(route('team.store'), ['name' => 'New', 'email' => 'new@example.com', 'role' => 'technician']);
+    $this->post(route('team.store'), ['name' => 'New', 'email' => 'new@example.com', 'role' => 'admin']);
     $user = User::where('email', 'new@example.com')->sole();
     $membership = membershipOf($user, $this->company);
 
@@ -222,7 +224,7 @@ test('an invitation can be sent again until the person signs in', function () {
 });
 
 test('the invitation link lets the new member set a password', function () {
-    $this->post(route('team.store'), ['name' => 'New', 'email' => 'new@example.com', 'role' => 'technician']);
+    $this->post(route('team.store'), ['name' => 'New', 'email' => 'new@example.com', 'role' => 'admin']);
     $user = User::where('email', 'new@example.com')->sole();
 
     Notification::assertSentTo($user, MemberInvited::class, function (MemberInvited $notification) use ($user) {

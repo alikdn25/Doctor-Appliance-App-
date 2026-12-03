@@ -12,11 +12,13 @@ use App\Models\Brand;
 use App\Models\Membership;
 use App\Notifications\MemberInvited;
 use App\Support\AccountEmail;
+use App\Support\PhoneNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -51,6 +53,7 @@ class TeamController extends Controller
                 'user_id' => $m->user_id,
                 'name' => $m->user->name,
                 'email' => $m->user->email,
+                'phone' => $m->user->phone ? PhoneNumber::display($m->user->phone) : null,
                 'role' => $m->role->value,
                 'role_label' => $m->role->label(),
                 'is_active' => $m->is_active,
@@ -59,11 +62,15 @@ class TeamController extends Controller
                 'invitation_pending' => $m->user->last_login_at === null && in_array($m->user->email, $pendingEmails, true),
                 'is_self' => $m->user_id === $request->user()->id,
                 'can_manage' => $request->user()->can('update', $m),
+                // Owner: Reset password of a technician, and the technician's Payouts.
+                'can_reset_password' => $request->user()->hasRole(UserRole::Owner) && $m->role === UserRole::Technician && $m->user_id !== $request->user()->id,
+                'can_view_payouts' => $request->user()->can('managePayouts') && $m->role === UserRole::Technician,
             ]);
 
         return Inertia::render('team/index', [
             'members' => $members,
-            'roles' => $request->user()->hasRole(UserRole::Owner) ? UserRole::assignableOptions() : [['value' => UserRole::Technician->value, 'label' => UserRole::Technician->label()]],
+            // Only the Owner adds people now: technicians get the password the Owner sets.
+            'roles' => $request->user()->hasRole(UserRole::Owner) ? UserRole::assignableOptions() : [],
             'brands' => Brand::query()->orderBy('name')->get(['id', 'name']),
             'emailAvailable' => AccountEmail::deliveryEnabled(),
         ]);
@@ -78,6 +85,7 @@ class TeamController extends Controller
             $request->role(),
             $request->brandIds(),
             $request->validated('password'),
+            $request->phone(),
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('team.added')]);
@@ -105,6 +113,27 @@ class TeamController extends Controller
         $remove->handle($membership);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('team.removed')]);
+
+        return to_route('team.index');
+    }
+
+    /**
+     * The Owner sets a new password for a technician (technicians never change it themselves).
+     */
+    public function resetPassword(Request $request, Membership $membership): RedirectResponse
+    {
+        Gate::authorize('update', $membership);
+        abort_unless($request->user()->hasRole(UserRole::Owner) && $membership->role === UserRole::Technician, 403);
+
+        $data = $request->validate(['password' => ['required', 'string', 'confirmed', PasswordRule::defaults()]]);
+
+        $user = $membership->user;
+        $user->forceFill(['password' => $data['password'], 'email_verified_at' => $user->email_verified_at ?? now()])->save();
+        // Signed in elsewhere with the old password: those sessions end.
+        DB::table('sessions')->where('user_id', $user->id)->delete();
+        Password::broker()->deleteToken($user);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('team.password_reset_done', ['name' => $user->name])]);
 
         return to_route('team.index');
     }

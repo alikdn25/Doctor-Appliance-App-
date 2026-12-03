@@ -85,6 +85,7 @@ use App\Http\Controllers\Onboarding\CompanyController as OnboardingCompanyContro
 use App\Http\Controllers\Parts\PartsController;
 use App\Http\Controllers\Parts\SupplierController;
 use App\Http\Controllers\PaymentWebhookController;
+use App\Http\Controllers\Payouts\PayoutController;
 use App\Http\Controllers\PublicDocumentController;
 use App\Http\Controllers\PushActionController;
 use App\Http\Controllers\Reports\ReportController;
@@ -93,6 +94,7 @@ use App\Http\Controllers\SelfBookingController;
 use App\Http\Controllers\ServiceWorkerController;
 use App\Http\Controllers\Settings\DictationLanguageController;
 use App\Http\Controllers\Settings\MenuModeController;
+use App\Http\Controllers\Shopping\ShoppingListController;
 use App\Http\Controllers\SmsAssistController;
 use App\Http\Controllers\SmsInboxController;
 use App\Http\Controllers\SmsWebhookController;
@@ -444,6 +446,14 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::inertia('dev/ui', 'dev/ui')->name('dev.ui');
         }
 
+        // Each person's own shopping list (December 3 task).
+        Route::get('shopping-list', [ShoppingListController::class, 'index'])->name('shopping-list.index');
+        Route::post('shopping-list', [ShoppingListController::class, 'store'])->name('shopping-list.store');
+        Route::post('shopping-list/clear-bought', [ShoppingListController::class, 'clearBought'])->name('shopping-list.clear-bought');
+        Route::patch('shopping-list/{item}', [ShoppingListController::class, 'update'])->name('shopping-list.update');
+        Route::delete('shopping-list/{item}', [ShoppingListController::class, 'destroy'])->name('shopping-list.destroy');
+        // A technician's share and payouts, view only (December 3 task).
+        Route::get('my-earnings', [PayoutController::class, 'earnings'])->name('earnings.index');
         Route::put('settings/menu-mode', MenuModeController::class)->name('menu-mode.update');
         Route::put('settings/dictation-language', DictationLanguageController::class)->name('dictation-language.update');
         Route::get('expenses-and-taxes', ExpensesHubController::class)->name('expenses-hub');
@@ -507,6 +517,11 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('team/{membership}/transfer-jobs', [MemberTransitionController::class, 'transfer'])->name('team.transfer-jobs');
             Route::post('team/{membership}/replace', [MemberTransitionController::class, 'replace'])->middleware('throttle:6,1')->name('team.replace');
             Route::delete('team/{membership}', [TeamController::class, 'destroy'])->name('team.destroy');
+            // Payouts of a technician (Owner only).
+            Route::get('team/{membership}/payouts', [PayoutController::class, 'show'])->name('team.payouts');
+            Route::put('team/{membership}/payouts/jobs/{job}', [PayoutController::class, 'share'])->name('team.payouts.share');
+            Route::post('team/{membership}/payouts', [PayoutController::class, 'store'])->name('team.payouts.store');
+            Route::put('team/{membership}/password', [TeamController::class, 'resetPassword'])->middleware('throttle:10,1')->name('team.reset-password');
             Route::post('team/{membership}/resend-invitation', [TeamController::class, 'resendInvitation'])
                 ->middleware('throttle:6,1')
                 ->name('team.resend-invitation');

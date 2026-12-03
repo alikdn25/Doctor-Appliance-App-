@@ -22,11 +22,11 @@ class BusinessExpense extends Model
 
     use BelongsToCompany, RecordsChanges, SoftDeletes;
 
-    protected $fillable = ['category_id', 'service_job_id', 'spent_on', 'description', 'merchant', 'amount', 'tax_amount', 'taxes', 'notes'];
+    protected $fillable = ['category_id', 'service_job_id', 'spent_on', 'description', 'merchant', 'amount', 'tax_amount', 'taxes', 'notes', 'paid_by_technician'];
 
     protected function casts(): array
     {
-        return ['spent_on' => 'date:Y-m-d', 'amount' => 'integer', 'tax_amount' => 'integer', 'taxes' => 'array'];
+        return ['spent_on' => 'date:Y-m-d', 'amount' => 'integer', 'tax_amount' => 'integer', 'taxes' => 'array', 'paid_by_technician' => 'boolean'];
     }
 
     public function total(): int

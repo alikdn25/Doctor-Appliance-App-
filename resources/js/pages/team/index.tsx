@@ -1,12 +1,14 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     ArrowRightLeft,
+    KeyRound,
     Mail,
     MoreHorizontal,
     Pencil,
     Plus,
     Trash2,
     UserRoundPen,
+    Wallet,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
@@ -36,7 +38,15 @@ import {
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useTrans } from '@/lib/i18n';
-import { destroy, index, resendInvitation, store, update } from '@/routes/team';
+import {
+    destroy,
+    index,
+    payouts,
+    resendInvitation,
+    resetPassword,
+    store,
+    update,
+} from '@/routes/team';
 import type { Option } from '@/types';
 
 type Member = {
@@ -44,6 +54,7 @@ type Member = {
     user_id: number;
     name: string;
     email: string;
+    phone: string | null;
     role: string;
     role_label: string;
     is_active: boolean;
@@ -52,6 +63,8 @@ type Member = {
     invitation_pending: boolean;
     is_self: boolean;
     can_manage: boolean;
+    can_reset_password: boolean;
+    can_view_payouts: boolean;
 };
 
 type Props = {
@@ -64,6 +77,7 @@ type Props = {
 type MemberForm = {
     name: string;
     email: string;
+    phone: string;
     role: string;
     is_active: boolean;
     shows_in_calendar: boolean;
@@ -91,6 +105,7 @@ export default function TeamIndex({
     const form = useForm<MemberForm>({
         name: '',
         email: '',
+        phone: '',
         role: 'technician',
         is_active: true,
         shows_in_calendar: true,
@@ -100,12 +115,28 @@ export default function TeamIndex({
     });
     const errors = form.errors as Record<string, string | undefined>;
 
-    const openCreate = () => {
+    const openCreate = (role = 'technician') => {
         setEditing(null);
         form.reset();
+        form.setData('role', role);
         form.clearErrors();
         setOpen(true);
     };
+    const canAddTechnician = roles.some((r) => r.value === 'technician');
+    const passwordForm = useForm({ password: '', password_confirmation: '' });
+    const [resetting, setResetting] = useState<Member | null>(null);
+    const submitReset = (e: FormEvent) => {
+        e.preventDefault();
+        if (!resetting) return;
+        passwordForm.put(resetPassword(resetting.id).url, {
+            preserveScroll: true,
+            onSuccess: () => {
+                passwordForm.reset();
+                setResetting(null);
+            },
+        });
+    };
+    const needsPassword = !emailAvailable || form.data.role === 'technician';
 
     const openEdit = (member: Member) => {
         setEditing(member);
@@ -113,6 +144,7 @@ export default function TeamIndex({
         form.setData({
             name: member.name,
             email: member.email,
+            phone: member.phone ?? '',
             role: member.role,
             is_active: member.is_active,
             shows_in_calendar: member.shows_in_calendar,
@@ -171,9 +203,30 @@ export default function TeamIndex({
                     title={t('team.title')}
                     description={t('team.description')}
                     actions={
-                        <Button onClick={openCreate}>
-                            <Plus /> {t('team.add')}
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                            {canAddTechnician && (
+                                <Button
+                                    onClick={() => openCreate('technician')}
+                                    data-test="add-technician"
+                                >
+                                    <Plus /> {t('team.add_technician')}
+                                </Button>
+                            )}
+                            {roles.length > 0 && (
+                                <Button
+                                    variant="outline"
+                                    onClick={() =>
+                                        openCreate(
+                                            roles.find(
+                                                (r) => r.value !== 'technician',
+                                            )?.value ?? 'technician',
+                                        )
+                                    }
+                                >
+                                    <Plus /> {t('team.add')}
+                                </Button>
+                            )}
+                        </div>
                     }
                 />
 
@@ -218,8 +271,24 @@ export default function TeamIndex({
                                     {member.email.endsWith('@retired.invalid')
                                         ? t('team.retired_login')
                                         : member.email}{' '}
+                                    {member.phone ? `· ${member.phone} ` : ''}
                                     · {brandNames(member.brand_ids)}
                                 </div>
+                                {member.can_view_payouts && (
+                                    <Button
+                                        asChild
+                                        variant="outline"
+                                        size="sm"
+                                        className="mt-2 mr-2"
+                                    >
+                                        <Link
+                                            href={payouts(member.id).url}
+                                            data-test="member-payouts"
+                                        >
+                                            <Wallet /> {t('team.payouts')}
+                                        </Link>
+                                    </Button>
+                                )}
                                 {/* Transfer: tick this person's jobs and give them to someone else. */}
                                 {member.is_active &&
                                     !worksAlone &&
@@ -282,6 +351,19 @@ export default function TeamIndex({
                                             >
                                                 <UserRoundPen />{' '}
                                                 {t('team.replace_technician')}
+                                            </DropdownMenuItem>
+                                        )}
+                                        {member.can_reset_password && (
+                                            <DropdownMenuItem
+                                                onSelect={() => {
+                                                    passwordForm.reset();
+                                                    passwordForm.clearErrors();
+                                                    setResetting(member);
+                                                }}
+                                                data-test="member-reset-password"
+                                            >
+                                                <KeyRound />{' '}
+                                                {t('team.reset_password')}
                                             </DropdownMenuItem>
                                         )}
                                         {member.invitation_pending && (
@@ -387,8 +469,28 @@ export default function TeamIndex({
                                         required
                                     />
                                 </FormField>
-                                {!emailAvailable && (
+                                <FormField
+                                    id="phone"
+                                    label={t('team.phone')}
+                                    error={errors.phone}
+                                >
+                                    <Input
+                                        id="phone"
+                                        type="tel"
+                                        inputMode="tel"
+                                        value={form.data.phone}
+                                        onChange={(e) =>
+                                            form.setData('phone', e.target.value)
+                                        }
+                                    />
+                                </FormField>
+                                {needsPassword && (
                                     <>
+                                        {form.data.role === 'technician' && (
+                                            <p className="text-xs text-muted-foreground">
+                                                {t('team.technician_password_hint')}
+                                            </p>
+                                        )}
                                         <FormField
                                             id="password"
                                             label={t('team.initial_password')}
@@ -525,10 +627,67 @@ export default function TeamIndex({
                             {editing
                                 ? t('common.save')
                                 : t(
-                                      emailAvailable
+                                      emailAvailable && !needsPassword
                                           ? 'team.send_invitation'
                                           : 'team.add_without_email',
                                   )}
+                        </Button>
+                    </form>
+                </DialogContent>
+            </Dialog>
+            <Dialog
+                open={resetting !== null}
+                onOpenChange={(o) => !o && setResetting(null)}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>{t('team.reset_password')}</DialogTitle>
+                        <DialogDescription>
+                            {t('team.reset_password_hint', {
+                                name: resetting?.name ?? '',
+                            })}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={submitReset} className="grid gap-4">
+                        <FormField
+                            id="reset_password"
+                            label={t('team.new_password')}
+                            error={passwordForm.errors.password}
+                        >
+                            <Input
+                                id="reset_password"
+                                type="password"
+                                autoComplete="new-password"
+                                value={passwordForm.data.password}
+                                onChange={(e) =>
+                                    passwordForm.setData(
+                                        'password',
+                                        e.target.value,
+                                    )
+                                }
+                                required
+                            />
+                        </FormField>
+                        <FormField
+                            id="reset_password_confirmation"
+                            label={t('team.confirm_password')}
+                        >
+                            <Input
+                                id="reset_password_confirmation"
+                                type="password"
+                                autoComplete="new-password"
+                                value={passwordForm.data.password_confirmation}
+                                onChange={(e) =>
+                                    passwordForm.setData(
+                                        'password_confirmation',
+                                        e.target.value,
+                                    )
+                                }
+                                required
+                            />
+                        </FormField>
+                        <Button type="submit" disabled={passwordForm.processing}>
+                            {t('common.save')}
                         </Button>
                     </form>
                 </DialogContent>

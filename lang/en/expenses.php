@@ -44,6 +44,7 @@ return [
     'other_category' => 'Other',
     'job_line_default' => 'Expenses for job #:number',
     'job_block' => [
+        'paid_by_technician' => 'Paid by technician',
         'title' => 'My expenses',
         'hint' => 'What you paid yourself for this job (parts, parking). Never shown to the customer. Each line is also in Expenses & taxes.',
         'empty' => 'No expenses for this job.',

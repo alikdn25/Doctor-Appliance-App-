@@ -422,6 +422,17 @@ class ServiceJob extends Model
     }
 
     /**
+     * Jobs the person is assigned to (any visit, or the job's own technicians), whatever their role.
+     *
+     * @param  Builder<ServiceJob>  $query
+     */
+    public function scopeAssignedTo(Builder $query, User $user): void
+    {
+        $query->where(fn (Builder $q) => $q->whereHas('assignees', fn (Builder $a) => $a->where('users.id', $user->id))
+            ->orWhere(fn (Builder $legacy) => $legacy->where('assignment_is_explicit', false)->whereHas('visits.assignees', fn (Builder $a) => $a->where('users.id', $user->id))));
+    }
+
+    /**
      * Jobs the user may see: jobs they are assigned to (any visit), plus every job of their
      * brands for the office (Owner, Admin). An office user limited to some brands sees only those.
      *
