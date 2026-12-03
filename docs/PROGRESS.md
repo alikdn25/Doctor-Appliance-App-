@@ -3141,3 +3141,16 @@ previous commit for messages). Changes to the deploy steps now apply in the same
 - Tests: `PrivateDiskPermissionsTest` (sudo line, re-run guard before composer); checked by hand in a scratch clone
   with stubbed php/composer/npm: the new script runs once, no loop. Note: the first deploy of this change still runs
   the old script; the re-run starts from the next deploy.
+
+## Part on New job, duration from the window (December 3, 2026)
+
+✅ New job / Edit job (jobs/form) has the "+ Add part" block (BookingParts, as on Book customer): name, part number,
+supplier, several parts. Saved on the job and listed at once under Parts → To order.
+✅ Edit job shows the job's parts; a row changes that part's name, number and supplier (its status stays), a new row
+is a new part to order, a removed row removes the part (`JobParts::sync`). A form without a parts list leaves them.
+✅ Own time: "Estimated duration (min)" is the length of the window (8:00–10:00 → 120, 8:30–10:30 → 120), set when
+"Custom time" opens and again on every change of the start or the end (`lib/window-duration.ts`).
+
+- Tests: `JobFormPartsTest` (New job → Parts to order, edit shows/changes/adds/removes, another company's part id
+  is ignored), `tests/js/window-duration.test.ts`.
+- No migration. Next: deploy.

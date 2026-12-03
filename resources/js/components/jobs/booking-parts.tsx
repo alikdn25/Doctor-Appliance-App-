@@ -3,6 +3,8 @@ import { Input } from '@/components/ui/input';
 import { useTrans } from '@/lib/i18n';
 
 export type BookingPart = {
+    /** A part already on the job (edit form). */
+    id?: number;
     name: string;
     part_number: string;
     supplier: string;

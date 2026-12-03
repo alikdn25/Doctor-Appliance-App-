@@ -23,6 +23,8 @@ import { FormField } from '@/components/form-field';
 import InputError from '@/components/input-error';
 import type { ApplianceItem, Assignable } from '@/components/jobs/types';
 import { applianceTitle } from '@/components/jobs/types';
+import { BookingParts } from '@/components/jobs/booking-parts';
+import type { BookingPart } from '@/components/jobs/booking-parts';
 import { VisitFields } from '@/components/jobs/visit-fields';
 import { CustomerAvatar } from '@/components/customers/customer-avatar';
 import type { AvatarIcon } from '@/components/customers/customer-avatar';
@@ -39,6 +41,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompanyTime } from '@/lib/datetime';
 import { useTrans } from '@/lib/i18n';
+import { withWindowDuration } from '@/lib/window-duration';
 import { usePhone } from '@/lib/phone';
 import { duplicates } from '@/routes/customers';
 import { index, lookup, show, store, update } from '@/routes/jobs';
@@ -103,6 +106,7 @@ type JobData = {
     visit_type: string;
     previous_job_id: number | null;
     bring_items: BringItem[];
+    parts: BookingPart[];
 };
 
 type NewAppliance = {
@@ -118,6 +122,7 @@ type FormData = {
     visit_type: string;
     previous_job_id: number | null;
     bring_items: BringItem[];
+    parts: BookingPart[];
     lead_source: string;
     description: string;
     notes: string;
@@ -228,6 +233,7 @@ export default function JobForm({
         visit_type: job?.visit_type ?? 'new_diagnosis',
         previous_job_id: job?.previous_job_id ?? null,
         bring_items: job?.bring_items ?? [],
+        parts: job?.parts ?? [],
         lead_source: job?.lead_source ?? initialCustomer?.lead_source ?? '',
         description: job?.description ?? '',
         notes: job?.notes ?? '',
@@ -1560,6 +1566,21 @@ export default function JobForm({
                     </FormField>
                 </section>
 
+                {/* "+ Add part" (December 3 task): saved on the job, listed under Parts → To order. */}
+                <section
+                    className="space-y-3 rounded-lg border p-4"
+                    data-test="job-parts"
+                >
+                    <h2 className="text-base font-medium">
+                        {t('jobs.form.parts')}
+                    </h2>
+                    <BookingParts
+                        value={data.parts}
+                        onChange={(parts) => form.setData('parts', parts)}
+                    />
+                    {errors.parts && <InputError message={errors.parts} />}
+                </section>
+
                 {/* When (UX-REDESIGN §7.2): day and arrival-window chips; "Later" = Needs scheduling. */}
                 {!editing && (
                     <section
@@ -1687,7 +1708,18 @@ export default function JobForm({
                                 <button
                                     type="button"
                                     className="min-h-11 text-sm font-medium text-link"
-                                    onClick={() => setCustomTime(!customTime)}
+                                    onClick={() => {
+                                        // Own time: the duration follows the window (8:00–10:00 → 120).
+                                        if (!customTime) {
+                                            setVisit(
+                                                withWindowDuration(
+                                                    data.visit,
+                                                    {},
+                                                ),
+                                            );
+                                        }
+                                        setCustomTime(!customTime);
+                                    }}
                                 >
                                     {t(
                                         customTime

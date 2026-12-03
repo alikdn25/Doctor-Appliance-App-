@@ -61,6 +61,53 @@ class JobParts
     }
 
     /**
+     * The parts list of the job form (edit): rows with an id change that part's name, number and supplier (its
+     * status stays), rows without one are new parts to order, and parts left out of the list are removed.
+     *
+     * @param  list<array{id: ?int, name: string, part_number: ?string, supplier_id: ?int, supplier_name: ?string}>  $rows
+     */
+    public static function sync(ServiceJob $job, array $rows, ?User $user): void
+    {
+        $existing = $job->parts()->get()->keyBy('id');
+        $kept = [];
+        $changed = false;
+
+        DB::transaction(function () use ($job, $rows, $user, $existing, &$kept, &$changed) {
+            foreach ($rows as $row) {
+                $part = $row['id'] !== null ? $existing->get($row['id']) : null;
+
+                if ($part === null) {
+                    self::add($job, $row, $user);
+
+                    continue;
+                }
+
+                $kept[] = $part->id;
+                $part->name = $row['name'];
+                if ($row['part_number'] !== $part->part_number) {
+                    $part->part_number = $row['part_number'];
+                    $part->number_unverified = false;
+                }
+                $changed = $changed || $part->supplier_id !== $row['supplier_id'];
+                $part->supplier_id = $row['supplier_id'];
+                $part->supplier_name = $row['supplier_name'];
+                $part->save();
+            }
+
+            foreach ($existing as $id => $part) {
+                if (! in_array($id, $kept, true)) {
+                    $part->delete();
+                    $changed = true;
+                }
+            }
+        });
+
+        if ($changed) {
+            self::changed($job, $user);
+        }
+    }
+
+    /**
      * Bought (on hand at once), Ordered (waits, with today's date) or Arrived (on hand).
      */
     public static function move(JobPart $part, string $to, ?User $user): ?JobStatus

@@ -362,6 +362,7 @@ return [
     ],
 
     'form' => [
+        'parts' => 'Parts',
         'customer_details' => 'Customer details (name and phone)',
         'changes_apply_to_all' => 'Changes apply to all of :name’s jobs.',
         'edit_address' => 'Edit address',
