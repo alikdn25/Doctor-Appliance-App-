@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Billing\SendDocument;
 use App\Enums\UserRole;
 use App\Mail\DocumentMail;
 use App\Models\Company;
@@ -7,6 +8,7 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Property;
 use App\Models\ServiceJob;
+use App\Support\Billing\Money;
 use App\Support\Billing\PublicDocument;
 use App\Support\Tenancy\CurrentCompany;
 use Illuminate\Support\Facades\Mail;
@@ -92,4 +94,32 @@ test('an unlocked invoice behaves as before: lines online and the PDF attached',
     $token = $invoice->fresh()->public_token;
     app(CurrentCompany::class)->forget();
     $this->get(route('documents.public.pdf', $token))->assertOk();
+});
+
+test('the email of a locked unpaid invoice says nothing about an attachment, on Send and Resend', function () {
+    Mail::fake();
+    $invoice = lockedInvoice($this);
+    $message = inCompany($this->company, fn () => SendDocument::defaultMessage($invoice->fresh()));
+    $total = inCompany($this->company, fn () => Money::format($invoice->fresh()->total, $invoice->currency, $this->company->locale));
+
+    expect($message)
+        ->toContain("Your invoice {$invoice->number} for {$total} is ready.\n\nYou can pay it securely online using the button below. The full invoice with the work report and photos will be available after payment.")
+        ->not->toContain('attached');
+
+    // Send, then Resend.
+    $this->post(route('invoices.send', $invoice), ['email' => 'maria@example.com', 'message' => $message])->assertSessionHasNoErrors();
+    $this->post(route('invoices.send', $invoice), ['email' => 'maria@example.com', 'message' => $message])->assertSessionHasNoErrors();
+
+    Mail::assertQueued(DocumentMail::class, 2);
+    Mail::assertQueued(DocumentMail::class, fn (DocumentMail $mail) => $mail->attachments() === []
+        && ! str_contains(mb_strtolower($mail->render()), 'attached')
+        && str_contains($mail->render(), 'The full invoice with the work report and photos will be available after payment.'));
+});
+
+test('an invoice without the lock keeps the usual text with the PDF attached', function () {
+    $invoice = lockedInvoice($this, ['lock_until_paid' => false]);
+    $message = inCompany($this->company, fn () => SendDocument::defaultMessage($invoice->fresh()));
+
+    expect($message)->toContain("Please find invoice {$invoice->number} for")->toContain('attached.')
+        ->not->toContain('available after payment');
 });

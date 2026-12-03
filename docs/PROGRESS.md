@@ -3142,7 +3142,7 @@ previous commit for messages). Changes to the deploy steps now apply in the same
   with stubbed php/composer/npm: the new script runs once, no loop. Note: the first deploy of this change still runs
   the old script; the re-run starts from the next deploy.
 
-## Part on New job, duration from the window (December 3, 2026)
+## Part on New job, duration from the window, locked invoice email (December 3, 2026)
 
 ✅ New job / Edit job (jobs/form) has the "+ Add part" block (BookingParts, as on Book customer): name, part number,
 supplier, several parts. Saved on the job and listed at once under Parts → To order.
@@ -3151,6 +3151,11 @@ is a new part to order, a removed row removes the part (`JobParts::sync`). A for
 ✅ Own time: "Estimated duration (min)" is the length of the window (8:00–10:00 → 120, 8:30–10:30 → 120), set when
 "Custom time" opens and again on every change of the start or the end (`lib/window-duration.ts`).
 
+✅ Email of an invoice with "Lock until paid" that is not paid (Send and Resend): no word about an attachment and no
+PDF; the text is "Your invoice {number} for {amount} is ready. You can pay it securely online using the button
+below. The full invoice with the work report and photos will be available after payment." (the review block goes
+before the pay sentence). Invoices without the lock keep the old text.
+
 - Tests: `JobFormPartsTest` (New job → Parts to order, edit shows/changes/adds/removes, another company's part id
-  is ignored), `tests/js/window-duration.test.ts`.
+  is ignored), `tests/js/window-duration.test.ts`, `LockUntilPaidTest` (locked email text, Send + Resend, no PDF).
 - No migration. Next: deploy.
