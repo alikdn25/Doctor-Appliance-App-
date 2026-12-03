@@ -286,6 +286,9 @@ class SaveBillingDocument
         ]);
 
         if ($document instanceof Invoice) {
+            if (array_key_exists('lock_until_paid', $data)) {
+                $document->lock_until_paid = (bool) $data['lock_until_paid'];
+            }
             // Empty due date: the customer's payment terms (or the company default) from the invoice date.
             $document->due_on = ($data['due_on'] ?? null)
                 ?: $this->dueOn($document, CarbonImmutable::parse($data['issued_on']))->toDateString();

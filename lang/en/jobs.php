@@ -60,7 +60,7 @@ return [
     'quick' => [
         'hint' => 'Phone, name and time are enough. Address and problem help the technician.',
         'address' => 'Address',
-        'unit' => 'Unit / buzzer',
+        'unit' => 'Unit',
         'problem_title' => 'What needs fixing',
         'appliance' => 'Appliance',
         'appliance_hint' => 'Not sure yet? Leave it: the technician adds it on site. Tap again to clear.',
@@ -762,5 +762,23 @@ return [
         'done' => 'Done',
         'no_payment' => 'The card payment was not found. Try again.',
         'closed' => 'Job #:number closed',
+    ],
+
+    // A technician closed their job: push to the Owners.
+    'closed_by_technician' => [
+        'title' => 'Job #:number closed by :name — :amount',
+    ],
+
+    'parts_booking' => [
+        'add' => '+ Add part',
+        'name' => 'Part name',
+        'part_number' => 'Part number',
+        'supplier' => 'Supplier',
+        'remove' => 'Remove part',
+    ],
+
+    'time_select' => [
+        'hour' => 'Hour',
+        'minutes' => 'Minutes',
     ],
 ];

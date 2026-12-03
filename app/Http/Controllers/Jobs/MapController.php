@@ -270,6 +270,8 @@ class MapController extends Controller
             // Call the person at the address (the occupant) when there is one, as on the job page.
             'phone' => $property?->site_contact_phone ?: $job->customer?->primaryPhone?->number,
             'address' => $property?->fullAddress(),
+            // Navigate and the day route: only the street, city and region (December 3 task).
+            'nav_address' => $property?->hasAddress() ? $property->navAddress() : null,
             'coordinates' => $this->point($visit),
             'route_position' => $visit->route_position,
         ];

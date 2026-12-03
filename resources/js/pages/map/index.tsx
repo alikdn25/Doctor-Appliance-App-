@@ -52,6 +52,7 @@ export type MapStop = {
     customer: string | null;
     phone: string | null;
     address: string | null;
+    nav_address?: string | null;
     coordinates: Position | null;
     start_time: string;
     end_time: string;
@@ -506,7 +507,7 @@ export default function MapPage({
 
     // Google Maps opens four stops on a phone: longer days continue from the previous destination.
     const addresses = (routable ? routeStops : stops)
-        .map((stop) => stop.address)
+        .map((stop) => stop.nav_address || stop.address)
         .filter((address): address is string => !!address);
     const googleRoutes: string[][] = [];
     for (let start = 0; start < addresses.length; start += 3) {
@@ -918,7 +919,10 @@ export default function MapPage({
                                 {opened.address ? (
                                     <Button asChild variant="secondary">
                                         <a
-                                            href={navigateUrl(opened.address)}
+                                            href={navigateUrl(
+                                                opened.nav_address ||
+                                                    opened.address,
+                                            )}
                                             target="_blank"
                                             rel="noreferrer"
                                         >

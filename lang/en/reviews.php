@@ -46,6 +46,10 @@ return [
     ],
 
     'prompt' => [
+        'request' => 'Request review',
+        'history' => 'Sent before',
+        'clicked' => 'Link clicked :date',
+        'not_clicked' => 'Not clicked yet',
         'title' => 'Send Google Review request?',
         'description' => 'The review link goes to the customer by email, with your review picture. You can change the words for this customer.',
         'yes' => 'Yes',

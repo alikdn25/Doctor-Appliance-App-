@@ -8,6 +8,7 @@ use App\Actions\Billing\VoidBillingRecord;
 use App\Enums\EstimateStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
+use App\Enums\UserRole;
 use App\Enums\VisitType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Billing\DocumentRequest;
@@ -20,6 +21,7 @@ use App\Models\InvoiceAttachment;
 use App\Models\Payment;
 use App\Models\Service;
 use App\Models\ServiceJob;
+use App\Models\User;
 use App\Payments\PaymentProviders;
 use App\Services\AuditLogger;
 use App\Support\Billing\BillingPresenter;
@@ -98,7 +100,15 @@ class InvoiceController extends Controller
         $searching = $filters['search'] !== '';
         $paidAt = '(select max(p.received_at) from payments p where p.invoice_id = invoices.id and p.voided_at is null and p.amount > 0)';
 
-        $base = Invoice::query()->whereIn('service_job_id', $visibleJobs);
+        $isSales = $user->hasRole(UserRole::Sales);
+        // "Created by" filter (Owner): a team member's invoices.
+        $createdBy = $user->hasRole(UserRole::Owner) ? (int) $request->query('created_by', 0) : 0;
+        $filters['created_by'] = $createdBy ?: null;
+
+        $base = Invoice::query()->whereIn('service_job_id', $visibleJobs)
+            // Sales: only the invoices they made.
+            ->when($isSales, fn ($q) => $q->where('created_by', $user->id))
+            ->when($createdBy > 0, fn ($q) => $q->where('created_by', $createdBy));
 
         $invoices = (clone $base)
             // A search looks through every status.
@@ -108,7 +118,7 @@ class InvoiceController extends Controller
             ->when(! $searching && $filters['status'] === 'refunded', fn ($q) => $q->whereIn('status', [InvoiceStatus::Refunded->value, InvoiceStatus::PartiallyRefunded->value]))
             ->when(! $searching && $exact, fn ($q) => $q->where('status', $exact))
             ->when($searching, fn (Builder $q) => self::search($q, $filters['search']))
-            ->with(['customer.primaryPhone', 'items', 'payments'])
+            ->with(['customer.primaryPhone', 'items', 'payments', 'creator'])
             ->when($sort === 'paid', fn ($q) => $q->orderByRaw("{$paidAt} {$dir} nulls last"))
             ->when($sort === 'number', fn ($q) => $q->orderBy('number', $dir))
             ->when($sort === 'customer', fn ($q) => $q->orderBy(
@@ -123,13 +133,30 @@ class InvoiceController extends Controller
             ->orderByDesc('id')
             ->paginate(25)
             ->withQueryString()
-            ->through(fn (Invoice $invoice) => [...BillingPresenter::row($invoice), ...self::paidDetails($invoice)]);
+            ->through(fn (Invoice $invoice) => [
+                ...BillingPresenter::row($invoice),
+                ...self::paidDetails($invoice),
+                'created_by_name' => $invoice->creator?->name,
+                // Sent / Opened / Paid for the salesperson's list.
+                'delivery' => match (true) {
+                    $invoice->paid_at !== null || $invoice->status === InvoiceStatus::Paid => 'paid',
+                    $invoice->first_opened_at !== null || $invoice->viewed_at !== null => 'opened',
+                    $invoice->sent_at !== null => 'sent',
+                    default => null,
+                },
+            ]);
 
         return Inertia::render('invoices/index', [
             'invoices' => $invoices,
             'hasInvoices' => (clone $base)->exists(),
             'filters' => $filters,
             'statuses' => InvoiceStatus::options(),
+            // Owner: filter by who made the invoice.
+            'creators' => $user->hasRole(UserRole::Owner)
+                ? User::query()->whereIn('id', Invoice::query()->whereNotNull('created_by')->select('created_by'))->orderBy('name')->get(['id', 'name'])
+                    ->map(fn (User $u) => ['value' => (string) $u->id, 'label' => $u->name])->values()
+                : [],
+            'canTakePayments' => ! $isSales,
             // One sum per currency: documents keep the currency they were created in.
             'outstandingTotals' => (clone $base)->outstanding()
                 ->selectRaw('currency, sum(balance) as amount')

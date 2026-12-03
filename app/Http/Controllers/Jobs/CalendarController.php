@@ -135,6 +135,7 @@ class CalendarController extends Controller
                 'job_type_label' => $job->job_type->label(),
                 'customer' => $job->customer?->display_name,
                 'address' => $job->property?->fullAddress(),
+                'nav_address' => $job->property?->hasAddress() ? $job->property->navAddress() : null,
                 'coordinates' => $job->property?->latitude !== null && $job->property?->longitude !== null
                     ? ['lat' => (float) $job->property->latitude, 'lng' => (float) $job->property->longitude]
                     : null,
@@ -205,6 +206,7 @@ class CalendarController extends Controller
                 'job_type_label' => $job->job_type->label(),
                 'customer' => $job->customer?->display_name,
                 'address' => $job->property?->fullAddress(),
+                'nav_address' => $job->property?->hasAddress() ? $job->property->navAddress() : null,
                 'appliances' => $job->appliances->map(fn (Appliance $a) => $a->label())->values(),
             ])
             ->all();

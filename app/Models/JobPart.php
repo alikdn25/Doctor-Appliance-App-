@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property bool $number_unverified The AI's number, not corrected or confirmed yet ("check").
  * @property int $quantity
  * @property int|null $supplier_id
+ * @property string|null $supplier_name A supplier typed in the booking form that is not in the list
  * @property string $status
  * @property Carbon|null $ordered_on
  * @property Carbon|null $received_at

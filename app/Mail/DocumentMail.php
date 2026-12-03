@@ -95,6 +95,12 @@ class DocumentMail extends Mailable implements ShouldQueue
      */
     public function attachments(): array
     {
+        // Lock until paid: no PDF, only the payment link.
+        $document = $this->document();
+        if ($document instanceof Invoice && $this->inCompany(fn () => $document->lockedForCustomer())) {
+            return [];
+        }
+
         return [
             Attachment::fromData(
                 fn () => $this->inCompany(fn () => DocumentPdf::render($this->document())),

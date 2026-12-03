@@ -9,6 +9,7 @@ use App\Http\Controllers\Jobs\JobMessageController;
 use App\Messaging\Messenger;
 use App\Messaging\SmsInbox;
 use App\Messaging\SmsThreads;
+use App\Models\Customer;
 use App\Models\Message;
 use App\Services\AI\AiUnavailable;
 use App\Services\AI\Sms\Translator;
@@ -127,6 +128,11 @@ class SmsInboxController extends Controller
             throw ValidationException::withMessages(['body' => __('validation.required', ['attribute' => __('messages.inbox.reply')])]);
         }
         $recipient = $inbox->recipient($request->user(), $data['phone']);
+        // Sales text only the customers they added or sent an invoice to.
+        if ($request->user()->hasRole(UserRole::Sales)
+            && ($recipient === null || ! Customer::query()->whereKey($recipient->customer_id)->ownedBySales($request->user())->exists())) {
+            abort(403);
+        }
         if ($recipient !== null) {
             $message = $messenger->sms(MessageKind::General, $recipient->customer,
                 $inbox->job($request->user(), $data['phone'], $recipient), $body, $request->user(), recipient: $recipient);

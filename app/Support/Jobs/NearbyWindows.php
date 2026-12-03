@@ -32,7 +32,7 @@ class NearbyWindows
             return ['lat' => (float) $property->latitude, 'lng' => (float) $property->longitude];
         }
 
-        $text = $property?->hasAddress() ? $property->fullAddress() : trim((string) $address);
+        $text = $property?->hasAddress() ? $property->navAddress() : trim((string) $address);
         if ($text === '' || ! Geocoder::enabled()) {
             return null;
         }

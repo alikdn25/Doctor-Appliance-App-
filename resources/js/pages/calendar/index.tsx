@@ -65,6 +65,7 @@ import { useClock } from '@/lib/datetime';
 import { TaskList } from '@/components/tasks/task-list';
 import { TaskSheet } from '@/components/tasks/task-sheet';
 import type { TaskItem } from '@/components/tasks/types';
+import { useDaySwipe } from '@/hooks/use-day-swipe';
 import { useTrans } from '@/lib/i18n';
 import { useLocale } from '@/lib/locale';
 import { calendar } from '@/routes';
@@ -237,6 +238,11 @@ export default function CalendarPage({
                 preserveScroll: true,
             },
         );
+
+    // Swipe left / right on the schedule: the next / previous day (week: week) at once (December 3 task).
+    const daySwipe = useDaySwipe((step) =>
+        go({ date: step === 1 ? next : previous }),
+    );
 
     const options = {
         preserveScroll: true,
@@ -486,11 +492,11 @@ export default function CalendarPage({
                     <div className="flex items-center">
                         <button
                             type="button"
-                            className="da-press flex size-10 items-center justify-center rounded-xl"
+                            className="da-press flex size-12 items-center justify-center rounded-xl"
                             aria-label={t('calendar.previous')}
                             onClick={() => go({ date: previous })}
                         >
-                            <ChevronLeft className="size-5" />
+                            <ChevronLeft className="size-7" />
                         </button>
                         {!days.includes(today) && (
                             <Button
@@ -527,11 +533,11 @@ export default function CalendarPage({
                         </label>
                         <button
                             type="button"
-                            className="da-press flex size-10 items-center justify-center rounded-xl"
+                            className="da-press flex size-12 items-center justify-center rounded-xl"
                             aria-label={t('calendar.next')}
                             onClick={() => go({ date: next })}
                         >
-                            <ChevronRight className="size-5" />
+                            <ChevronRight className="size-7" />
                         </button>
                     </div>
                 </div>
@@ -598,7 +604,11 @@ export default function CalendarPage({
                 />
 
                 <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
-                    <div className="min-w-0 space-y-3">
+                    <div
+                        className="min-w-0 space-y-3"
+                        data-test="calendar-schedule"
+                        {...(view === 'map' ? {} : daySwipe)}
+                    >
                         {view !== 'map' && (
                             <NoTimeStrip
                                 days={days}
@@ -741,7 +751,11 @@ export default function CalendarPage({
                                     }
 
                                     const addresses = stops
-                                        .map((v) => v.job.address)
+                                        .map(
+                                            (v) =>
+                                                v.job.nav_address ||
+                                                v.job.address,
+                                        )
                                         .filter((a): a is string => !!a);
 
                                     return (

@@ -31,11 +31,14 @@ class AddMember
     /**
      * @param  list<int>  $brandIds
      */
-    public function handle(Company $company, string $name, string $email, UserRole $role, array $brandIds = [], ?string $initialPassword = null): Membership
+    public function handle(Company $company, string $name, string $email, UserRole $role, array $brandIds = [], ?string $initialPassword = null, ?string $phone = null): Membership
     {
         $email = Str::lower(trim($email));
 
-        return DB::transaction(function () use ($company, $name, $email, $role, $brandIds, $initialPassword) {
+        // Technicians get the password the Owner typed (no invitation; they never set or change it themselves).
+        $ownerSetsPassword = $role === UserRole::Technician && filled($initialPassword);
+
+        return DB::transaction(function () use ($company, $name, $email, $role, $brandIds, $initialPassword, $phone, $ownerSetsPassword) {
             $user = User::withTrashed()->where('email', $email)->first();
 
             if ($user?->isSuperAdmin() && ! ($user->id === auth()->id() && $role === UserRole::Owner)) {
@@ -49,14 +52,19 @@ class AddMember
             $isNew = $user === null;
 
             if ($isNew) {
-                if (! AccountEmail::deliveryEnabled()) {
+                if (! AccountEmail::deliveryEnabled() || $ownerSetsPassword) {
                     validator(['password' => $initialPassword], ['password' => ['required', 'string', PasswordRule::defaults()]])->validate();
                 }
                 $user = User::create([
                     'name' => $name,
                     'email' => $email,
-                    'password' => AccountEmail::deliveryEnabled() ? Str::password(32) : $initialPassword,
+                    'phone' => $phone,
+                    'password' => AccountEmail::deliveryEnabled() && ! $ownerSetsPassword ? Str::password(32) : $initialPassword,
                 ]);
+                if ($ownerSetsPassword) {
+                    // The Owner vouches for the login; there is no email step for technicians.
+                    $user->forceFill(['email_verified_at' => now()])->save();
+                }
             } elseif ($user->trashed()) {
                 $user->restore();
             }
@@ -81,8 +89,8 @@ class AddMember
                 'role' => $role->value,
             ], $company->id);
 
-            DB::afterCommit(function () use ($user, $company, $isNew) {
-                if (! AccountEmail::deliveryEnabled()) {
+            DB::afterCommit(function () use ($user, $company, $isNew, $ownerSetsPassword) {
+                if (! AccountEmail::deliveryEnabled() || ($isNew && $ownerSetsPassword)) {
                     return;
                 }
                 $isNew

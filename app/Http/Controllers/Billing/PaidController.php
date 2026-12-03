@@ -11,6 +11,7 @@ use App\Payments\PaymentProviderException;
 use App\Payments\Square\SquareProvider;
 use App\Support\Billing\Money;
 use App\Support\Payments\PaymentReceipt;
+use App\Support\Reports\ServiceReport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,41 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class PaidController extends Controller
 {
+    /**
+     * "+ Add report" on Charge reader / New charge (December 3 task): the text and the photos (camera or gallery) taken
+     * before the charge, saved on the paid invoice after the payment; they go into the receipt PDF.
+     */
+    public function report(Request $request, Payment $payment): JsonResponse
+    {
+        Gate::authorize('takeCharges');
+        $invoice = $payment->invoice ?? abort(404);
+        Gate::authorize('view', $invoice);
+        abort_if($invoice->service_job_id === null, 404);
+        $data = $request->validate([
+            'text' => ['nullable', 'string', 'max:20000'],
+            'photos' => ['nullable', 'array', 'max:20'],
+            'photos.*' => ['file', 'mimes:jpg,jpeg,png,webp,heic,heif', 'max:15360'],
+        ]);
+        $job = $invoice->job()->firstOrFail();
+        $text = trim((string) ($data['text'] ?? ''));
+        $files = $request->file('photos', []);
+
+        if ($text === '' && $files === []) {
+            return response()->json(['saved' => false]);
+        }
+
+        $uploaded = ServiceReport::upload($job, $files, $request->user());
+        $existing = $invoice->reportPhotos()->orderBy('position')->get(['job_photo_id', 'caption'])
+            ->map(fn ($p) => ['job_photo_id' => $p->job_photo_id, 'caption' => $p->caption])->all();
+        $invoice->forceFill([
+            'has_report' => true,
+            'report_text' => $text !== '' ? $text : $invoice->report_text,
+        ])->save();
+        ServiceReport::sync($invoice, $job->id, [...$existing, ...array_map(fn (array $p) => ['job_photo_id' => $p['id']], $uploaded)]);
+
+        return response()->json(['saved' => true]);
+    }
+
     public function show(Payment $payment): Response
     {
         $invoice = $payment->invoice ?? abort(404);

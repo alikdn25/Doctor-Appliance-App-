@@ -78,5 +78,6 @@ test('the start page opens for every role that can be given in the app', functio
     $start = $this->get('/manifest.webmanifest')->json('start_url');
     $this->actingAs(memberOf(Company::factory()->create(), $role));
 
-    $this->get($start)->assertOk();
+    // Sales are sent on to their invoices; every role lands on a page that opens.
+    $this->followingRedirects()->get($start)->assertOk();
 })->with(UserRole::assignable());

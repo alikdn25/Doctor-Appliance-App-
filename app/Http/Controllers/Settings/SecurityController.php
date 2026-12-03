@@ -21,6 +21,8 @@ class SecurityController extends Controller
         $props = [
             'canManageTwoFactor' => Features::canManageTwoFactorAuthentication(),
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
+            // Technicians: the Owner sets and resets the password in Team.
+            'canChangePassword' => ! $request->user()->passwordManagedByOwner(),
         ];
 
         if (Features::canManageTwoFactorAuthentication()) {
@@ -38,6 +40,8 @@ class SecurityController extends Controller
      */
     public function update(PasswordUpdateRequest $request): RedirectResponse
     {
+        abort_if($request->user()->passwordManagedByOwner(), 403);
+
         $request->user()->update([
             'password' => $request->password,
         ]);

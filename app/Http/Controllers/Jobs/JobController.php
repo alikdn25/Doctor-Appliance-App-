@@ -25,6 +25,7 @@ use App\Http\Controllers\Tasks\TaskController;
 use App\Http\Requests\Jobs\JobRequest;
 use App\Messaging\BookingConfirmation;
 use App\Messaging\MessagingPresenter;
+use App\Messaging\ReviewRequests;
 use App\Messaging\SmsThreads;
 use App\Models\Appliance;
 use App\Models\Brand;
@@ -61,6 +62,7 @@ use App\Support\Jobs\JobPresenter;
 use App\Support\Jobs\PossibleWarranty;
 use App\Support\Jobs\UnscheduledJobs;
 use App\Support\Locale\LocalTime;
+use App\Support\Parts\JobParts;
 use App\Support\PhoneNumber;
 use App\Support\Routing\DayOrder;
 use App\Support\Ui\SavedToast;
@@ -287,8 +289,13 @@ class JobController extends Controller
     /**
      * "My jobs": the visits assigned to the current user (technicians, and Owners/Admins who go on calls).
      */
-    public function mine(Request $request): Response
+    public function mine(Request $request): Response|RedirectResponse
     {
+        // Sales do not go on calls: their start screen is their invoices.
+        if ($request->user()->hasRole(UserRole::Sales)) {
+            return redirect()->route('invoices.index');
+        }
+
         Gate::authorize('viewMine', ServiceJob::class);
 
         $user = $request->user();
@@ -406,7 +413,7 @@ class JobController extends Controller
                         'customer' => $job->customer?->display_name,
                         'customer_icon' => $job->customer?->avatarIcon() ?? 'neutral',
                         'phone' => $job->customer?->primaryPhone?->number,
-                        'address' => $job->property?->fullAddress(),
+                        ...Property::cardFields($job->property),
                         'appliances' => $job->appliances->map(fn (Appliance $a) => $a->label())->values(),
                         // Picture on the card: the appliance, several appliances, or tools for an installation.
                         'picture' => JobPresenter::picture($job),
@@ -477,6 +484,10 @@ class JobController extends Controller
 
         // The photos the booking was read from (a screenshot of the customer's message, a rating plate).
         BookingPhotos::attach($job, $request->bookingPhotos(), $request->user());
+        // "+ Add part" (December 3 task): saved on the job and listed under Parts → To order.
+        foreach ($request->bookingParts() as $part) {
+            JobParts::add($job, $part, $request->user());
+        }
 
         $visit = $booking ? $job->visits()->first() : null;
 
@@ -660,6 +671,8 @@ class JobController extends Controller
                 'property' => [
                     ...CustomerController::propertyData($property),
                     'full_address' => $property->fullAddress(),
+                    // Navigate gets only the street, city and region (December 3 task).
+                    'nav_address' => $property->navAddress(),
                 ],
                 'appliances' => $job->appliances->map(fn (Appliance $a) => JobPresenter::appliance($a))->values(),
                 'visits' => $job->visits->map(fn (JobVisit $v) => JobPresenter::visit($v, $user, $timezone))->values(),
@@ -701,6 +714,9 @@ class JobController extends Controller
             'myVisitId' => $myVisit?->id,
             'messaging' => app(MessagingPresenter::class)->forJob($job, $user, $myVisit),
             // "Possible warranty": the customer had a job finished shortly before this one was booked.
+            // "Request review" on a closed job, any number of times, with the history (December 3 task).
+            'reviewPrompt' => JobReviewRequestController::closed($job) && $job->customer !== null && Gate::allows('work', $job)
+                ? app(ReviewRequests::class)->promptForJob($job) : null,
             'possibleWarranty' => PossibleWarranty::for($job->customer_id, currentCompany(), $job->id, CarbonImmutable::instance($job->created_at)),
             'can' => [
                 'update' => $canUpdate,

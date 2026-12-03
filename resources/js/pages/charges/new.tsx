@@ -3,6 +3,12 @@ import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { TaxIncludedSwitch } from '@/components/billing/tax-included-switch';
 import {
+    ChargeReport,
+    emptyChargeReport,
+    saveChargeReport,
+} from '@/components/payments/charge-report';
+import type { ChargeReportValue } from '@/components/payments/charge-report';
+import {
     CustomerFields,
     emptyCustomer,
 } from '@/components/payments/customer-fields';
@@ -18,6 +24,7 @@ import { sendJson } from '@/lib/http';
 import { useTrans } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
+import { report as paymentReport } from '@/routes/payments';
 
 type Line = { description: string; amount: string; tax_rate_ids: number[] };
 
@@ -71,6 +78,7 @@ export default function NewCharge(props: Props) {
     const [found, setFound] = useState<string | null>(null);
     const [paying, setPaying] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [report, setReport] = useState<ChargeReportValue>(emptyChargeReport);
     const lookedUp = useRef('');
 
     // Empty lines are left out; a line with a description needs an amount; at least one amount.
@@ -190,6 +198,13 @@ export default function NewCharge(props: Props) {
                         amount={totals.total}
                         amountLabel={totals.total}
                         editable={false}
+                        onPaid={(paid) => {
+                            // "+ Add report": saved on the paid invoice, then the Paid screen.
+                            void saveChargeReport(
+                                paymentReport(paid.payment_id).url,
+                                report,
+                            ).finally(() => router.visit(paid.paid_url));
+                        }}
                         payload={(method) => ({
                             method,
                             draft: {
@@ -466,6 +481,7 @@ export default function NewCharge(props: Props) {
                     </div>
                 )}
 
+                {!job && <ChargeReport value={report} onChange={setReport} />}
                 <StickyActionBar>
                     <Button
                         size="lg"

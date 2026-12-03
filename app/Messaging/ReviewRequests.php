@@ -9,10 +9,11 @@ use App\Models\GoogleProfile;
 use App\Models\Invoice;
 use App\Models\Message;
 use App\Models\ReviewRequest;
+use App\Models\ReviewRequestSend;
 use App\Models\ServiceJob;
 use App\Models\User;
 use App\Support\Reviews\ReviewText;
-use App\Support\Reviews\ReviewTracking;
+use Illuminate\Support\Str;
 
 /**
  * Google review requests (SPEC §8). The only way to send one: after an invoice is sent or paid, the user answers
@@ -39,6 +40,7 @@ class ReviewRequests
 
         return [
             'url' => route('invoices.review-request', $invoice),
+            'history' => self::history($job),
             'email' => $invoice->customer?->primaryEmail?->email ?? $invoice->customer?->emails()->value('email'),
             'profiles' => $profiles->map(fn (GoogleProfile $p) => [
                 'id' => $p->id,
@@ -62,21 +64,83 @@ class ReviewRequests
     {
         $invoice->loadMissing(['customer', 'job.brand']);
 
-        return $this->sendForJob($invoice->job, $invoice->customer, $profile, $email, $user, $text);
+        return $this->sendForJob($invoice->job, $invoice->customer, $profile, $email, $user, $text, $invoice);
+    }
+
+    /**
+     * The prompt of a closed job (no invoice needed): the same window, sent for the job.
+     *
+     * @return array<string, mixed>
+     */
+    public function promptForJob(ServiceJob $job): array
+    {
+        $job->loadMissing(['customer.primaryEmail', 'brand']);
+        $profiles = GoogleProfile::query()->orderBy('label')->get();
+        $default = $job->brand?->google_profile_id;
+
+        return [
+            'url' => route('jobs.review-request', $job),
+            'history' => self::history($job),
+            'email' => $job->customer?->primaryEmail?->email ?? $job->customer?->emails()->value('email'),
+            'profiles' => $profiles->map(fn (GoogleProfile $p) => [
+                'id' => $p->id,
+                'label' => $p->label,
+                'text' => self::text($job->customer, $job->brand?->name, $p),
+                'review_url' => $p->review_url,
+            ])->values()->all(),
+            'default_profile_id' => match (true) {
+                $profiles->contains('id', $default) => $default,
+                $profiles->count() === 1 => $profiles->first()->id,
+                default => null,
+            },
+        ];
+    }
+
+    /**
+     * Every review request sent for the job (newest first): when, to whom, the location and the link's first click.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function history(ServiceJob $job): array
+    {
+        $company = currentCompany();
+
+        return ReviewRequestSend::query()->with('profile:id,label')->where('service_job_id', $job->id)
+            ->latest('sent_at')->latest('id')->limit(50)->get()
+            ->map(fn (ReviewRequestSend $send) => [
+                'id' => $send->id,
+                'sent_at' => $send->sent_at->setTimezone($company->timezone)->toIso8601String(),
+                'email' => $send->email,
+                'location' => $send->profile?->label,
+                'clicked_at' => $send->clicked_at?->setTimezone($company->timezone)->toIso8601String(),
+            ])->all();
     }
 
     /**
      * The review request of a job, with or without an invoice (a job closed with No charge).
      */
-    public function sendForJob(ServiceJob $job, Customer $customer, GoogleProfile $profile, string $email, ?User $user, ?string $text = null): Message
+    public function sendForJob(ServiceJob $job, Customer $customer, GoogleProfile $profile, string $email, ?User $user, ?string $text = null, ?Invoice $invoice = null): Message
     {
         $job->loadMissing('brand');
         $body = self::personal($text, $profile) ?? self::text($customer, $job->brand?->name, $profile);
         self::keepEmail($customer, $email);
 
+        // Every send is kept with its own tracked link (December 3 task: history of sends and clicks).
+        $send = ReviewRequestSend::query()->create([
+            'service_job_id' => $job->id,
+            'invoice_id' => $invoice?->id,
+            'google_profile_id' => $profile->id,
+            'email' => $email,
+            'token' => Str::random(40),
+            'sent_at' => now(),
+            'created_by' => $user?->id,
+        ]);
+        $tracked = blank($profile->review_url) ? null : route('reviews.go', ['token' => $send->token, 'profile' => $profile->id]);
+        $text = $tracked === null ? $body : str_replace($profile->review_url, $tracked, $body);
+
         // The links go through our address, so a click is seen on the job (no reminder after it).
         $message = $this->messenger->emailToAddress(MessageKind::ReviewRequest, $customer, $job, $email,
-            ReviewTracking::inText($body, $job, $profile), $user, reviewUrl: ReviewTracking::link($job, $profile));
+            $text, $user, reviewUrl: $tracked);
 
         ReviewRequest::query()->updateOrCreate(['service_job_id' => $job->id], [
             'customer_id' => $customer->id,

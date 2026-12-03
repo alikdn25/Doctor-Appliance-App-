@@ -13,6 +13,7 @@ use App\Models\Brand;
 use App\Models\Customer;
 use App\Models\Property;
 use App\Models\ServiceJob;
+use App\Models\Supplier;
 use App\Support\Jobs\BookingPhotos;
 use App\Support\PhoneNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -26,7 +27,7 @@ use Illuminate\Validation\Validator;
 class JobRequest extends FormRequest
 {
     /** Address parts the job form may change on the job's place. */
-    private const ADDRESS_FIELDS = ['line1', 'unit', 'city', 'region', 'postal_code', 'country', 'google_place_id', 'latitude', 'longitude'];
+    private const ADDRESS_FIELDS = ['line1', 'unit', 'gate_code', 'city', 'region', 'postal_code', 'country', 'google_place_id', 'latitude', 'longitude'];
 
     private ?Customer $resolvedCustomer = null;
 
@@ -38,6 +39,33 @@ class JobRequest extends FormRequest
         return $job
             ? $this->user()->can('update', $job)
             : $this->user()->can('create', ServiceJob::class);
+    }
+
+    /**
+     * The parts typed in the booking form (rows without a name are left out). A supplier typed with the name of one
+     * in the list is that supplier; any other name is kept as typed.
+     *
+     * @return list<array{name: string, part_number: ?string, supplier_id: ?int, supplier_name: ?string}>
+     */
+    public function bookingParts(): array
+    {
+        if (! $this->creating()) {
+            return [];
+        }
+
+        return collect((array) $this->validated('parts', []))
+            ->filter(fn ($row) => is_array($row) && filled($row['name'] ?? null))
+            ->map(function (array $row) {
+                $supplier = trim((string) ($row['supplier'] ?? ''));
+                $known = $supplier === '' ? null : Supplier::query()->whereRaw('lower(name) = ?', [mb_strtolower($supplier)])->value('id');
+
+                return [
+                    'name' => trim((string) $row['name']),
+                    'part_number' => filled($row['part_number'] ?? null) ? trim((string) $row['part_number']) : null,
+                    'supplier_id' => $known,
+                    'supplier_name' => $known === null && $supplier !== '' ? $supplier : null,
+                ];
+            })->values()->all();
     }
 
     /**
@@ -198,6 +226,11 @@ class JobRequest extends FormRequest
             // Photos the booking was read from (Quick booking / assistant), attached to the new job.
             'booking_photos' => ['nullable', 'array', 'max:'.BookingPhotos::MAX],
             'booking_photos.*' => ['string', 'max:64'],
+            // "+ Add part" in the booking form (December 3 task): straight to Parts → To order.
+            'parts' => ['nullable', 'array', 'max:10'],
+            'parts.*.name' => ['nullable', 'string', 'max:255'],
+            'parts.*.part_number' => ['nullable', 'string', 'max:100'],
+            'parts.*.supplier' => ['nullable', 'string', 'max:255'],
             // Every field is optional (owner's update, November 16): a job without an address keeps an empty one and
             // shows "No address"; a customer may have no name or phone yet.
             'customer_id' => ['nullable', 'integer'],
@@ -501,6 +534,10 @@ class JobRequest extends FormRequest
         $data = $this->validated('address_edit');
         $address = [];
         foreach (self::ADDRESS_FIELDS as $field) {
+            // The buzzer (gate code) is kept when the form did not send it.
+            if ($field === 'gate_code' && ! array_key_exists('gate_code', $data)) {
+                continue;
+            }
             $value = $data[$field] ?? null;
             $address[$field] = filled($value) ? (is_string($value) ? trim($value) : $value) : null;
         }

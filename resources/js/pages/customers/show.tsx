@@ -52,7 +52,7 @@ import { useTrans } from '@/lib/i18n';
 import { usePhone } from '@/lib/phone';
 import { smsUrl } from '@/lib/sms';
 import { show as showAppliance } from '@/routes/appliances';
-import { destroy, edit, index } from '@/routes/customers';
+import { destroy, edit, index, salesDocument } from '@/routes/customers';
 import { create as createJob, show as showJob } from '@/routes/jobs';
 import { destroy as destroyProperty } from '@/routes/properties';
 import type { Option } from '@/types';
@@ -69,6 +69,7 @@ type ApplianceRow = {
 
 type PropertyRow = PropertyData & {
     full_address: string;
+    nav_address?: string;
     appliances: ApplianceRow[];
 };
 
@@ -119,6 +120,14 @@ type Props = {
     customer: Customer;
     history: HistoryRow[];
     jobNotes: { job_id: number; number: number; notes: string }[];
+    teamNotes?: {
+        id: number;
+        job_id: number;
+        number: number | null;
+        author: string | null;
+        at: string | null;
+        body: string;
+    }[];
     files: FileRow[];
     summary: CustomerSummary;
     estimates: DocumentRow[];
@@ -158,6 +167,7 @@ export default function CustomerShow({
     customer,
     history,
     jobNotes,
+    teamNotes = [],
     files,
     summary,
     estimates,
@@ -176,6 +186,7 @@ export default function CustomerShow({
     const money = useMoney();
     const phoneText = usePhone();
     const canViewHistory = Boolean(usePage().props.auth.can?.viewChangeLog);
+    const isSales = Boolean(usePage().props.auth.can?.isSales);
     const [tab, setTab] = useState<Tab>('client');
     const [propertyDialog, setPropertyDialog] = useState<{
         open: boolean;
@@ -425,7 +436,10 @@ export default function CustomerShow({
                         <div className="flex flex-wrap gap-2">
                             <Button variant="sky" size="sm" asChild>
                                 <a
-                                    href={mapsUrl(property.full_address)}
+                                    href={mapsUrl(
+                                        property.nav_address ||
+                                            property.full_address,
+                                    )}
                                     target="_blank"
                                     rel="noreferrer"
                                 >
@@ -558,6 +572,33 @@ export default function CustomerShow({
     const workTab = (
         <div className="space-y-5" data-test="customer-tab-work">
             <CustomerSummaryTiles summary={summary} />
+            {isSales && (
+                <div className="grid grid-cols-2 gap-2">
+                    <Button
+                        className="h-12"
+                        onClick={() =>
+                            router.post(salesDocument(customer.id).url, {
+                                kind: 'invoice',
+                            })
+                        }
+                        data-test="customer-new-invoice"
+                    >
+                        <Plus /> {t('customers.new_invoice')}
+                    </Button>
+                    <Button
+                        variant="outline"
+                        className="h-12"
+                        onClick={() =>
+                            router.post(salesDocument(customer.id).url, {
+                                kind: 'estimate',
+                            })
+                        }
+                        data-test="customer-new-estimate"
+                    >
+                        <Plus /> {t('customers.new_estimate')}
+                    </Button>
+                </div>
+            )}
             {canCreateJob && (
                 <Button asChild className="w-full">
                     <Link
@@ -653,6 +694,39 @@ export default function CustomerShow({
                 notes={customer.notes}
                 canUpdate={canUpdate}
             />
+            {teamNotes.length > 0 && (
+                <section className="space-y-2" data-test="customer-team-notes">
+                    <h2 className="text-base font-semibold">
+                        {t('customers.team_notes')}
+                    </h2>
+                    <ul className="space-y-2">
+                        {teamNotes.map((note) => (
+                            <li key={note.id}>
+                                <Link
+                                    href={showJob(note.job_id)}
+                                    className="da-card da-press block p-3 text-sm"
+                                >
+                                    <span className="block text-xs font-semibold text-muted-foreground">
+                                        {[
+                                            note.at && time.dateTime(note.at),
+                                            note.author,
+                                            note.number !== null &&
+                                                t('customers.file_from_job', {
+                                                    number: note.number,
+                                                }),
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                    </span>
+                                    <span className="whitespace-pre-wrap">
+                                        {note.body}
+                                    </span>
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
             {jobNotes.length > 0 && (
                 <section className="space-y-2">
                     <h2 className="text-base font-semibold">

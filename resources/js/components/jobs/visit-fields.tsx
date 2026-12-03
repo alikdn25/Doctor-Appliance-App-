@@ -4,6 +4,7 @@ import InputError from '@/components/input-error';
 import type { Assignable } from '@/components/jobs/types';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { TimeSelect, windowEnd } from '@/components/ui/time-select';
 import { useTrans } from '@/lib/i18n';
 
 export type VisitFormValue = {
@@ -65,13 +66,14 @@ export function VisitFields({
                         label={t('jobs.visit_fields.start_time')}
                         error={err('start_time')}
                     >
-                        <Input
+                        <TimeSelect
                             id={`${errorPrefix}start_time`}
-                            type="time"
-                            step={900}
                             value={value.start_time}
-                            onChange={(e) =>
-                                onChange({ start_time: e.target.value })
+                            onChange={(start) =>
+                                onChange({
+                                    start_time: start,
+                                    end_time: windowEnd(start),
+                                })
                             }
                         />
                     </FormField>
@@ -80,14 +82,10 @@ export function VisitFields({
                         label={t('jobs.visit_fields.end_time')}
                         error={err('end_time')}
                     >
-                        <Input
+                        <TimeSelect
                             id={`${errorPrefix}end_time`}
-                            type="time"
-                            step={900}
                             value={value.end_time}
-                            onChange={(e) =>
-                                onChange({ end_time: e.target.value })
-                            }
+                            onChange={(end) => onChange({ end_time: end })}
                         />
                     </FormField>
                 </>

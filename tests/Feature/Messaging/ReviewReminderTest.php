@@ -11,6 +11,7 @@ use App\Models\Invoice;
 use App\Models\Message;
 use App\Models\Property;
 use App\Models\ReviewRequest;
+use App\Models\ReviewRequestSend;
 use App\Models\ServiceJob;
 use App\Support\Tenancy\CurrentCompany;
 use Carbon\CarbonImmutable;
@@ -47,6 +48,12 @@ function requestedAndPaid(): void
     test()->post(route('payments.store', test()->invoice), ['amount' => '280.50', 'method' => 'cash'])->assertSessionHasNoErrors();
 }
 
+/** The tracked link token of the latest review request sent (one per send). */
+function lastReviewToken(): string
+{
+    return inCompany(test()->company, fn () => ReviewRequestSend::query()->latest('id')->value('token'));
+}
+
 function reviewEmails(): int
 {
     return inCompany(test()->company, fn () => Message::query()->where('kind', 'review_request')->where('channel', 'email')->count());
@@ -68,7 +75,7 @@ test('without a click the one reminder goes 24 hours after payment, by email, wi
         ->and($reminder->id)->not->toBe($first->id)
         ->and($reminder)->to->toBe('jane@example.com')->channel->toBe('email')->service_job_id->toBe($this->job->id)
         ->and($reminder->body)->toBe($first->body)
-        ->and($reminder->body)->toContain(route('reviews.go', ['token' => $this->job->fresh()->review_token, 'profile' => $this->profile->id]));
+        ->and($reminder->body)->toContain(route('reviews.go', ['token' => lastReviewToken(), 'profile' => $this->profile->id]));
     Mail::assertQueued(CustomerMessageMail::class, 2);
 
     // Only once.
@@ -84,7 +91,7 @@ test('without a click the one reminder goes 24 hours after payment, by email, wi
 
 test('a click on a review link in any email stops the reminder; the click is recorded and opens Google', function () {
     requestedAndPaid();
-    $link = route('reviews.go', ['token' => $this->job->fresh()->review_token, 'profile' => $this->profile->id]);
+    $link = route('reviews.go', ['token' => lastReviewToken(), 'profile' => $this->profile->id]);
 
     // Someone signed in (checking the link) is not counted.
     $this->get($link)->assertRedirect('https://g.page/r/surrey/review');
@@ -146,7 +153,7 @@ test('the wait can be shortened for a test', function () {
 
 test('a review link of another company or an unknown token opens nothing', function () {
     requestedAndPaid();
-    $token = $this->job->fresh()->review_token;
+    $token = lastReviewToken();
     app(CurrentCompany::class)->forget();
     $foreign = inCompany(Company::factory()->create(), fn () => GoogleProfile::create(['label' => 'X', 'review_url' => 'https://g.page/r/x/review']));
     auth()->logout();

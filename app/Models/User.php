@@ -218,6 +218,30 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasRole(UserRole::Owner, UserRole::Admin);
     }
 
+    /**
+     * Technicians never change their own password (no Change password, no "Forgot password"): the Owner sets it and
+     * resets it in Team. True when every active membership of the person is a Technician one.
+     */
+    public function passwordManagedByOwner(): bool
+    {
+        $roles = $this->memberships()->where('is_active', true)->pluck('role')
+            ->map(fn ($role) => $role instanceof UserRole ? $role : UserRole::from($role));
+
+        return $roles->isNotEmpty() && $roles->every(fn (UserRole $role) => $role === UserRole::Technician);
+    }
+
+    /**
+     * No reset link for people whose password the Owner manages.
+     */
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        if ($this->passwordManagedByOwner()) {
+            return;
+        }
+
+        parent::sendPasswordResetNotification($token);
+    }
+
     public function hasRole(UserRole ...$roles): bool
     {
         $role = $this->currentRole();

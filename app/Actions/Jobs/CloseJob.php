@@ -6,10 +6,14 @@ use App\Actions\Billing\SyncJobBillingStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\JobOutcome;
 use App\Enums\JobStatus;
+use App\Enums\UserRole;
 use App\Enums\VisitStatus;
 use App\Models\JobVisit;
 use App\Models\ServiceJob;
 use App\Models\User;
+use App\Notifications\Alerts;
+use App\Notifications\AppAlert;
+use App\Support\Billing\Money;
 use App\Support\Billing\Warranties;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -77,6 +81,30 @@ class CloseJob
 
             $this->syncBilling->handle($job, $user);
         });
+
+        $this->notifyOwners($job, $user);
+    }
+
+    /**
+     * A technician closed their job: the Owners get a push at once ("Job #1005 closed by Tom — $250.00").
+     */
+    private function notifyOwners(ServiceJob $job, ?User $user): void
+    {
+        if ($user === null || ! $user->hasRole(UserRole::Technician)) {
+            return;
+        }
+
+        $company = currentCompany();
+        $invoices = $job->invoices()->where('status', '!=', InvoiceStatus::Void->value)->get(['total', 'currency']);
+        $amount = Money::format((int) $invoices->sum('total'), $invoices->first()?->currency ?? $company->currency, $company->locale);
+
+        Alerts::owners($company, new AppAlert(
+            kind: 'job_closed_by_technician',
+            title: __('jobs.closed_by_technician.title', ['number' => $job->number, 'name' => $user->name, 'amount' => $amount]),
+            body: __('jobs.closed_by_technician.title', ['number' => $job->number, 'name' => $user->name, 'amount' => $amount]),
+            url: route('jobs.show', $job),
+            mail: false,
+        ));
     }
 
     /**

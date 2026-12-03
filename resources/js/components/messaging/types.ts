@@ -74,6 +74,14 @@ export type DocumentSms = {
 
 export type ReviewPrompt = {
     url: string;
+    /** Every request sent for the job (December 3 task): when, to whom, and the link's first click. */
+    history?: {
+        id: number;
+        sent_at: string;
+        email: string | null;
+        location: string | null;
+        clicked_at: string | null;
+    }[];
     email: string | null;
     profiles: {
         id: number;

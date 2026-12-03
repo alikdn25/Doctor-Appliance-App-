@@ -55,8 +55,10 @@ use App\Models\Property;
 use App\Models\PushAction;
 use App\Models\ReportPhoto;
 use App\Models\ReviewRequest;
+use App\Models\ReviewRequestSend;
 use App\Models\Service;
 use App\Models\ServiceJob;
+use App\Models\ShoppingListItem;
 use App\Models\SmsAccount;
 use App\Models\SmsRegistration;
 use App\Models\SmsThread;
@@ -69,6 +71,8 @@ use App\Models\SupplierReceiptLink;
 use App\Models\Task;
 use App\Models\TaxRate;
 use App\Models\TaxReserveTransfer;
+use App\Models\TechnicianPayout;
+use App\Models\TechnicianPayoutShare;
 use App\Models\Trip;
 use App\Models\UsageEvent;
 use App\Support\Tenancy\MissingTenantException;
@@ -204,6 +208,11 @@ beforeEach(function () {
             $review->suggestions()->create(['position' => 1, 'importance' => 'low', 'title' => 'Secret', 'why' => 'x', 'fix' => 'y']);
             $import = SquareImport::create(['user_id' => $owner->id, 'status' => 'done']);
             $import->rows()->create(['square_id' => 'SQ-'.$company->id, 'data' => ['first_name' => 'Secret'], 'kind' => 'new', 'decision' => 'new']);
+            (new ReviewRequestSend)->forceFill(['service_job_id' => $job->id, 'google_profile_id' => $profile->id, 'email' => 'secret@example.com', 'token' => Str::random(40), 'sent_at' => now()])->save();
+            (new ShoppingListItem)->forceFill(['user_id' => $owner->id, 'title' => 'Secret groceries'])->save();
+            $payout = (new TechnicianPayout)->forceFill(['user_id' => $owner->id, 'paid_on' => now()->toDateString(), 'amount' => 1000, 'currency' => $company->currency, 'method' => 'cash']);
+            $payout->save();
+            (new TechnicianPayoutShare)->forceFill(['service_job_id' => $job->id, 'user_id' => $owner->id, 'share_type' => 'percent', 'share_value' => 30, 'technician_payout_id' => $payout->id])->save();
             (new SquareInvoice)->forceFill(['customer_id' => $job->customer_id, 'square_import_id' => $import->id, 'square_invoice_id' => 'INV-'.$company->id, 'status' => 'paid', 'currency' => 'CAD', 'items' => [], 'taxes' => [], 'payments' => []])->save();
         });
     }
@@ -282,6 +291,10 @@ dataset('tenant models', [
     'inconvenience reports' => [InconvenienceReport::class],
     'app reviews' => [AppReview::class],
     'app review suggestions' => [AppReviewSuggestion::class],
+    'review request sends' => [ReviewRequestSend::class],
+    'shopping list items' => [ShoppingListItem::class],
+    'technician payouts' => [TechnicianPayout::class],
+    'technician payout shares' => [TechnicianPayoutShare::class],
 ]);
 
 test('every tenant-owned model is covered by isolation tests', function () {
@@ -304,6 +317,7 @@ test('every tenant-owned model is covered by isolation tests', function () {
         JobVisit::class, JobVisitAssignee::class,
         Membership::class, Property::class, Service::class, ServiceJob::class, TaxRate::class, TaxReserveTransfer::class, Trip::class, BotToken::class,
         Task::class, Supplier::class, Charge::class, JobPart::class, JobNote::class, JobReport::class, ReportPhoto::class, AiRequest::class, AssistantMessage::class, AssistantAction::class, SquareImport::class, SquareImportCustomer::class, SquareInvoice::class, ProblemReport::class, UsageEvent::class, InconvenienceReport::class, AppReview::class, AppReviewSuggestion::class,
+        ReviewRequestSend::class, ShoppingListItem::class, TechnicianPayout::class, TechnicianPayoutShare::class,
     ])->sort()->values()->all());
 });
 

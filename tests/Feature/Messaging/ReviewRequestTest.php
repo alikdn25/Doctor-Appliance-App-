@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use App\Models\Message;
 use App\Models\Property;
 use App\Models\ReviewRequest;
+use App\Models\ReviewRequestSend;
 use App\Models\ServiceJob;
 use App\Models\SmsAccount;
 use Carbon\CarbonImmutable;
@@ -262,10 +263,10 @@ test('the review request template is not in the messaging settings any more', fu
         ->where('templates', fn ($templates) => collect($templates)->doesntContain('kind', 'review_request')));
 });
 
-/** The job's tracked review link for a location (/r/{token}/{location}). */
+/** The tracked review link of the latest request sent for the job (/r/{token}/{location}; one token per send). */
 function trackedReview(Invoice $invoice, GoogleProfile $profile): string
 {
-    $token = inCompany(test()->company, fn () => ServiceJob::query()->whereKey($invoice->service_job_id)->value('review_token'));
+    $token = inCompany(test()->company, fn () => ReviewRequestSend::query()->where('service_job_id', $invoice->service_job_id)->latest('id')->value('token'));
 
     return route('reviews.go', ['token' => $token, 'profile' => $profile->id]);
 }

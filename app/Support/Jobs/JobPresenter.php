@@ -8,6 +8,7 @@ use App\Enums\VisitStatus;
 use App\Models\Appliance;
 use App\Models\JobStatusChange;
 use App\Models\JobVisit;
+use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -39,7 +40,8 @@ class JobPresenter
             'outcome_label' => $job->outcome?->label(),
             'brand' => $job->brand?->name,
             'customer' => $job->customer?->display_name,
-            'address' => $job->property?->fullAddress(),
+            // Address without the unit, "Unit · Buzzer" next to it, and what map links get (December 3 task).
+            ...Property::cardFields($job->property),
             'appliances' => $job->appliances->map(fn (Appliance $a) => $a->label())->values(),
             // For the job card of the approved mockup.
             'customer_icon' => $job->customer?->avatarIcon() ?? 'neutral',

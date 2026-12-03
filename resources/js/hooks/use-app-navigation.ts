@@ -2,6 +2,7 @@ import { usePage } from '@inertiajs/react';
 import type { InertiaLinkProps } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
+    BadgeDollarSign,
     BarChart3,
     BookOpen,
     Bot,
@@ -19,6 +20,7 @@ import {
     Package,
     Percent,
     Receipt,
+    ShoppingCart,
     Sparkles,
     Star,
     Tags,
@@ -36,11 +38,13 @@ import { edit as messaging } from '@/routes/company/messaging';
 import { edit as services } from '@/routes/company/services';
 import { edit as companySettings } from '@/routes/company/settings';
 import { index as customers } from '@/routes/customers';
+import { index as earningsPage } from '@/routes/earnings';
 import { index as expenses } from '@/routes/expenses';
 import { index as invoices } from '@/routes/invoices';
 import { index as jobs, mine as myJobs } from '@/routes/jobs';
 import { index as messageInbox } from '@/routes/messages';
 import { index as partsPage } from '@/routes/parts';
+import { index as shoppingList } from '@/routes/shopping-list';
 import { index as statistics } from '@/routes/statistics';
 import { index as taxes } from '@/routes/taxes';
 import { index as team } from '@/routes/team';
@@ -127,15 +131,37 @@ export function useAppNavigation(): AppNavigation {
         can.viewBusinessExpenses &&
         item('my-expenses', 'nav.my_expenses', expenses(), Wallet);
 
+    // A technician's share and payouts, view only (December 3 task).
+    const earnings =
+        can.viewEarnings &&
+        item('earnings', 'nav.my_earnings', earningsPage(), BadgeDollarSign);
+    // Each person's own shopping list (December 3 task), in More for everyone.
+    const shopping =
+        can.useShoppingList &&
+        item(
+            'shopping-list',
+            'nav.shopping_list',
+            shoppingList(),
+            ShoppingCart,
+        );
+
     // Technicians (and anyone without the office screens) work in the field.
     const fieldWorker = !can.viewJobs && !can.viewCalendar;
 
     // Booking, expenses, trips and tasks start from the round "+" above the bar (owner's task, Oct 24).
     // Map sits in every bar; a technician's My expenses is in More.
     const bottom = (
-        fieldWorker
-            ? [today, map, mileage]
-            : [today, calendarItem, map, office ? jobsItem : invoicesItem]
+        can.isSales
+            ? // Sales: their invoices, customers and texts (December 3 task).
+              [
+                  invoicesItem,
+                  can.viewCustomers &&
+                      item('customers', 'nav.customers', customers(), Contact),
+                  messages,
+              ]
+            : fieldWorker
+              ? [today, map, mileage]
+              : [today, calendarItem, map, office ? jobsItem : invoicesItem]
     ).filter(Boolean) as AppNavigation['bottom'];
 
     // My menu (owner's update, October 24): Field is for going on calls — jobs of the day, customers, invoices,
@@ -158,9 +184,11 @@ export function useAppNavigation(): AppNavigation {
         messages,
         can.useAssistant &&
             item('assistant', 'nav.assistant', assistantPage(), Sparkles),
+        shopping,
     ].filter(Boolean) as AppNavItem[];
 
     const fieldMoney = [
+        earnings,
         mileage,
         fieldWorker
             ? myExpenses
@@ -187,6 +215,7 @@ export function useAppNavigation(): AppNavigation {
                     ),
                 ]
               : [
+                    earnings,
                     fieldWorker
                         ? myExpenses
                         : can.viewBusinessExpenses &&
@@ -294,7 +323,7 @@ export function useAppNavigation(): AppNavigation {
         bottom: auth.company ? bottom : [],
         groups,
         rootPaths: (auth.company ? bottom : []).map((b) => pathOf(b.href)),
-        home: today ? today.href : dashboard(),
+        home: today ? today.href : can.isSales ? invoices() : dashboard(),
         inboxInHeader: smsAutomatic && Boolean(messages),
         messages: messages || null,
     };

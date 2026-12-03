@@ -25,7 +25,8 @@ class RecordRouteTrip
 
         $company = currentCompany();
         $job = $visit->job()->with('property', 'customer')->firstOrFail();
-        $to = $job->property?->fullAddress();
+        // The mileage log keeps the street address, never the unit or buzzer.
+        $to = $job->property?->hasAddress() ? $job->property->streetAddress() : null;
         $day = CarbonImmutable::now($company->timezone);
 
         $from = self::lastPoint($user, $visit);
@@ -77,6 +78,6 @@ class RecordRouteTrip
             return $stop->to_address;
         }
 
-        return $previous?->job?->property?->fullAddress() ?? $user->currentMembership()?->trip_start_address;
+        return ($previous?->job?->property?->hasAddress() ? $previous->job->property->streetAddress() : null) ?? $user->currentMembership()?->trip_start_address;
     }
 }

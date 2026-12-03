@@ -47,6 +47,17 @@ return [
         'already_member' => 'This person is already a member of the company.',
         'super_admin' => 'Platform administrators cannot be added to a company.',
         'last_owner' => 'The company must keep at least one active Owner.',
+        'owner_sets_password' => 'Only the Owner adds technicians and sets their password.',
     ],
     'actions' => 'Actions for :name',
+
+    'add_technician' => 'Add technician',
+    'password_by_owner' => 'Your password is set by the company owner. Ask the owner to reset it.',
+    'reset_password' => 'Reset password',
+    'reset_password_hint' => 'Set a new password for :name and share it with them. They are signed out on other devices.',
+    'new_password' => 'New password',
+    'password_reset_done' => 'New password saved for :name.',
+    'technician_password_hint' => 'You set this password and share it with the technician. Technicians cannot change it themselves.',
+    'phone' => 'Phone',
+    'payouts' => 'Payouts',
 ];

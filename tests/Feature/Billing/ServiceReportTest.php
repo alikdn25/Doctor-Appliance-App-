@@ -86,6 +86,8 @@ test('an invoice with a report and 10 photos: PDF under 8 MB with the text and e
     $photos = ($this->upload)(10);
 
     $this->post(route('invoices.store', $this->job), documentPayload([
+        // Unlocked: the PDF goes with the email at once (a locked invoice sends it with the receipt).
+        'lock_until_paid' => false,
         'report' => [
             'enabled' => true,
             'text' => 'Diagnosis: clogged drain pump. Cleaned and tested.',

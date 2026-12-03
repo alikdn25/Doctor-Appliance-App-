@@ -13,6 +13,7 @@ import {
     Undo2,
     UserPlus,
     XCircle,
+    Star,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
@@ -289,6 +290,12 @@ export default function BillingShow({
 
     const moreItems: (ActionSheetItem | false | undefined)[] = isInvoice
         ? [
+              send.openReview !== null && {
+                  key: 'request-review',
+                  label: t('reviews.prompt.request'),
+                  icon: <Star />,
+                  onSelect: send.openReview,
+              },
               can.update && {
                   key: 'edit',
                   label: t('invoices.edit'),

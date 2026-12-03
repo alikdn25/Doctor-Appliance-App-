@@ -63,6 +63,7 @@ export function JobAddressSheet({
                     (editable as Record<string, unknown>)[key] ?? '',
                 ]),
             ),
+            gate_code: editable.gate_code ?? '',
         } as AddressData);
         setMode('edit');
     };
@@ -191,6 +192,7 @@ export function JobAddressSheet({
                             onChange={(patch) =>
                                 setAddress((a) => ({ ...a, ...patch }))
                             }
+                            withBuzzer={mode === 'edit'}
                         />
                         <Button type="submit" className="w-full" loading={busy}>
                             <Check /> {t('jobs.address.save')}

@@ -15,6 +15,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
+import { useCompanyTime } from '@/lib/datetime';
 import { useTrans } from '@/lib/i18n';
 
 /**
@@ -33,6 +34,8 @@ export function ReviewPromptDialog({
     onOpenChange: (open: boolean) => void;
 }) {
     const t = useTrans();
+    const time = useCompanyTime();
+    const history = prompt.history ?? [];
     // Until the text is changed by hand it follows the chosen location (its own review link).
     const [edited, setEdited] = useState(false);
     const form = useForm({
@@ -191,6 +194,39 @@ export function ReviewPromptDialog({
                         </Button>
                     </div>
                 </form>
+                {history.length > 0 && (
+                    <div className="space-y-1" data-test="review-history">
+                        <p className="text-sm font-semibold">
+                            {t('reviews.prompt.history')}
+                        </p>
+                        <ul className="divide-y text-sm">
+                            {history.map((h) => (
+                                <li
+                                    key={h.id}
+                                    className="flex items-center justify-between gap-2 py-1.5"
+                                >
+                                    <span className="min-w-0">
+                                        {time.dateTime(h.sent_at)}
+                                        <span className="block truncate text-xs text-muted-foreground">
+                                            {[h.email, h.location]
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                        </span>
+                                    </span>
+                                    <span className="shrink-0 text-right text-xs">
+                                        {h.clicked_at
+                                            ? t('reviews.prompt.clicked', {
+                                                  date: time.dateTime(
+                                                      h.clicked_at,
+                                                  ),
+                                              })
+                                            : t('reviews.prompt.not_clicked')}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
             </DialogContent>
         </Dialog>
     );

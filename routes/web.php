@@ -25,6 +25,7 @@ use App\Http\Controllers\Billing\PaidController;
 use App\Http\Controllers\Billing\PaymentController;
 use App\Http\Controllers\Billing\PaymentLinkController;
 use App\Http\Controllers\Billing\PriceBookController;
+use App\Http\Controllers\Billing\SalesDocumentController;
 use App\Http\Controllers\Company\AnswersController;
 use App\Http\Controllers\Company\AutoMessagesController;
 use App\Http\Controllers\Company\BookingConfirmationSettingsController;
@@ -69,6 +70,7 @@ use App\Http\Controllers\Jobs\JobNoteController;
 use App\Http\Controllers\Jobs\JobPartsController;
 use App\Http\Controllers\Jobs\JobReopenController;
 use App\Http\Controllers\Jobs\JobReportController;
+use App\Http\Controllers\Jobs\JobReviewRequestController;
 use App\Http\Controllers\Jobs\JobStatsFieldsController;
 use App\Http\Controllers\Jobs\JobStatusController;
 use App\Http\Controllers\Jobs\JobVoiceController;
@@ -85,6 +87,7 @@ use App\Http\Controllers\Onboarding\CompanyController as OnboardingCompanyContro
 use App\Http\Controllers\Parts\PartsController;
 use App\Http\Controllers\Parts\SupplierController;
 use App\Http\Controllers\PaymentWebhookController;
+use App\Http\Controllers\Payouts\PayoutController;
 use App\Http\Controllers\PublicDocumentController;
 use App\Http\Controllers\PushActionController;
 use App\Http\Controllers\Reports\ReportController;
@@ -93,6 +96,7 @@ use App\Http\Controllers\SelfBookingController;
 use App\Http\Controllers\ServiceWorkerController;
 use App\Http\Controllers\Settings\DictationLanguageController;
 use App\Http\Controllers\Settings\MenuModeController;
+use App\Http\Controllers\Shopping\ShoppingListController;
 use App\Http\Controllers\SmsAssistController;
 use App\Http\Controllers\SmsInboxController;
 use App\Http\Controllers\SmsWebhookController;
@@ -157,7 +161,12 @@ Route::get('/', function () {
     $company = $user->accessibleCompanies()->firstWhere('id', $user->current_company_id) ?? $user->accessibleCompanies()->first();
     $role = $company ? $user->membershipFor($company)?->role : null;
 
-    return redirect()->route(in_array($role, [UserRole::Owner, UserRole::Admin, UserRole::Technician], true) ? 'jobs.mine' : 'jobs.index');
+    return redirect()->route(match (true) {
+        in_array($role, [UserRole::Owner, UserRole::Admin, UserRole::Technician], true) => 'jobs.mine',
+        // Sales start on their invoices.
+        $role === UserRole::Sales => 'invoices.index',
+        default => 'jobs.index',
+    });
 })->name('home');
 
 Route::middleware(['auth', 'active'])->group(function () {
@@ -221,6 +230,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::patch('customers/{customer}/notes', [CustomerController::class, 'updateNotes'])->name('customers.notes');
         Route::patch('customers/{customer}/icon', [CustomerController::class, 'updateAvatar'])->name('customers.icon');
         Route::resource('customers', CustomerController::class);
+        // Sales: New invoice / New estimate for one of their customers.
+        Route::post('customers/{customer}/sales-document', SalesDocumentController::class)->name('customers.sales-document');
         Route::post('customers/{customer}/properties', [PropertyController::class, 'store'])->name('properties.store');
         Route::put('properties/{property}', [PropertyController::class, 'update'])->name('properties.update');
         Route::delete('properties/{property}', [PropertyController::class, 'destroy'])->name('properties.destroy');
@@ -375,6 +386,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('android', [AndroidAppController::class, 'show'])->name('android.show');
         Route::get('payments/reader/session', [PaidController::class, 'readerSession'])->middleware('throttle:30,1')->name('payments.reader.session');
         Route::get('payments/{payment}/paid', [PaidController::class, 'show'])->name('payments.paid');
+        Route::post('payments/{payment}/report', [PaidController::class, 'report'])->middleware('throttle:30,1')->name('payments.report');
         Route::post('payments/{payment}/send-receipt', [PaidController::class, 'send'])->middleware('throttle:30,1')->name('payments.send-receipt');
         Route::post('payments/{payment}/done', [JobCloseOutController::class, 'paid'])->middleware('throttle:30,1')->name('payments.done');
         Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
@@ -417,6 +429,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('estimates/{estimate}/link', [DocumentDeliveryController::class, 'estimateLink'])->middleware('throttle:30,1')->name('estimates.link');
         Route::post('invoices/{invoice}/link', [DocumentDeliveryController::class, 'invoiceLink'])->middleware('throttle:30,1')->name('invoices.link');
         Route::post('invoices/{invoice}/receipt', [DocumentDeliveryController::class, 'sendReceipt'])->middleware('throttle:30,1')->name('invoices.receipt');
+        Route::post('jobs/{job}/review-request', JobReviewRequestController::class)->middleware('throttle:30,1')->name('jobs.review-request');
         Route::post('invoices/{invoice}/review-request', InvoiceReviewRequestController::class)->middleware('throttle:30,1')->name('invoices.review-request');
         Route::post('jobs/{job}/sms', [JobMessageController::class, 'sms'])->middleware('throttle:30,1')->name('jobs.sms');
         Route::get('jobs/{job}/booking-confirmation', [BookingConfirmationController::class, 'show'])->name('jobs.booking-confirmation.show');
@@ -444,6 +457,14 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::inertia('dev/ui', 'dev/ui')->name('dev.ui');
         }
 
+        // Each person's own shopping list (December 3 task).
+        Route::get('shopping-list', [ShoppingListController::class, 'index'])->name('shopping-list.index');
+        Route::post('shopping-list', [ShoppingListController::class, 'store'])->name('shopping-list.store');
+        Route::post('shopping-list/clear-bought', [ShoppingListController::class, 'clearBought'])->name('shopping-list.clear-bought');
+        Route::patch('shopping-list/{item}', [ShoppingListController::class, 'update'])->name('shopping-list.update');
+        Route::delete('shopping-list/{item}', [ShoppingListController::class, 'destroy'])->name('shopping-list.destroy');
+        // A technician's share and payouts, view only (December 3 task).
+        Route::get('my-earnings', [PayoutController::class, 'earnings'])->name('earnings.index');
         Route::put('settings/menu-mode', MenuModeController::class)->name('menu-mode.update');
         Route::put('settings/dictation-language', DictationLanguageController::class)->name('dictation-language.update');
         Route::get('expenses-and-taxes', ExpensesHubController::class)->name('expenses-hub');
@@ -507,6 +528,11 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('team/{membership}/transfer-jobs', [MemberTransitionController::class, 'transfer'])->name('team.transfer-jobs');
             Route::post('team/{membership}/replace', [MemberTransitionController::class, 'replace'])->middleware('throttle:6,1')->name('team.replace');
             Route::delete('team/{membership}', [TeamController::class, 'destroy'])->name('team.destroy');
+            // Payouts of a technician (Owner only).
+            Route::get('team/{membership}/payouts', [PayoutController::class, 'show'])->name('team.payouts');
+            Route::put('team/{membership}/payouts/jobs/{job}', [PayoutController::class, 'share'])->name('team.payouts.share');
+            Route::post('team/{membership}/payouts', [PayoutController::class, 'store'])->name('team.payouts.store');
+            Route::put('team/{membership}/password', [TeamController::class, 'resetPassword'])->middleware('throttle:10,1')->name('team.reset-password');
             Route::post('team/{membership}/resend-invitation', [TeamController::class, 'resendInvitation'])
                 ->middleware('throttle:6,1')
                 ->name('team.resend-invitation');

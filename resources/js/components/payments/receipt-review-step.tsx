@@ -62,7 +62,7 @@ function Toggle({
 
 /**
  * "Receipt & review" (owner's task of November 26), after Paid — Cash / E-transfer, a card payment or No charge:
- * Send receipt (off by default; not shown for No charge) and Request review (on by default) with the location, the
+ * Send receipt (on by default, December 3 task; not shown for No charge) and Request review (on by default) with the location, the
  * customer's email right here when there is none (saved to the customer), and one Done. Without an email nothing is
  * sent and the job is still closed.
  */
@@ -80,7 +80,7 @@ export function ReceiptReviewStep({
     onDone: (values: ReviewStepValues) => void;
 }) {
     const t = useTrans();
-    const [receipt, setReceipt] = useState(false);
+    const [receipt, setReceipt] = useState(true);
     const [review, setReview] = useState(true);
     const [profile, setProfile] = useState(
         setup.default_profile_id ? String(setup.default_profile_id) : '',

@@ -30,6 +30,7 @@ type UntimedJob = {
     number: number;
     customer: string | null;
     address: string | null;
+    access?: string | null;
     status_label: string;
     assignees: string[];
     problem: string | null;
@@ -44,6 +45,8 @@ type Summary = {
         number: number;
         customer: string | null;
         address: string | null;
+        /** "Unit 204 · Buzzer 1234" next to the address (December 3 task). */
+        access?: string | null;
         start: string;
         end: string;
         technicians: string[];
@@ -144,6 +147,11 @@ export default function Today({ summary }: { summary: Summary }) {
                     </span>
                     <span className="block truncate text-muted-foreground">
                         {job.address ?? '—'}
+                        {job.access && (
+                            <b className="ml-1.5 text-foreground">
+                                {job.access}
+                            </b>
+                        )}
                     </span>
                     {job.assignees.length > 0 && (
                         <span className="block text-xs text-muted-foreground">
@@ -225,6 +233,14 @@ export default function Today({ summary }: { summary: Summary }) {
                                             </span>
                                             <span className="block truncate text-muted-foreground">
                                                 {job.address ?? '—'}
+                                                {job.access && (
+                                                    <b
+                                                        className="ml-1.5 text-foreground"
+                                                        data-test="today-access"
+                                                    >
+                                                        {job.access}
+                                                    </b>
+                                                )}
                                             </span>
                                             {job.technicians.length > 0 && (
                                                 <span className="block text-xs text-muted-foreground">

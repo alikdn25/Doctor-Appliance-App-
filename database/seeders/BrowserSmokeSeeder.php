@@ -75,6 +75,8 @@ class BrowserSmokeSeeder extends Seeder
             $billingJob = ServiceJob::factory()->for($property)->create(['brand_id' => $brand->id]);
             $invoice = app(SaveBillingDocument::class)->createInvoice($billingJob, [
                 'issued_on' => now()->toDateString(), 'tax_rate_ids' => [$gst->id, $pst->id],
+                // Unlocked, so the public page and its PDF open before payment.
+                'lock_until_paid' => false,
                 'items' => [
                     ['description' => 'Labour GST only', 'quantity' => '1', 'unit_price' => 10000, 'taxable' => true, 'tax_rate_ids' => [$gst->id]],
                     ['description' => 'Part GST and PST', 'quantity' => '1', 'unit_price' => 5000, 'taxable' => true, 'tax_rate_ids' => [$gst->id, $pst->id]],

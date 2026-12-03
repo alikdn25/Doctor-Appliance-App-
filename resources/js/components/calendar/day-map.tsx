@@ -95,7 +95,7 @@ export function DayMap({
                 )
               : null;
     const addresses = stops
-        .map((visit) => visit.job.address)
+        .map((visit) => visit.job.nav_address || visit.job.address)
         .filter((address): address is string => !!address);
     // Four stops work in mobile browsers too. Continue longer routes from the previous destination.
     const routes: string[][] = [];

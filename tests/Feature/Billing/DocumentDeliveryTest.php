@@ -33,7 +33,8 @@ beforeEach(function () {
         ->create(['brand_id' => $this->brand->id]);
     $this->actingAs($this->owner);
 
-    $this->post(route('invoices.store', $this->job), documentPayload());
+    // Unlocked: these tests cover the full online page and the PDF attachment (see LockUntilPaidTest for the lock).
+    $this->post(route('invoices.store', $this->job), documentPayload() + ['lock_until_paid' => false]);
     $this->invoice = inCompany($this->company, fn () => Invoice::sole());
 });
 

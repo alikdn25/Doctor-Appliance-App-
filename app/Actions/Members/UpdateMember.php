@@ -34,6 +34,12 @@ class UpdateMember
             $membership->update(['role' => $role, 'is_active' => $isActive]);
             $this->syncBrands->handle($membership, $brandIds);
 
+            // An active technician next to the Owner: the company works with a team.
+            $company = $membership->company()->first();
+            if ($company?->works_alone && $isActive && $role === UserRole::Technician) {
+                $company->forceFill(['works_alone' => false])->save();
+            }
+
             $after = ['role' => $role->value, 'is_active' => $isActive];
 
             if ($before !== $after) {

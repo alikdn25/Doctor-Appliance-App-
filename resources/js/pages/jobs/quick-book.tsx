@@ -20,6 +20,9 @@ import { CustomerNotes } from '@/components/customers/customer-notes';
 import { FormField } from '@/components/form-field';
 import InputError from '@/components/input-error';
 import type { Assignable } from '@/components/jobs/types';
+import { BookingParts } from '@/components/jobs/booking-parts';
+import { TimeSelect, windowEnd } from '@/components/ui/time-select';
+import type { BookingPart } from '@/components/jobs/booking-parts';
 import { TechnicianCards } from '@/components/jobs/technician-cards';
 import type { TechnicianCard } from '@/components/jobs/technician-cards';
 import { ScreenHeader } from '@/components/screen-header';
@@ -148,6 +151,12 @@ type QuickResult = {
         arrival_start: string | null;
         arrival_end: string | null;
         notes: string | null;
+        /** Parts named in the text ("+ Add part"). */
+        parts?: {
+            name: string;
+            part_number: string | null;
+            supplier: string | null;
+        }[];
         /** Fields the AI is not sure about (QuickBookingParser::FIELDS). */
         uncertain_fields: string[];
     };
@@ -171,7 +180,7 @@ const UNSURE_KEYS: Record<string, string> = {
     email: 'email',
     address: 'address',
     unit: 'address',
-    buzzer: 'notes',
+    buzzer: 'address',
     appliance_type: 'appliance',
     brand: 'brand_model',
     model: 'brand_model',
@@ -423,6 +432,7 @@ export default function QuickBook({
     const tracksAppliances = auth.company?.tracks_appliances ?? true;
     const [customer, setCustomer] = useState(initialCustomer);
     const [applianceType, setApplianceType] = useState('');
+    const [parts, setParts] = useState<BookingPart[]>([]);
     const [nameSearch, setNameSearch] = useState(false);
     const [matches, setMatches] = useState<CustomerChoice[]>([]);
     const [phoneTouched, setPhoneTouched] = useState(false);
@@ -646,7 +656,7 @@ export default function QuickBook({
                 ? {
                       enabled: true,
                       name: f.occupant_name ?? '',
-                      phone: f.occupant_phone ?? '',
+                      phone: phoneText(f.occupant_phone),
                       access_notes: f.access_notes ?? '',
                   }
                 : null;
@@ -693,7 +703,7 @@ export default function QuickBook({
                 first_name:
                     f.first_name ?? f.company_name ?? d.new_customer.first_name,
                 last_name: f.last_name ?? d.new_customer.last_name,
-                phone: f.phone ?? d.new_customer.phone,
+                phone: f.phone ? phoneText(f.phone) : d.new_customer.phone,
                 email: f.email ?? d.new_customer.email,
                 property: jobAddress ?? d.new_customer.property,
             },
@@ -784,6 +794,7 @@ export default function QuickBook({
                   ...emptyAddress(country),
                   line1: f.address.line1,
                   unit: f.unit ?? '',
+                  gate_code: f.buzzer ?? '',
                   city: f.address.city ?? '',
                   region: f.address.region ?? '',
                   postal_code: f.address.postal_code ?? '',
@@ -800,11 +811,23 @@ export default function QuickBook({
                   .join(', ')
             : '';
         const description = [f.problem, extra].filter(Boolean).join('. ');
-        const notes = [f.buzzer && `Buzzer: ${f.buzzer}`, f.notes]
+        // Unit and buzzer go into their own address fields (December 3 task); a buzzer without an address stays in
+        // the notes.
+        const notes = [!f.address && f.buzzer && `Buzzer: ${f.buzzer}`, f.notes]
             .filter(Boolean)
             .join('\n');
         mark('problem', description);
         mark('notes', notes);
+        if (f.parts && f.parts.length > 0) {
+            setParts(
+                f.parts.map((p) => ({
+                    name: p.name,
+                    part_number: p.part_number ?? '',
+                    supplier: p.supplier ?? '',
+                })),
+            );
+            filled.add('parts');
+        }
         if (f.appliance_type) {
             setApplianceType(f.appliance_type);
             filled.add('appliance');
@@ -866,7 +889,7 @@ export default function QuickBook({
                     ...d.new_customer,
                     first_name: f.first_name ?? '',
                     last_name: f.last_name ?? '',
-                    phone: f.phone ?? '',
+                    phone: phoneText(f.phone),
                     email: f.email ?? '',
                     property: jobAddress ?? d.new_customer.property,
                 },
@@ -1155,6 +1178,7 @@ export default function QuickBook({
                           end_time: times.end,
                       },
             booking_photos: bookingPhotos.map((photo) => photo.id),
+            parts: parts.filter((p) => p.name.trim() !== ''),
             ...(applianceType === ''
                 ? {}
                 : known
@@ -1557,6 +1581,7 @@ export default function QuickBook({
                                     errors={errors}
                                     errorPrefix="new_property."
                                     onChange={setNewProperty}
+                                    withBuzzer
                                 />
                             </div>
                         )}
@@ -1712,6 +1737,7 @@ export default function QuickBook({
                                 errors={errors}
                                 errorPrefix="new_customer.property."
                                 onChange={setProperty}
+                                withBuzzer
                             />
                         </div>
                     </>
@@ -2101,13 +2127,14 @@ export default function QuickBook({
                                     label={t('jobs.visit_fields.start_time')}
                                     error={errors['visit.start_time']}
                                 >
-                                    <Input
+                                    <TimeSelect
                                         id="booking-from"
-                                        type="time"
                                         value={data.visit.start_time}
-                                        onChange={(event) =>
+                                        onChange={(start) =>
+                                            // The end follows: two hours later (it can be changed after).
                                             setVisit({
-                                                start_time: event.target.value,
+                                                start_time: start,
+                                                end_time: windowEnd(start),
                                             })
                                         }
                                     />
@@ -2117,14 +2144,11 @@ export default function QuickBook({
                                     label={t('jobs.visit_fields.end_time')}
                                     error={errors['visit.end_time']}
                                 >
-                                    <Input
+                                    <TimeSelect
                                         id="booking-to"
-                                        type="time"
                                         value={data.visit.end_time}
-                                        onChange={(event) =>
-                                            setVisit({
-                                                end_time: event.target.value,
-                                            })
+                                        onChange={(end) =>
+                                            setVisit({ end_time: end })
                                         }
                                     />
                                 </FormField>
@@ -2157,6 +2181,12 @@ export default function QuickBook({
                 )}
 
                 {/* More details, folded: about the customer, brand, source, notes for the team. */}
+                <BookingParts
+                    value={parts}
+                    onChange={setParts}
+                    highlighted={aiFilled.has('parts')}
+                />
+
                 <details
                     className="da-card group"
                     data-test="booking-more"

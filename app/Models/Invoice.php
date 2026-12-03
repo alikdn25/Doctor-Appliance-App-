@@ -79,6 +79,8 @@ class Invoice extends Model
     protected $attributes = [
         'status' => 'unpaid',
         'taxes' => '[]',
+        // New invoices show the customer only the amount and Pay until paid (December 3 task).
+        'lock_until_paid' => true,
     ];
 
     /**
@@ -89,6 +91,7 @@ class Invoice extends Model
         return [
             'edited_after_send_at' => 'datetime',
             'has_report' => 'boolean',
+            'lock_until_paid' => 'boolean',
             ...$this->documentCasts(),
             'status' => InvoiceStatus::class,
             'due_on' => 'date:Y-m-d',
@@ -165,6 +168,20 @@ class Invoice extends Model
             });
 
         return [$total, $taxes];
+    }
+
+    /**
+     * "Lock until paid": until it is paid in full the customer sees the brand, number, date, a short description, the
+     * amount due and Pay — no lines, report, photos or PDF; the email carries only the payment link.
+     */
+    public function lockedForCustomer(): bool
+    {
+        return (bool) $this->lock_until_paid && ! $this->isFullyPaid();
+    }
+
+    public function isFullyPaid(): bool
+    {
+        return $this->status === InvoiceStatus::Paid || ($this->total > 0 && $this->balance <= 0 && $this->amount_paid > 0);
     }
 
     public function isVoid(): bool

@@ -71,7 +71,11 @@ import type { PartItem, SupplierOption } from '@/components/parts/types';
 import { VoiceCloseSheet } from '@/components/jobs/voice-close-sheet';
 import { CloseJobSheet } from '@/components/jobs/close-job-sheet';
 import type { CloseSheetSetup } from '@/components/jobs/close-job-sheet';
-import type { PossibleWarranty } from '@/components/messaging/types';
+import type {
+    PossibleWarranty,
+    ReviewPrompt,
+} from '@/components/messaging/types';
+import { ReviewPromptDialog } from '@/components/billing/review-prompt';
 import { WarrantyNotice } from '@/components/messaging/warranty-notice';
 import { HandoffSheet } from '@/components/jobs/handoff-sheet';
 import { JobEditSheet } from '@/components/jobs/job-edit-sheet';
@@ -211,7 +215,7 @@ type Job = {
             contact_name: string | null;
         }[];
     };
-    property: PropertyData & { full_address: string };
+    property: PropertyData & { full_address: string; nav_address?: string };
     appliances: (ApplianceItem & { rating_plate_url: string | null })[];
     visits: Visit[];
     photos: JobPhotoData[];
@@ -271,6 +275,8 @@ type Props = {
     photoKinds: Option[];
     messaging: JobMessaging;
     possibleWarranty: PossibleWarranty;
+    /** "Request review" on a closed job, any number of times (December 3 task). */
+    reviewPrompt?: ReviewPrompt;
     /** Invoices with money owed that this person may mark as paid. */
     payable: {
         id: number;
@@ -461,9 +467,11 @@ export default function JobShow({
     myExpenses,
     otherAddresses,
     possibleWarranty,
+    reviewPrompt = null,
     suppliers = [],
 }: Props & { suppliers?: SupplierOption[] }) {
     const t = useTrans();
+    const [reviewOpen, setReviewOpen] = useState(false);
     const phoneText = usePhone();
     const { auth } = usePage().props;
     // Handyman companies do not record appliances; show the section only when the job has some.
@@ -1038,6 +1046,12 @@ export default function JobShow({
                                             ? setCloseSheetOpen(true)
                                             : setCloseOpen(true),
                                 },
+                            reviewPrompt !== null && {
+                                key: 'request-review',
+                                label: t('reviews.prompt.request'),
+                                icon: <Star />,
+                                onSelect: () => setReviewOpen(true),
+                            },
                             statusOptions.length > 0 && {
                                 key: 'status',
                                 label: t('jobs.change_status'),
@@ -1241,6 +1255,26 @@ export default function JobShow({
                         )}
                     </div>
 
+                    {reviewPrompt && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="lg"
+                            className="w-full"
+                            onClick={() => setReviewOpen(true)}
+                            data-test="job-request-review"
+                        >
+                            <Star /> {t('reviews.prompt.request')}
+                        </Button>
+                    )}
+                    {reviewPrompt && (
+                        <ReviewPromptDialog
+                            prompt={reviewPrompt}
+                            open={reviewOpen}
+                            onOpenChange={setReviewOpen}
+                        />
+                    )}
+
                     {/* Reopen job (owner's task of November 26): only on a closed job, only here. */}
                     {can.reopen && (
                         <Button
@@ -1329,7 +1363,10 @@ export default function JobShow({
                         {hasAddress ? (
                             <Button asChild variant="sky" className="px-2">
                                 <a
-                                    href={mapsUrl(property.full_address)}
+                                    href={mapsUrl(
+                                        property.nav_address ||
+                                            property.full_address,
+                                    )}
                                     target="_blank"
                                     rel="noreferrer"
                                 >

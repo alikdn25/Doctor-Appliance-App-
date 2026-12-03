@@ -96,6 +96,11 @@ class Message extends Model
             if ($user->hasRole(UserRole::Owner, UserRole::Admin)) {
                 $query->orWhereNull('service_job_id');
             }
+            // Sales: texts with their own customers only.
+            if ($user->hasRole(UserRole::Sales)) {
+                $query->orWhere(fn (Builder $q) => $q->whereNull('service_job_id')
+                    ->whereIn('customer_id', Customer::query()->ownedBySales($user)->select('customers.id')));
+            }
         });
     }
 

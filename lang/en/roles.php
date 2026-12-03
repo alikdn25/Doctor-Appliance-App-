@@ -6,4 +6,5 @@ return [
     'technician' => 'Technician',
     'subcontractor' => 'Subcontractor',
     'collector' => 'Collector',
+    'sales' => 'Sales',
 ];

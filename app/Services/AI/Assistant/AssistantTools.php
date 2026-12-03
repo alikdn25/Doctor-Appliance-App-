@@ -4,6 +4,7 @@ namespace App\Services\AI\Assistant;
 
 use App\Enums\EstimateStatus;
 use App\Enums\InvoiceStatus;
+use App\Http\Controllers\Shopping\ShoppingListController;
 use App\Models\AssistantAction;
 use App\Models\Customer;
 use App\Models\Estimate;
@@ -98,6 +99,13 @@ class AssistantTools
                 'text' => ['type' => 'string'],
                 'job_id' => ['type' => 'integer', 'description' => 'The customer\'s job the task is about; leave out when none'],
             ], ['text']),
+            $tool('add_to_shopping_list', 'Add items to the user\'s own shopping list (personal, not Parts and not a job). Use it when the user asks to put something on the shopping list ("добавь молоко в список покупок", "add milk to my shopping list"). One entry per item; quantity and store only when said. Added at once; say what was added.', [
+                'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                    'title' => ['type' => 'string'],
+                    'quantity' => ['type' => 'string'],
+                    'store' => ['type' => 'string'],
+                ], 'required' => ['title']]],
+            ], ['items']),
             [
                 'name' => 'create_invoice',
                 'description' => 'Propose an invoice read from the photos/screenshots or the text the user sent: customer name, phone, email, address, work lines with their amounts and whether the amounts include tax. The app finds or creates the customer, calculates the company\'s taxes and the total itself and shows a preview card with Confirm & send, Edit and Cancel. Nothing is saved or sent until the user presses a button. Never invent a phone number or an amount: if one is missing, ask the user instead of calling this tool.',
@@ -129,6 +137,7 @@ class AssistantTools
                 'propose_booking' => $this->actions->propose(AssistantAction::BOOKING, $input, $user, $conversation),
                 'propose_task' => $this->actions->propose(AssistantAction::TASK, $input, $user, $conversation),
                 'create_invoice' => $this->actions->propose(AssistantAction::INVOICE, $input, $user, $conversation),
+                'add_to_shopping_list' => $this->addToShoppingList((array) ($input['items'] ?? []), $user),
                 default => ['error' => 'Unknown tool.'],
             };
         } catch (AssistantError $e) {
@@ -139,6 +148,25 @@ class AssistantTools
         }
 
         return (string) json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * @param  array<int, mixed>  $items
+     * @return array<string, mixed>
+     */
+    private function addToShoppingList(array $items, User $user): array
+    {
+        $added = [];
+        foreach (array_slice($items, 0, 30) as $item) {
+            $title = trim((string) (is_array($item) ? ($item['title'] ?? '') : $item));
+            if ($title === '') {
+                continue;
+            }
+            ShoppingListController::add($user, $title, is_array($item) ? ($item['quantity'] ?? null) : null, is_array($item) ? ($item['store'] ?? null) : null);
+            $added[] = $title;
+        }
+
+        return ['added' => $added];
     }
 
     /**

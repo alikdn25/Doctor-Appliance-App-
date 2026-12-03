@@ -57,6 +57,7 @@ class JobExpenses
                 'spent_on' => $e->spent_on->toDateString(),
                 'by' => $e->created_by !== $user->id ? $e->creator?->name : null,
                 'can_edit' => Gate::forUser($user)->allows('update', $e),
+                'paid_by_technician' => $e->paid_by_technician,
             ])->values()->all(),
         ];
     }
@@ -65,7 +66,7 @@ class JobExpenses
      * Saves the lines as business expenses of the job. Amounts are in minor units and are what was paid (taxes
      * included); a line without a name gets "Expenses for job #N".
      *
-     * @param  list<array{description?: string|null, amount: int}>  $lines
+     * @param  list<array{description?: string|null, amount: int, paid_by_technician?: bool}>  $lines
      * @return list<BusinessExpense>
      */
     public function add(ServiceJob $job, User $user, array $lines): array
@@ -85,6 +86,7 @@ class JobExpenses
                 'amount' => (int) $line['amount'],
                 'tax_amount' => 0,
                 'taxes' => null,
+                'paid_by_technician' => (bool) ($line['paid_by_technician'] ?? false),
             ]);
             $expense->forceFill(['currency' => currentCompany()->currency, 'created_by' => $user->id])->save();
             $this->audit->record('business_expense.created', $expense, ['before' => null, 'after' => $expense->getAttributes()]);
@@ -94,9 +96,12 @@ class JobExpenses
         return $saved;
     }
 
-    public function update(BusinessExpense $expense, ?string $description, int $amount): void
+    public function update(BusinessExpense $expense, ?string $description, int $amount, ?bool $paidByTechnician = null): void
     {
         $before = $expense->getAttributes();
+        if ($paidByTechnician !== null) {
+            $expense->paid_by_technician = $paidByTechnician;
+        }
         // What was paid: taxes the office split off before are dropped, the line is the amount typed.
         $expense->fill([
             'description' => self::description($description, $expense->job),
