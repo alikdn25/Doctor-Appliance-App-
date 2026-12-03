@@ -362,16 +362,20 @@ export function RefundDialog({
                         </div>
                     )}
 
-                    <Button
-                        type="submit"
-                        size="lg"
-                        className="w-full"
-                        loading={form.processing}
-                        disabled={form.processing || total <= 0 || tooMuch}
-                        data-test="refund-submit"
-                    >
-                        {t('payments.refunds.submit', { amount: money(total) })}
-                    </Button>
+                    <div className="da-sheet-actions">
+                        <Button
+                            type="submit"
+                            size="lg"
+                            className="w-full"
+                            loading={form.processing}
+                            disabled={form.processing || total <= 0 || tooMuch}
+                            data-test="refund-submit"
+                        >
+                            {t('payments.refunds.submit', {
+                                amount: money(total),
+                            })}
+                        </Button>
+                    </div>
                 </form>
             </DialogContent>
         </Dialog>

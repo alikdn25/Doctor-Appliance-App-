@@ -1,7 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
-    ChevronLeft,
-    ChevronRight,
     ExternalLink,
     Navigation,
     Phone,
@@ -14,6 +12,7 @@ import { toast } from 'sonner';
 import { dayLabel, navigateUrl, routeUrl } from '@/components/calendar/types';
 import { ScreenHeader } from '@/components/screen-header';
 import { Button } from '@/components/ui/button';
+import { DayNav } from '@/components/ui/day-nav';
 import { FilterChips } from '@/components/ui/filter-chips';
 import { NativeSelect } from '@/components/ui/native-select';
 import {
@@ -540,58 +539,25 @@ export default function MapPage({
             />
 
             <div className="space-y-3 p-4" data-test="map-page">
-                {/* The day: ‹ Today › and a date picker. */}
-                <div className="flex items-center gap-1">
-                    <button
-                        type="button"
-                        className="da-press flex size-11 items-center justify-center rounded-xl"
-                        aria-label={t('map.previous_day')}
-                        onClick={() => go({ date: shiftDay(date, -1) })}
-                    >
-                        <ChevronLeft className="size-5" />
-                    </button>
-                    <label className="relative flex min-h-11 cursor-pointer items-center px-1 text-sm font-semibold whitespace-nowrap text-link underline decoration-dotted underline-offset-4">
-                        <span data-test="map-date">
-                            {date === today
-                                ? t('map.today')
-                                : dayLabel(date, locale)}
-                        </span>
-                        <input
-                            type="date"
-                            value={date}
-                            aria-label={t('map.day')}
-                            data-update-ignore
-                            className="absolute inset-0 cursor-pointer opacity-0"
-                            onClick={(e) => {
-                                try {
-                                    e.currentTarget.showPicker();
-                                } catch {
-                                    // Older browsers open it by themselves.
-                                }
-                            }}
-                            onChange={(e) =>
-                                e.target.value && go({ date: e.target.value })
-                            }
-                        />
-                    </label>
-                    <button
-                        type="button"
-                        className="da-press flex size-11 items-center justify-center rounded-xl"
-                        aria-label={t('map.next_day')}
-                        onClick={() => go({ date: shiftDay(date, 1) })}
-                    >
-                        <ChevronRight className="size-5" />
-                    </button>
-                    {date !== today && (
-                        <Button
-                            variant="tertiary"
-                            size="sm"
-                            onClick={() => go({ date: today })}
-                        >
-                            {t('map.today')}
-                        </Button>
-                    )}
-                </div>
+                {/* The day: ‹ day › (plain text), Today, and a separate calendar icon to pick a date. */}
+                <DayNav
+                    date={date}
+                    label={
+                        date === today ? t('map.today') : dayLabel(date, locale)
+                    }
+                    isToday={date === today}
+                    onPrevious={() => go({ date: shiftDay(date, -1) })}
+                    onNext={() => go({ date: shiftDay(date, 1) })}
+                    onToday={() => go({ date: today })}
+                    onPick={(picked) => go({ date: picked })}
+                    labels={{
+                        previous: t('map.previous_day'),
+                        next: t('map.next_day'),
+                        today: t('map.today'),
+                        pick: t('map.day'),
+                    }}
+                    labelTestId="map-date"
+                />
 
                 {canManage && (
                     <FilterChips

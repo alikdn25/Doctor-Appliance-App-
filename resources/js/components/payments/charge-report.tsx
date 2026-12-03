@@ -1,24 +1,44 @@
-import { Camera, FileText, ImagePlus, X } from 'lucide-react';
+import { Camera, Check, FileText, ImagePlus, X } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
-import { MicButton } from '@/components/ui/mic-button';
 import { Textarea } from '@/components/ui/textarea';
 import { xsrfToken } from '@/lib/http';
 import { useTrans } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 
 export type ChargeReportValue = {
     open: boolean;
     text: string;
     photos: File[];
+    /** The job's photos ticked for the report. */
+    jobPhotoIds: number[];
 };
+
+export type ChargeJobPhoto = { id: number; url: string };
 
 export const emptyChargeReport: ChargeReportValue = {
     open: false,
     text: '',
     photos: [],
+    jobPhotoIds: [],
 };
 
 export function chargeReportFilled(report: ChargeReportValue): boolean {
-    return report.text.trim() !== '' || report.photos.length > 0;
+    return (
+        report.text.trim() !== '' ||
+        report.photos.length > 0 ||
+        report.jobPhotoIds.length > 0
+    );
+}
+
+/** The report as fields of a form sent with the lines (Invoice for …): report_text, report_photos[], … */
+export function chargeReportFields(report: ChargeReportValue) {
+    return chargeReportFilled(report)
+        ? {
+              report_text: report.text,
+              report_photos: report.photos,
+              report_job_photo_ids: report.jobPhotoIds,
+          }
+        : {};
 }
 
 /**
@@ -32,6 +52,9 @@ export async function saveChargeReport(
     const body = new FormData();
     body.append('text', report.text);
     report.photos.forEach((file) => body.append('photos[]', file));
+    report.jobPhotoIds.forEach((id) =>
+        body.append('job_photo_ids[]', String(id)),
+    );
     try {
         await fetch(url, {
             method: 'POST',
@@ -49,15 +72,18 @@ export async function saveChargeReport(
 }
 
 /**
- * "+ Add report" on Charge reader / New charge (December 3 task): text with the microphone (RU | EN) and photos from
- * the camera or the gallery. Saved on the invoice after the payment and included in the receipt PDF.
+ * "+ Add report" on Charge reader, New charge, Invoice for … and Take payment (December 3 task): text with one
+ * microphone (RU | EN), photos from the camera or the gallery, and the job's photos with ticks. Saved on the invoice
+ * (new photos among the job's photos too) and included in the invoice and receipt PDFs.
  */
 export function ChargeReport({
     value,
     onChange,
+    jobPhotos = [],
 }: {
     value: ChargeReportValue;
     onChange: (value: ChargeReportValue) => void;
+    jobPhotos?: ChargeJobPhoto[];
 }) {
     const t = useTrans();
     const previews = useMemo(
@@ -108,22 +134,14 @@ export function ChargeReport({
                     <X className="size-5" />
                 </button>
             </div>
-            <div className="flex items-start gap-2">
-                <Textarea
-                    value={value.text}
-                    onChange={(e) =>
-                        onChange({ ...value, text: e.target.value })
-                    }
-                    placeholder={t('charges.report.placeholder')}
-                    rows={3}
-                    className="flex-1"
-                    data-test="charge-report-text"
-                />
-                <MicButton
-                    value={value.text}
-                    onChange={(text) => onChange({ ...value, text })}
-                />
-            </div>
+            {/* One microphone and one RU | EN: the field's own. */}
+            <Textarea
+                value={value.text}
+                onChange={(e) => onChange({ ...value, text: e.target.value })}
+                placeholder={t('charges.report.placeholder')}
+                rows={3}
+                data-test="charge-report-text"
+            />
             {previews.length > 0 && (
                 <div className="grid grid-cols-4 gap-2">
                     {previews.map((url, index) => (
@@ -150,6 +168,65 @@ export function ChargeReport({
                             </button>
                         </div>
                     ))}
+                </div>
+            )}
+            {jobPhotos.length > 0 && (
+                <div className="space-y-2" data-test="charge-report-job-photos">
+                    <p className="text-sm text-muted-foreground">
+                        {t('service_reports.job_photos')}
+                    </p>
+                    <div className="grid grid-cols-4 gap-2">
+                        {jobPhotos.map((photo) => {
+                            const on = value.jobPhotoIds.includes(photo.id);
+
+                            return (
+                                <button
+                                    key={photo.id}
+                                    type="button"
+                                    role="checkbox"
+                                    aria-checked={on}
+                                    aria-label={t('service_reports.job_photos')}
+                                    onClick={() =>
+                                        onChange({
+                                            ...value,
+                                            jobPhotoIds: on
+                                                ? value.jobPhotoIds.filter(
+                                                      (id) => id !== photo.id,
+                                                  )
+                                                : [
+                                                      ...value.jobPhotoIds,
+                                                      photo.id,
+                                                  ],
+                                        })
+                                    }
+                                    className={cn(
+                                        'relative aspect-square overflow-hidden rounded-lg border-2',
+                                        on
+                                            ? 'border-primary'
+                                            : 'border-transparent',
+                                    )}
+                                    data-test="charge-report-job-photo"
+                                >
+                                    <img
+                                        src={photo.url}
+                                        alt=""
+                                        loading="lazy"
+                                        className="size-full object-cover"
+                                    />
+                                    <span
+                                        className={cn(
+                                            'absolute top-1 right-1 inline-flex size-6 items-center justify-center rounded-full border-2 border-white',
+                                            on
+                                                ? 'bg-primary text-primary-foreground'
+                                                : 'bg-black/30',
+                                        )}
+                                    >
+                                        {on && <Check className="size-4" />}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
                 </div>
             )}
             <div className="grid grid-cols-2 gap-2">

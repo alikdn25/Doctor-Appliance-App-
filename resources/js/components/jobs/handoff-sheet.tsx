@@ -1,10 +1,11 @@
-import { router, usePage } from '@inertiajs/react';
-import { Send, UserRoundCheck } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { Send, UserPlus, UserRoundCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { xsrfToken } from '@/lib/http';
 import { useTrans } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { index as team } from '@/routes/team';
 import * as handoff from '@/routes/jobs/handoff';
 
 type Option = {
@@ -27,10 +28,18 @@ export function HandoffSheet({
     buttonClassName?: string;
 }) {
     const t = useTrans();
-    const { handoffOptions = [], job } = usePage<{
+    const {
+        handoffOptions = [],
+        job,
+        auth,
+    } = usePage<{
         handoffOptions?: Option[];
         job: { handed_to?: string | null };
     }>().props;
+    // Nobody to hand the job to but the person themselves: "Add technician" under the list.
+    const noOthers = !handoffOptions.some(
+        (option) => option.key !== `user:${auth.user?.id}`,
+    );
     const [open, setOpen] = useState(false);
     const [to, setTo] = useState<string | null>(null);
     const [preview, setPreview] = useState<{
@@ -109,56 +118,84 @@ export function HandoffSheet({
                     role="dialog"
                     aria-modal="true"
                     aria-label={t('handoff.title')}
-                    className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center"
+                    data-modal-panel
+                    className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center"
+                    data-test="handoff-sheet"
                 >
-                    <div className="max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-2xl bg-background p-4 sm:rounded-2xl">
-                        <h2 className="text-lg font-semibold">
-                            {t('handoff.pick')}
-                        </h2>
-                        <div className="flex flex-wrap gap-2">
-                            {handoffOptions.map((option) => (
-                                <button
-                                    key={option.key}
-                                    type="button"
-                                    onClick={() => void pick(option.key)}
-                                    className={cn(
-                                        'da-press min-h-11 rounded-xl border px-3 text-sm font-medium',
-                                        to === option.key &&
-                                            'border-primary bg-primary/10',
-                                    )}
-                                >
-                                    {option.name}
-                                    {option.outside && (
-                                        <span className="ml-1 text-xs text-muted-foreground">
-                                            · {t('handoff.outside')}
-                                        </span>
-                                    )}
-                                </button>
-                            ))}
-                        </div>
-                        {error && (
-                            <p className="text-sm text-red-700" role="alert">
-                                {error}
-                            </p>
-                        )}
-                        {preview && (
-                            <div className="space-y-2">
-                                <p className="text-xs font-semibold">
-                                    {t('handoff.to_technician')}
-                                </p>
-                                <p className="rounded-xl bg-muted p-3 text-sm whitespace-pre-line">
-                                    {preview.technician}
-                                </p>
-                                <p className="text-xs font-semibold">
-                                    {t('handoff.to_customer')}
-                                </p>
-                                <p className="rounded-xl bg-muted p-3 text-sm">
-                                    {preview.customer ??
-                                        t('handoff.no_customer_text')}
-                                </p>
+                    {/* The list scrolls; Cancel and Confirm stay at the bottom, above the phone's safe area. */}
+                    <div className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-2xl bg-background sm:rounded-2xl">
+                        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+                            <h2 className="text-lg font-semibold">
+                                {t('handoff.pick')}
+                            </h2>
+                            <div className="flex flex-wrap gap-2">
+                                {handoffOptions.map((option) => (
+                                    <button
+                                        key={option.key}
+                                        type="button"
+                                        onClick={() => void pick(option.key)}
+                                        className={cn(
+                                            'da-press min-h-11 rounded-xl border px-3 text-sm font-medium',
+                                            to === option.key &&
+                                                'border-primary bg-primary/10',
+                                        )}
+                                    >
+                                        {option.name}
+                                        {option.outside && (
+                                            <span className="ml-1 text-xs text-muted-foreground">
+                                                · {t('handoff.outside')}
+                                            </span>
+                                        )}
+                                    </button>
+                                ))}
                             </div>
-                        )}
-                        <div className="flex gap-2">
+                            {noOthers && auth.can?.manageTeam && (
+                                <Button
+                                    variant="tertiary"
+                                    className="w-full"
+                                    asChild
+                                >
+                                    <Link
+                                        href={team({
+                                            query: { add: 'technician' },
+                                        })}
+                                        data-test="handoff-add-technician"
+                                    >
+                                        <UserPlus />{' '}
+                                        {t('handoff.add_technician')}
+                                    </Link>
+                                </Button>
+                            )}
+                            {error && (
+                                <p
+                                    className="text-sm text-red-700"
+                                    role="alert"
+                                >
+                                    {error}
+                                </p>
+                            )}
+                            {preview && (
+                                <div className="space-y-2">
+                                    <p className="text-xs font-semibold">
+                                        {t('handoff.to_technician')}
+                                    </p>
+                                    <p className="rounded-xl bg-muted p-3 text-sm whitespace-pre-line">
+                                        {preview.technician}
+                                    </p>
+                                    <p className="text-xs font-semibold">
+                                        {t('handoff.to_customer')}
+                                    </p>
+                                    <p className="rounded-xl bg-muted p-3 text-sm">
+                                        {preview.customer ??
+                                            t('handoff.no_customer_text')}
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+                        <div
+                            className="flex shrink-0 gap-2 border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+                            data-test="handoff-actions"
+                        >
                             <Button
                                 variant="outline"
                                 className="flex-1"

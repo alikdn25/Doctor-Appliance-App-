@@ -1,8 +1,19 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
+import { useState } from 'react';
+import {
+    ChargeReport,
+    emptyChargeReport,
+    saveChargeReport,
+} from '@/components/payments/charge-report';
+import type {
+    ChargeJobPhoto,
+    ChargeReportValue,
+} from '@/components/payments/charge-report';
 import { TakePayment } from '@/components/payments/take-payment';
 import type { ChargeScreen } from '@/components/payments/take-payment';
 import { ScreenHeader } from '@/components/screen-header';
 import { useTrans } from '@/lib/i18n';
+import { report as paymentReport } from '@/routes/payments';
 
 type Props = ChargeScreen & {
     invoice: {
@@ -14,6 +25,8 @@ type Props = ChargeScreen & {
         balance_formatted: string;
         currency: string;
         url: string;
+        /** The job's photos for "+ Add report"; null for an invoice without a job. */
+        job_photos: ChargeJobPhoto[] | null;
     };
 };
 
@@ -24,6 +37,7 @@ type Props = ChargeScreen & {
 export default function TakePaymentPage(props: Props) {
     const t = useTrans();
     const { invoice } = props;
+    const [report, setReport] = useState<ChargeReportValue>(emptyChargeReport);
 
     return (
         <>
@@ -39,6 +53,16 @@ export default function TakePaymentPage(props: Props) {
                 back={invoice.url}
             />
             <div className="mx-auto w-full max-w-md p-4 pb-24 sm:p-6">
+                {/* "+ Add report" before the money is taken (December 3 task). */}
+                {invoice.job_photos !== null && (
+                    <div className="mb-4">
+                        <ChargeReport
+                            value={report}
+                            onChange={setReport}
+                            jobPhotos={invoice.job_photos}
+                        />
+                    </div>
+                )}
                 <TakePayment
                     screen={props}
                     amount={invoice.balance_input}
@@ -49,7 +73,15 @@ export default function TakePaymentPage(props: Props) {
                         invoice_id: invoice.id,
                         amount,
                     })}
+                    onPaid={(paid) => {
+                        // "+ Add report": saved on the invoice after the payment, then the Paid screen.
+                        void saveChargeReport(
+                            paymentReport(paid.payment_id).url,
+                            report,
+                        ).finally(() => router.visit(paid.paid_url));
+                    }}
                 />
+
                 <Link
                     href={`${invoice.url}?pay=1`}
                     className="mt-6 block text-center text-sm text-link"

@@ -188,7 +188,7 @@ export function TransferSheet({
                             })}
                         </ul>
                     )}
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="da-sheet-actions grid grid-cols-2 gap-2">
                         <Button
                             disabled={selected.length === 0}
                             loading={busy}

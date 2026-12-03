@@ -3,8 +3,6 @@ import {
     CalendarDays,
     Car,
     CheckCircle2,
-    ChevronLeft,
-    ChevronRight,
     Download,
     PackageCheck,
     Play,
@@ -30,6 +28,7 @@ import type { Visit } from '@/components/jobs/types';
 import { openSmsApp } from '@/components/messaging/job-messaging';
 import { headerButtonClass, ScreenHeader } from '@/components/screen-header';
 import { Button } from '@/components/ui/button';
+import { DayNav } from '@/components/ui/day-nav';
 import { FilterChips } from '@/components/ui/filter-chips';
 import { Input } from '@/components/ui/input';
 import { ListRow } from '@/components/ui/list-row';
@@ -40,6 +39,7 @@ import { currentPosition } from '@/lib/geo';
 import { useDaySwipe } from '@/hooks/use-day-swipe';
 import { useTrans } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
+import { filterByStatus, statusChips } from '@/lib/status-chips';
 import { cn } from '@/lib/utils';
 import { calendar } from '@/routes';
 import { mine, show, technician } from '@/routes/jobs';
@@ -187,7 +187,6 @@ export default function MyJobs({
     const [searchOpen, setSearchOpen] = useState(initialSearch !== '');
     const [search, setSearch] = useState(initialSearch);
     const [busy, setBusy] = useState<number | null>(null);
-    const dateInput = useRef<HTMLInputElement>(null);
     const firstRender = useRef(true);
     const term = search.trim();
     const query = (next: { tab: Tab; date?: string }) => ({
@@ -239,18 +238,18 @@ export default function MyJobs({
     );
     const daySwipe = tab === 'day' ? swipe : {};
 
-    // Status chips over this tab's jobs; a tap shows only that status, a second tap shows all.
-    const statusCounts: Record<string, number> = {};
-    const statusLabels: Record<string, string> = {};
-    visits.forEach((visit) => {
-        statusCounts[visit.job.status] =
-            (statusCounts[visit.job.status] ?? 0) + 1;
-        statusLabels[visit.job.status] = visit.job.status_label;
-    });
-    const showChips = visits.length >= CHIPS_FROM;
-    const shown = visits.filter(
-        (visit) => !showChips || status === '' || visit.job.status === status,
-    );
+    // Status chips over every card of the feed: timed jobs, "No time" and "No date" (December 3 task); a tap shows
+    // only that status (untimed cards included), a second tap shows all.
+    const chips = statusChips([
+        ...visits.map((visit) => visit.job),
+        ...noDate,
+        ...noTime,
+    ]);
+    const showChips = chips.total >= CHIPS_FROM;
+    const chipStatus = showChips ? status : '';
+    const shown = filterByStatus(visits, chipStatus, (v) => v.job.status);
+    const shownNoDate = filterByStatus(noDate, chipStatus, (j) => j.status);
+    const shownNoTime = filterByStatus(noTime, chipStatus, (j) => j.status);
 
     const now = Date.now();
     const overdue = (visit: MyVisit) =>
@@ -522,7 +521,7 @@ export default function MyJobs({
                     />
                 )}
 
-                {/* One line: the tab on the left, the day on the right (‹ › and a tap on the date to pick one). */}
+                {/* The tab, then the day: ‹ day › (plain text), Today, and a separate calendar icon to pick a date. */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <SegmentedControl
                         label={t('jobs.my_jobs')}
@@ -537,58 +536,27 @@ export default function MyJobs({
                         ]}
                     />
                     {tab === 'day' && (
-                        <div className="flex shrink-0 items-center">
-                            <button
-                                type="button"
-                                aria-label={t('jobs.tabs.previous_day')}
-                                className="da-press flex size-12 shrink-0 items-center justify-center rounded-xl"
-                                onClick={() =>
-                                    goTo({
-                                        tab: 'day',
-                                        date: shiftDay(date, -1),
-                                    })
-                                }
-                            >
-                                <ChevronLeft className="size-7" />
-                            </button>
-                            <label className="relative flex min-h-11 cursor-pointer items-center px-1 text-sm font-semibold whitespace-nowrap text-link underline decoration-dotted underline-offset-4">
-                                <span data-test="day-label">{dayLabel}</span>
-                                <input
-                                    ref={dateInput}
-                                    type="date"
-                                    value={date}
-                                    aria-label={t('jobs.tabs.pick_day')}
-                                    className="absolute inset-0 cursor-pointer opacity-0"
-                                    onClick={(e) => {
-                                        try {
-                                            e.currentTarget.showPicker();
-                                        } catch {
-                                            // Older browsers open the picker by themselves.
-                                        }
-                                    }}
-                                    onChange={(e) =>
-                                        e.target.value &&
-                                        goTo({
-                                            tab: 'day',
-                                            date: e.target.value,
-                                        })
-                                    }
-                                />
-                            </label>
-                            <button
-                                type="button"
-                                aria-label={t('jobs.tabs.next_day')}
-                                className="da-press flex size-12 shrink-0 items-center justify-center rounded-xl"
-                                onClick={() =>
-                                    goTo({
-                                        tab: 'day',
-                                        date: shiftDay(date, 1),
-                                    })
-                                }
-                            >
-                                <ChevronRight className="size-7" />
-                            </button>
-                        </div>
+                        <DayNav
+                            date={date}
+                            label={dayLabel}
+                            isToday={date === today}
+                            onPrevious={() =>
+                                goTo({ tab: 'day', date: shiftDay(date, -1) })
+                            }
+                            onNext={() =>
+                                goTo({ tab: 'day', date: shiftDay(date, 1) })
+                            }
+                            onToday={() => goTo({ tab: 'day', date: today })}
+                            onPick={(picked) =>
+                                goTo({ tab: 'day', date: picked })
+                            }
+                            labels={{
+                                previous: t('jobs.tabs.previous_day'),
+                                next: t('jobs.tabs.next_day'),
+                                today: t('jobs.tabs.today'),
+                                pick: t('jobs.tabs.pick_day'),
+                            }}
+                        />
                     )}
                 </div>
 
@@ -631,12 +599,12 @@ export default function MyJobs({
                                 {
                                     value: '',
                                     label: t('jobs.all_statuses'),
-                                    count: visits.length,
+                                    count: chips.total,
                                 },
-                                ...Object.keys(statusCounts).map((value) => ({
+                                ...Object.keys(chips.counts).map((value) => ({
                                     value,
-                                    label: statusLabels[value],
-                                    count: statusCounts[value],
+                                    label: chips.labels[value],
+                                    count: chips.counts[value],
                                 })),
                             ]}
                         />
@@ -712,34 +680,35 @@ export default function MyJobs({
                     )}
 
                     {/* Jobs with no day yet, then the day's jobs without a time: first, before the timed ones. */}
-                    {showJobs && (noDate.length > 0 || noTime.length > 0) && (
-                        <ul className="space-y-3" data-test="untimed-jobs">
-                            {[
-                                ...noDate.map((job) => ({
-                                    job,
-                                    label: t('automation.today.no_date'),
-                                })),
-                                ...noTime.map((job) => ({
-                                    job,
-                                    label: t('automation.today.no_time'),
-                                })),
-                            ].map(({ job, label }) => (
-                                <JobCard
-                                    stripe
-                                    key={`untimed-${job.id}`}
-                                    job={job}
-                                    href={show(job.id)}
-                                    time={label}
-                                    assignees={job.assignees}
-                                />
-                            ))}
-                        </ul>
-                    )}
+                    {showJobs &&
+                        (shownNoDate.length > 0 || shownNoTime.length > 0) && (
+                            <ul className="space-y-3" data-test="untimed-jobs">
+                                {[
+                                    ...shownNoDate.map((job) => ({
+                                        job,
+                                        label: t('automation.today.no_date'),
+                                    })),
+                                    ...shownNoTime.map((job) => ({
+                                        job,
+                                        label: t('automation.today.no_time'),
+                                    })),
+                                ].map(({ job, label }) => (
+                                    <JobCard
+                                        stripe
+                                        key={`untimed-${job.id}`}
+                                        job={job}
+                                        href={show(job.id)}
+                                        time={label}
+                                        assignees={job.assignees}
+                                    />
+                                ))}
+                            </ul>
+                        )}
 
                     {feedItems.length === 0 &&
                         anytimeTasks.length === 0 &&
-                        noDate.length === 0 &&
-                        noTime.length === 0 && (
+                        shownNoDate.length === 0 &&
+                        shownNoTime.length === 0 && (
                             <p className="da-card p-10 text-center text-sm text-muted-foreground">
                                 {feed === 'todo'
                                     ? t('tasks.feed.empty_todo')

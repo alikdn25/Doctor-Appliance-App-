@@ -37,6 +37,8 @@ type CompanySettings = {
     online_tips: boolean;
     default_payment_terms: string;
     invoice_prefix: string;
+    service_call_price: string;
+    service_call_description: string;
     invoice_next_number: number;
     estimate_prefix: string;
     estimate_next_number: number;
@@ -149,6 +151,8 @@ export default function CompanySettingsPage({
         online_tips: company.online_tips,
         default_payment_terms: company.default_payment_terms,
         invoice_prefix: company.invoice_prefix ?? '',
+        service_call_price: company.service_call_price ?? '',
+        service_call_description: company.service_call_description ?? '',
         invoice_next_number: company.invoice_next_number,
         estimate_prefix: company.estimate_prefix ?? '',
         estimate_next_number: company.estimate_next_number,
@@ -395,6 +399,52 @@ export default function CompanySettingsPage({
                                 </span>
                             </span>
                         </label>
+                        {/* The "Service call" chip of the invoice and charge screens (December 3 task). */}
+                        <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
+                            <FormField
+                                id="service_call_price"
+                                label={t('company.fields.service_call_price')}
+                                error={errors.service_call_price}
+                            >
+                                <Input
+                                    id="service_call_price"
+                                    inputMode="decimal"
+                                    value={form.data.service_call_price}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'service_call_price',
+                                            e.target.value.replace(
+                                                /[^0-9.]/g,
+                                                '',
+                                            ),
+                                        )
+                                    }
+                                    data-test="service-call-price"
+                                />
+                            </FormField>
+                            <FormField
+                                id="service_call_description"
+                                label={t(
+                                    'company.fields.service_call_description',
+                                )}
+                                error={errors.service_call_description}
+                            >
+                                <Input
+                                    id="service_call_description"
+                                    maxLength={200}
+                                    value={form.data.service_call_description}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'service_call_description',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </FormField>
+                        </div>
+                        <p className="-mt-2 text-xs text-muted-foreground">
+                            {t('company.service_call_hint')}
+                        </p>
                     </section>
                 )}
 

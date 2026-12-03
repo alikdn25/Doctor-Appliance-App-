@@ -72,6 +72,8 @@ return [
     'no_payment_provider' => 'None — record payments by hand',
     'regional' => 'Country and formats',
     'billing' => 'Invoices and taxes',
+    'service_call_default' => 'Service call / Diagnostic',
+    'service_call_hint' => 'The "Service call" button above the first line of New invoice, Invoice for …, Charge reader and New charge adds this line.',
     'currency_hint' => 'Existing estimates, invoices and payments keep the currency they were created in.',
     'prices_include_tax_hint' => 'Turn on if your prices already include tax (common for VAT/GST in the UK, EU and Australia). New estimates and invoices only.',
     'payment_terms_hint' => 'Due date of new invoices. Can be changed for each customer (e.g. Net 30 for property managers).',
@@ -81,6 +83,8 @@ return [
     'closes' => 'Closes at',
 
     'fields' => [
+        'service_call_price' => 'Service call price',
+        'service_call_description' => 'Service call text',
         'name' => 'Company name',
         'timezone' => 'Time zone',
         'currency' => 'Currency',

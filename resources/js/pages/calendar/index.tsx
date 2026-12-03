@@ -4,8 +4,6 @@ import { NoAddressBadge } from '@/components/jobs/no-address-badge';
 import {
     AlertTriangle,
     ChevronDown,
-    ChevronLeft,
-    ChevronRight,
     MapPin,
     Navigation,
     Pencil,
@@ -43,6 +41,7 @@ import { isFinishedJob } from '@/components/jobs/types';
 import { VisitDialog } from '@/components/jobs/visit-dialog';
 import { headerButtonClass, ScreenHeader } from '@/components/screen-header';
 import { Button } from '@/components/ui/button';
+import { DayNav } from '@/components/ui/day-nav';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
@@ -472,7 +471,7 @@ export default function CalendarPage({
             />
 
             <div className="space-y-3 p-4">
-                {/* One line: Day | Week | Map, ‹ Today ›, and the date (tap to pick one). */}
+                {/* Day | Week | Map, then ‹ day ›, Today and a separate calendar icon to pick a date. */}
                 <div className="flex flex-wrap items-center gap-2">
                     <SegmentedControl
                         label={t('calendar.title')}
@@ -489,57 +488,26 @@ export default function CalendarPage({
                             label: t(`calendar.${v}`),
                         }))}
                     />
-                    <div className="flex items-center">
-                        <button
-                            type="button"
-                            className="da-press flex size-12 items-center justify-center rounded-xl"
-                            aria-label={t('calendar.previous')}
-                            onClick={() => go({ date: previous })}
-                        >
-                            <ChevronLeft className="size-7" />
-                        </button>
-                        {!days.includes(today) && (
-                            <Button
-                                variant="tertiary"
-                                size="sm"
-                                onClick={() => go({ date: today })}
-                            >
-                                {t('calendar.today')}
-                            </Button>
-                        )}
-                        <label className="relative flex min-h-10 cursor-pointer items-center px-1 text-sm font-semibold whitespace-nowrap text-link underline decoration-dotted underline-offset-4">
-                            <span data-test="calendar-date">
-                                {days.includes(today) && view !== 'week'
-                                    ? t('calendar.today')
-                                    : dayLabel(date, locale)}
-                            </span>
-                            <input
-                                type="date"
-                                value={date}
-                                aria-label={t('jobs.visit_fields.date')}
-                                className="absolute inset-0 cursor-pointer opacity-0"
-                                onClick={(e) => {
-                                    try {
-                                        e.currentTarget.showPicker();
-                                    } catch {
-                                        // Older browsers open it by themselves.
-                                    }
-                                }}
-                                onChange={(e) =>
-                                    e.target.value &&
-                                    go({ date: e.target.value })
-                                }
-                            />
-                        </label>
-                        <button
-                            type="button"
-                            className="da-press flex size-12 items-center justify-center rounded-xl"
-                            aria-label={t('calendar.next')}
-                            onClick={() => go({ date: next })}
-                        >
-                            <ChevronRight className="size-7" />
-                        </button>
-                    </div>
+                    <DayNav
+                        date={date}
+                        label={
+                            days.includes(today) && view !== 'week'
+                                ? t('calendar.today')
+                                : dayLabel(date, locale)
+                        }
+                        isToday={days.includes(today)}
+                        onPrevious={() => go({ date: previous })}
+                        onNext={() => go({ date: next })}
+                        onToday={() => go({ date: today })}
+                        onPick={(picked) => go({ date: picked })}
+                        labels={{
+                            previous: t('calendar.previous'),
+                            next: t('calendar.next'),
+                            today: t('calendar.today'),
+                            pick: t('jobs.visit_fields.date'),
+                        }}
+                        labelTestId="calendar-date"
+                    />
                 </div>
 
                 {!hintSeen && view !== 'map' && (

@@ -61,6 +61,9 @@ class CompanySettingsRequest extends FormRequest
             'warranty_parts_value' => ['sometimes', 'integer', 'min:0', 'max:999'],
             'warranty_parts_unit' => ['sometimes', Rule::enum(WarrantyUnit::class)],
             'warranty_parts_threshold' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            // The "Service call" chip (December 3 task): empty price = 85.00, empty text = the default text.
+            'service_call_price' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:1000000'],
+            'service_call_description' => ['sometimes', 'nullable', 'string', 'max:200'],
             'warranty_parts_above_value' => ['nullable', 'integer', 'min:0', 'max:999'],
             'warranty_parts_above_unit' => ['nullable', Rule::enum(WarrantyUnit::class)],
             'warranty_terms' => ['nullable', 'string', 'max:5000'],
@@ -131,6 +134,18 @@ class CompanySettingsRequest extends FormRequest
         if (array_key_exists('warranty_parts_threshold', $data)) {
             $data['warranty_parts_threshold'] = filled($data['warranty_parts_threshold'])
                 ? Currencies::toMinor((string) $data['warranty_parts_threshold'], $data['currency'] ?? currentCompany()->currency)
+                : null;
+        }
+
+        if (array_key_exists('service_call_price', $data)) {
+            $data['service_call_price'] = filled($data['service_call_price'])
+                ? Currencies::toMinor((string) $data['service_call_price'], $data['currency'] ?? currentCompany()->currency)
+                : null;
+        }
+
+        if (array_key_exists('service_call_description', $data)) {
+            $data['service_call_description'] = filled($data['service_call_description'])
+                ? trim((string) $data['service_call_description'])
                 : null;
         }
 

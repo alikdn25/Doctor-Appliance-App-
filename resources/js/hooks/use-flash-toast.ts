@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { translate } from '@/lib/i18n';
+import { installVisitRetry } from '@/lib/visit-retry';
 import type { TranslationTree } from '@/lib/i18n';
 import type { FlashToast } from '@/types/ui';
 
@@ -72,17 +73,22 @@ export function useFlashToast(): void {
                 event.preventDefault();
             }
         });
-        const offNetwork = router.on('networkError', (event) => {
+        // Lack of network (December 3 task): reads are retried quietly; a save is sent again once by itself, and only
+        // when that fails too does the message appear (lib/visit-retry.ts). Anything left over stays silent.
+        const offRetry = installVisitRetry(router, () =>
             failed(
                 'common.save_failed',
                 'Not saved. Check the connection and press Save again.',
-            );
+            ),
+        );
+        const offNetwork = router.on('networkError', (event) => {
             event.preventDefault();
         });
 
         return () => {
             offHttp();
             offNetwork();
+            offRetry();
         };
     }, []);
 }

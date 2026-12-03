@@ -537,16 +537,18 @@ export function TaskSheet({
                         />
                     </FormField>
                     {!readOnly && (
-                        <Button
-                            type="submit"
-                            size="lg"
-                            className="w-full"
-                            disabled={form.processing}
-                            loading={form.processing}
-                            data-test="task-save"
-                        >
-                            {t('tasks.save')}
-                        </Button>
+                        <div className="da-sheet-actions">
+                            <Button
+                                type="submit"
+                                size="lg"
+                                className="w-full"
+                                disabled={form.processing}
+                                loading={form.processing}
+                                data-test="task-save"
+                            >
+                                {t('tasks.save')}
+                            </Button>
+                        </div>
                     )}
                     {task && task.can_edit && (
                         <div className="grid grid-cols-2 gap-2">

@@ -597,15 +597,17 @@ export function JobEditSheet({
                         />
                     )}
 
-                    <Button
-                        type="submit"
-                        size="lg"
-                        className="w-full"
-                        loading={busy}
-                        data-test="job-edit-save"
-                    >
-                        <Check /> {t('common.save')}
-                    </Button>
+                    <div className="da-sheet-actions">
+                        <Button
+                            type="submit"
+                            size="lg"
+                            className="w-full"
+                            loading={busy}
+                            data-test="job-edit-save"
+                        >
+                            <Check /> {t('common.save')}
+                        </Button>
+                    </div>
                     {removableVisitId !== null && (
                         <Button
                             type="button"

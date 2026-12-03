@@ -12,6 +12,7 @@ return [
     'no_customer_text' => 'The job has no time yet: the customer is not texted.',
     'confirm' => 'Confirm and send both',
     'cancel' => 'Cancel',
+    'add_technician' => 'Add technician',
     'handed' => 'Handed to: :name',
     'done' => 'Handed to :name. Texts sent.',
     'unknown' => 'Pick a technician.',

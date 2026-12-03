@@ -280,6 +280,7 @@ class InvoiceController extends Controller
         return Inertia::render('billing/form', [
             'kind' => 'invoice',
             'document' => null,
+            'serviceCall' => BillingPresenter::serviceCall(),
             ...BillingPresenter::reportForm($this->approvedEstimate($job), $job),
             'job' => BillingPresenter::job($job),
             'taxRates' => BillingPresenter::taxOptions(),
@@ -491,6 +492,7 @@ class InvoiceController extends Controller
         return Inertia::render('billing/form', [
             'kind' => 'invoice',
             'document' => BillingPresenter::document($invoice),
+            'serviceCall' => BillingPresenter::serviceCall(),
             ...BillingPresenter::reportForm($invoice, $invoice->job),
             'job' => BillingPresenter::job($invoice->job),
             'taxRates' => BillingPresenter::taxOptions($invoice->taxes),

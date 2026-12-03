@@ -16,6 +16,7 @@ use App\Models\TaxRate;
 use App\Payments\PaymentProvider;
 use App\Payments\PaymentProviders;
 use App\Services\AuditLogger;
+use App\Support\Billing\Money;
 use App\Support\Locale\Countries;
 use App\Support\Locale\Currencies;
 use App\Support\Locale\Timezones;
@@ -58,6 +59,9 @@ class CompanySettingsController extends Controller
                 'warranty_labor_value', 'warranty_labor_unit', 'warranty_parts_value', 'warranty_parts_unit',
                 'warranty_parts_above_value', 'warranty_parts_above_unit', 'warranty_terms', 'technicians_see_costs', 'accepts_cash',
             ]) + [
+                // The "Service call" chip: the price and text in use (the defaults until changed).
+                'service_call_price' => Money::input($company->serviceCall()['amount'], $company->currency),
+                'service_call_description' => $company->serviceCall()['description'],
                 'warranty_parts_threshold' => $company->warranty_parts_threshold === null ? null
                     : $company->warranty_parts_threshold / Currencies::factor($company->currency),
                 // Reasons per outcome as edited (one per line); defaults shown when the company has none.

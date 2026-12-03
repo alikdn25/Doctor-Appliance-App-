@@ -194,9 +194,15 @@ export function JobAddressSheet({
                             }
                             withBuzzer={mode === 'edit'}
                         />
-                        <Button type="submit" className="w-full" loading={busy}>
-                            <Check /> {t('jobs.address.save')}
-                        </Button>
+                        <div className="da-sheet-actions">
+                            <Button
+                                type="submit"
+                                className="w-full"
+                                loading={busy}
+                            >
+                                <Check /> {t('jobs.address.save')}
+                            </Button>
+                        </div>
                     </form>
                 )}
             </SheetContent>
