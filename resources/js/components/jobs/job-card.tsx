@@ -250,7 +250,9 @@ export function JobCard({
                                 className={cardButton}
                             >
                                 <a
-                                    href={mapsUrl(job.nav_address || job.address)}
+                                    href={mapsUrl(
+                                        job.nav_address || job.address,
+                                    )}
                                     target="_blank"
                                     rel="noreferrer"
                                 >

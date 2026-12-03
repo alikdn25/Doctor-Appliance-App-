@@ -78,7 +78,7 @@ class PartsController extends Controller
             'number_unverified' => $part->number_unverified,
             'quantity' => $part->quantity,
             'supplier_id' => $part->supplier_id === null ? null : (string) $part->supplier_id,
-            'supplier' => $part->supplier?->name,
+            'supplier' => $part->supplier?->name ?? $part->supplier_name,
             'status' => $part->status,
             'ordered_on' => $part->ordered_on?->format('Y-m-d'),
             'days_waiting' => $waited,

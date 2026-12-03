@@ -143,7 +143,10 @@ export default function Payouts({
                                     type="date"
                                     value={period.to}
                                     onChange={(e) =>
-                                        changePeriod(period.from, e.target.value)
+                                        changePeriod(
+                                            period.from,
+                                            e.target.value,
+                                        )
                                     }
                                 />
                             </FormField>
@@ -298,7 +301,10 @@ function ShareRow({ row, memberId }: { row: Row; memberId: number }) {
     const save = (nextType = type, nextValue = value) =>
         router.put(
             saveShare({ membership: memberId, job: row.job_id }).url,
-            { share_type: nextType, share_value: nextValue === '' ? null : nextValue },
+            {
+                share_type: nextType,
+                share_value: nextValue === '' ? null : nextValue,
+            },
             { preserveScroll: true, preserveState: true },
         );
 
@@ -315,9 +321,7 @@ function ShareRow({ row, memberId }: { row: Row; memberId: number }) {
                     <Link href={row.url} className="font-semibold underline">
                         #{row.number}
                     </Link>{' '}
-                    <span className="text-muted-foreground">
-                        {row.paid_on}
-                    </span>
+                    <span className="text-muted-foreground">{row.paid_on}</span>
                     <p className="truncate">{row.customer}</p>
                 </div>
                 <div className="text-right text-xs tabular-nums">

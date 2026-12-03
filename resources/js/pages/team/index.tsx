@@ -38,6 +38,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useTrans } from '@/lib/i18n';
+import { usePhone } from '@/lib/phone';
 import {
     destroy,
     index,
@@ -93,6 +94,7 @@ export default function TeamIndex({
     emailAvailable,
 }: Props) {
     const t = useTrans();
+    const phone = usePhone();
     const worksAlone = usePage().props.auth.company?.works_alone ?? false;
     const [transferring, setTransferring] = useState<Member | null>(null);
     const [editing, setEditing] = useState<Member | null>(null);
@@ -144,7 +146,7 @@ export default function TeamIndex({
         form.setData({
             name: member.name,
             email: member.email,
-            phone: member.phone ?? '',
+            phone: phone(member.phone),
             role: member.role,
             is_active: member.is_active,
             shows_in_calendar: member.shows_in_calendar,
@@ -271,7 +273,9 @@ export default function TeamIndex({
                                     {member.email.endsWith('@retired.invalid')
                                         ? t('team.retired_login')
                                         : member.email}{' '}
-                                    {member.phone ? `· ${member.phone} ` : ''}
+                                    {member.phone
+                                        ? `· ${phone(member.phone)} `
+                                        : ''}
                                     · {brandNames(member.brand_ids)}
                                 </div>
                                 {member.can_view_payouts && (
@@ -480,7 +484,10 @@ export default function TeamIndex({
                                         inputMode="tel"
                                         value={form.data.phone}
                                         onChange={(e) =>
-                                            form.setData('phone', e.target.value)
+                                            form.setData(
+                                                'phone',
+                                                e.target.value,
+                                            )
                                         }
                                     />
                                 </FormField>
@@ -488,7 +495,9 @@ export default function TeamIndex({
                                     <>
                                         {form.data.role === 'technician' && (
                                             <p className="text-xs text-muted-foreground">
-                                                {t('team.technician_password_hint')}
+                                                {t(
+                                                    'team.technician_password_hint',
+                                                )}
                                             </p>
                                         )}
                                         <FormField
@@ -686,7 +695,10 @@ export default function TeamIndex({
                                 required
                             />
                         </FormField>
-                        <Button type="submit" disabled={passwordForm.processing}>
+                        <Button
+                            type="submit"
+                            disabled={passwordForm.processing}
+                        >
                             {t('common.save')}
                         </Button>
                     </form>

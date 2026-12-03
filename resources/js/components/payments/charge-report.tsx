@@ -96,7 +96,9 @@ export function ChargeReport({
             data-test="charge-report"
         >
             <div className="flex items-center justify-between">
-                <span className="font-semibold">{t('charges.report.title')}</span>
+                <span className="font-semibold">
+                    {t('charges.report.title')}
+                </span>
                 <button
                     type="button"
                     className="flex size-11 items-center justify-center rounded-full text-muted-foreground"
@@ -109,7 +111,9 @@ export function ChargeReport({
             <div className="flex items-start gap-2">
                 <Textarea
                     value={value.text}
-                    onChange={(e) => onChange({ ...value, text: e.target.value })}
+                    onChange={(e) =>
+                        onChange({ ...value, text: e.target.value })
+                    }
                     placeholder={t('charges.report.placeholder')}
                     rows={3}
                     className="flex-1"

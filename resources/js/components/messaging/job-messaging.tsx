@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { useTrans } from '@/lib/i18n';
+import { usePhone } from '@/lib/phone';
 import { smsUrl } from '@/lib/sms';
 import { sms } from '@/routes/jobs';
 import { opened } from '@/routes/jobs/messages';
@@ -54,6 +55,7 @@ export function JobMessagingSection({
     canWork: boolean;
 }) {
     const t = useTrans();
+    const phone = usePhone();
     const [open, setOpen] = useState(false);
     const form = useForm({ body: messaging.texts.general });
     const canText = messaging.phone !== null && !messaging.opted_out;
@@ -103,7 +105,9 @@ export function JobMessagingSection({
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>{t('messages.send_sms')}</DialogTitle>
-                        <DialogDescription>{messaging.phone}</DialogDescription>
+                        <DialogDescription>
+                            {phone(messaging.phone)}
+                        </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={submit} className="space-y-3">
                         <Textarea

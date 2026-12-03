@@ -8,12 +8,7 @@ import { Input } from '@/components/ui/input';
 import { MicButton } from '@/components/ui/mic-button';
 import { useTrans } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import {
-    clearBought,
-    destroy,
-    store,
-    update,
-} from '@/routes/shopping-list';
+import { clearBought, destroy, store, update } from '@/routes/shopping-list';
 
 type Item = {
     id: number;

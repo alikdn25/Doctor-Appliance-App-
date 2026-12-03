@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { FilterChips } from '@/components/ui/filter-chips';
 import { xsrfToken } from '@/lib/http';
 import { useTrans } from '@/lib/i18n';
+import { usePhone } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 import { show, unpaid as unpaidRoute } from '@/routes/invoices';
 import * as debtors from '@/routes/invoices/debtors';
@@ -67,6 +68,7 @@ export default function Unpaid({
     canRemind: boolean;
 }) {
     const t = useTrans();
+    const phone = usePhone();
     const [selected, setSelected] = useState<number[]>([]);
     const [preview, setPreview] = useState<Preview[] | null>(null);
     const [busy, setBusy] = useState(false);
@@ -299,7 +301,9 @@ export default function Unpaid({
                             >
                                 <p className="text-xs font-semibold">
                                     {item.customer} · {item.number}
-                                    {item.phone ? ` · ${item.phone}` : ''}
+                                    {item.phone
+                                        ? ` · ${phone(item.phone)}`
+                                        : ''}
                                 </p>
                                 <p className="text-sm whitespace-pre-line">
                                     {item.text}

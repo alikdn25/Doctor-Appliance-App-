@@ -138,7 +138,12 @@ export function useAppNavigation(): AppNavigation {
     // Each person's own shopping list (December 3 task), in More for everyone.
     const shopping =
         can.useShoppingList &&
-        item('shopping-list', 'nav.shopping_list', shoppingList(), ShoppingCart);
+        item(
+            'shopping-list',
+            'nav.shopping_list',
+            shoppingList(),
+            ShoppingCart,
+        );
 
     // Technicians (and anyone without the office screens) work in the field.
     const fieldWorker = !can.viewJobs && !can.viewCalendar;

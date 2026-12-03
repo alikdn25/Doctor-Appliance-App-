@@ -28,6 +28,7 @@ import { scrollToPageEnd } from '@/hooks/use-viewport-keyboard';
 import { xsrfToken } from '@/lib/http';
 import { compressImage } from '@/lib/image';
 import { useTrans } from '@/lib/i18n';
+import { usePhone } from '@/lib/phone';
 import { takeKeyboard } from '@/lib/keyboard-handoff';
 import { handQuickResult } from '@/lib/quick-booking';
 import { cn } from '@/lib/utils';
@@ -252,6 +253,7 @@ function InvoiceCard({
     onDecided: (action: Action) => void;
 }) {
     const t = useTrans();
+    const phone = usePhone();
     const money = useMoney(invoice.currency);
     const [busy, setBusy] = useState<'send' | 'edit' | 'cancel' | null>(null);
     const address = invoice.customer.address
@@ -313,7 +315,7 @@ function InvoiceCard({
                 <dt className="text-muted-foreground">
                     {t('assistant.invoice.phone')}
                 </dt>
-                <dd>{invoice.customer.phone}</dd>
+                <dd>{phone(invoice.customer.phone)}</dd>
                 {invoice.customer.email && (
                     <>
                         <dt className="text-muted-foreground">

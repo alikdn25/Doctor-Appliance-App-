@@ -62,6 +62,7 @@ use App\Support\Jobs\JobPresenter;
 use App\Support\Jobs\PossibleWarranty;
 use App\Support\Jobs\UnscheduledJobs;
 use App\Support\Locale\LocalTime;
+use App\Support\Parts\JobParts;
 use App\Support\PhoneNumber;
 use App\Support\Routing\DayOrder;
 use App\Support\Ui\SavedToast;
@@ -288,8 +289,13 @@ class JobController extends Controller
     /**
      * "My jobs": the visits assigned to the current user (technicians, and Owners/Admins who go on calls).
      */
-    public function mine(Request $request): Response
+    public function mine(Request $request): Response|RedirectResponse
     {
+        // Sales do not go on calls: their start screen is their invoices.
+        if ($request->user()->hasRole(UserRole::Sales)) {
+            return redirect()->route('invoices.index');
+        }
+
         Gate::authorize('viewMine', ServiceJob::class);
 
         $user = $request->user();
@@ -478,6 +484,10 @@ class JobController extends Controller
 
         // The photos the booking was read from (a screenshot of the customer's message, a rating plate).
         BookingPhotos::attach($job, $request->bookingPhotos(), $request->user());
+        // "+ Add part" (December 3 task): saved on the job and listed under Parts → To order.
+        foreach ($request->bookingParts() as $part) {
+            JobParts::add($job, $part, $request->user());
+        }
 
         $visit = $booking ? $job->visits()->first() : null;
 

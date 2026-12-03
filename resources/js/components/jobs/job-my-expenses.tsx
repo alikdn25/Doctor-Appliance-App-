@@ -179,7 +179,9 @@ export function JobMyExpensesSection({
                                         className="block text-xs font-medium text-primary"
                                         data-test="paid-by-technician"
                                     >
-                                        {t('expenses.job_block.paid_by_technician')}
+                                        {t(
+                                            'expenses.job_block.paid_by_technician',
+                                        )}
                                     </span>
                                 )}
                                 {line.by && (

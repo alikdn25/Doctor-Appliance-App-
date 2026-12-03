@@ -577,10 +577,9 @@ export default function CustomerShow({
                     <Button
                         className="h-12"
                         onClick={() =>
-                            router.post(
-                                salesDocument(customer.id).url,
-                                { kind: 'invoice' },
-                            )
+                            router.post(salesDocument(customer.id).url, {
+                                kind: 'invoice',
+                            })
                         }
                         data-test="customer-new-invoice"
                     >
@@ -590,10 +589,9 @@ export default function CustomerShow({
                         variant="outline"
                         className="h-12"
                         onClick={() =>
-                            router.post(
-                                salesDocument(customer.id).url,
-                                { kind: 'estimate' },
-                            )
+                            router.post(salesDocument(customer.id).url, {
+                                kind: 'estimate',
+                            })
                         }
                         data-test="customer-new-estimate"
                     >

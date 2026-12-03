@@ -1,3 +1,47 @@
+# December 3 — Owner's task: technician and payouts, Sales, lock until paid, address, parts, time and days, shopping list (done)
+
+1. **New technician**: Team → "Add technician" (name, phone, email = login, password; only the Owner sets it, no
+   invite). A technician cannot change the password (profile hidden + 403, Forgot password refused); the Owner resets
+   it in Team. The technician sees only assigned jobs (Field menu), closes their own job; the Owner gets a push "Job #N
+   closed by {name} — amount". `works_alone` turns off when another active technician exists.
+2. **Payouts**: Team → technician → Payouts (Owner only, `managePayouts`): fully paid jobs of the period (Mon–Sun by
+   default), profit = paid without tax − job expenses, a % / amount share per job (empty by default; rows without one
+   highlighted and left out of the total), To pay out = shares + expenses "Paid by technician" (new checkbox in My
+   expenses). "Paid out" (date, amount, method, E-transfer by default) freezes the rows into History. "My earnings"
+   for technicians (view only).
+3. **Sales role**: own customers (added, linked by an existing phone without seeing the rest, or invoiced), own
+   invoices / estimates (create, edit unpaid, send, resend, reminders, Sent / Opened / Paid), SMS only with own
+   customers. No payments, refunds, deleting, Square, payouts, statistics, expenses, settings, team, calendar, other
+   jobs. "Created by" on invoices and estimates; the Owner filters Invoices by it.
+4. **Notes**: author and time on job notes; all job notes in the customer's Notes tab (date, author, job #, text).
+5. **Lock until paid** (`invoices.lock_until_paid`, on for new invoices, existing stay unlocked): the online page shows
+   brand, number, date, short description, amount due and Pay only; no PDF / photos (404) and no PDF in the email
+   until paid in full; then everything, and the receipt carries the full PDF.
+6. **Send receipt** is on by default in "Receipt & review" (Close job window and Paid screen).
+7. **"+ Add report"** on Charge reader / New charge: text (mic RU | EN) and photos (camera, gallery), saved on the
+   paid invoice (`payments/{payment}/report`) and in the receipt PDF.
+8. **Request review** on every closed job and invoice, any number of times; each send has its own tracked link
+   (`review_request_sends`), the window shows the history with link clicks. Old links (job token) still work.
+9. **Unit / Buzzer**: Buzzer = the property's gate / buzzer code, a field next to Unit in Quick booking (AI and photo
+   fill both). Job card, My Jobs and Today show the address without the unit and "Unit · Buzzer" next to it.
+   Navigate, day route, map, trips, distance and geocoding get only street, city and region (`Property::navAddress`).
+10. **"+ Add part"** in the booking form (name, part number, supplier; several): saved as job parts To order; a
+    supplier not in the list is kept by name (`job_parts.supplier_name`). Quick booking / assistant fill it.
+11. **Phones** shown as (604) 555-1234 (national format of the company country) on the remaining screens and in the
+    fields the AI fills; stored in E.164; last-4-digits search unchanged.
+12. **Day switching** on Today and the calendar: 48 px ‹ › change the day at once, swipe left / right on the schedule,
+    the date picker only from a tap on the date.
+13. **Booking time**: hour (8 AM … 10 PM) and minutes (00/15/30/45) dropdowns in Quick booking, new / edit visit and
+    the job edit sheet; the end follows the start +2 h and can be changed; a start without an end is +2 h on the server.
+14. **Shopping list** (More): private per person, mic, Enter adds, optional quantity and store, bought items struck
+    and moved down, Clear bought, edit, delete; the assistant adds items (`add_to_shopping_list`).
+
+- Migration `2026_12_03_000100` (additive only: new tables and nullable / defaulted columns). Tests in
+  `Team/TechnicianAccountTest`, `Team/PayoutsTest`, `Sales/SalesRoleTest`, `Billing/LockUntilPaidTest`,
+  `Billing/ChargeReportTest`, `Messaging/ReviewRequestHistoryTest`, `Jobs/UnitBuzzerAddressTest`,
+  `Jobs/BookingPartsTest`, `Customers/PhoneDisplayTest`, `Jobs/BookingTimeWindowTest`, `Shopping/ShoppingListTest`.
+- Next: deploy with the migration, Owner adds technicians in Team, checks the swipe and the time dropdowns on the phone.
+
 # November 26 — after the deploy check of 79dbb00 (done)
 
 - "No invoice" counter (top strip, morning SMS, Debtors → not invoiced): jobs closed with No charge are left out

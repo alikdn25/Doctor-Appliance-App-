@@ -30,7 +30,7 @@ class JobParts
     private const NEEDS_PART_FROM = [JobStatus::New, JobStatus::Scheduled, JobStatus::WaitingForCustomer, JobStatus::OnHold];
 
     /**
-     * @param  array{name: string, part_number?: string|null, quantity?: int|null, supplier_id?: int|null}  $data
+     * @param  array{name: string, part_number?: string|null, quantity?: int|null, supplier_id?: int|null, supplier_name?: string|null}  $data
      */
     public static function add(ServiceJob $job, array $data, ?User $user): JobPart
     {
@@ -43,6 +43,8 @@ class JobParts
                 'supplier_id' => $data['supplier_id'] ?? null,
                 'status' => JobPart::TO_ORDER,
             ]);
+            // A supplier typed in the booking form that is not in the suppliers list.
+            $part->supplier_name = filled($data['supplier_name'] ?? null) ? trim((string) $data['supplier_name']) : null;
             $part->created_by = $user?->id;
             $part->save();
 

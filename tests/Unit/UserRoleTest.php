@@ -2,8 +2,8 @@
 
 use App\Enums\UserRole;
 
-test('only Owner, Admin and Technician are assignable in stage 0', function () {
-    expect(UserRole::assignable())->toBe([UserRole::Owner, UserRole::Admin, UserRole::Technician]);
+test('Owner, Admin, Technician and Sales are assignable', function () {
+    expect(UserRole::assignable())->toBe([UserRole::Owner, UserRole::Admin, UserRole::Technician, UserRole::Sales]);
 });
 
 test('Owner and Admin require two-factor authentication', function (UserRole $role, bool $required) {

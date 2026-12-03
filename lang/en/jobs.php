@@ -768,4 +768,17 @@ return [
     'closed_by_technician' => [
         'title' => 'Job #:number closed by :name — :amount',
     ],
+
+    'parts_booking' => [
+        'add' => '+ Add part',
+        'name' => 'Part name',
+        'part_number' => 'Part number',
+        'supplier' => 'Supplier',
+        'remove' => 'Remove part',
+    ],
+
+    'time_select' => [
+        'hour' => 'Hour',
+        'minutes' => 'Minutes',
+    ],
 ];

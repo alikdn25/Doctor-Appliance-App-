@@ -13,6 +13,7 @@ import type { Assignable } from '@/components/jobs/types';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { TimeSelect, windowEnd } from '@/components/ui/time-select';
 import { MicButton } from '@/components/ui/mic-button';
 import { NativeSelect } from '@/components/ui/native-select';
 import {
@@ -504,14 +505,15 @@ export function JobEditSheet({
                                 label={t('jobs.visit_fields.start_time')}
                                 error={errors.start_time}
                             >
-                                <Input
+                                <TimeSelect
                                     id="edit-start"
                                     className={mark('start_time')}
-                                    type="time"
-                                    step={900}
                                     value={form.start_time}
-                                    onChange={(e) =>
-                                        set({ start_time: e.target.value })
+                                    onChange={(start) =>
+                                        set({
+                                            start_time: start,
+                                            end_time: windowEnd(start),
+                                        })
                                     }
                                 />
                             </FormField>
@@ -520,15 +522,11 @@ export function JobEditSheet({
                                 label={t('jobs.visit_fields.end_time')}
                                 error={errors.end_time}
                             >
-                                <Input
+                                <TimeSelect
                                     id="edit-end"
                                     className={mark('end_time')}
-                                    type="time"
-                                    step={900}
                                     value={form.end_time}
-                                    onChange={(e) =>
-                                        set({ end_time: e.target.value })
-                                    }
+                                    onChange={(end) => set({ end_time: end })}
                                 />
                             </FormField>
                         </div>

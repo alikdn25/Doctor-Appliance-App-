@@ -108,7 +108,8 @@ test('sales cannot open office screens', function () {
     foreach (['calendar', 'jobs.index', 'team.index', 'statistics.index', 'expenses-hub', 'company.settings.edit', 'brands.index', 'charges.create', 'trips.index'] as $route) {
         $this->get(route($route))->assertForbidden();
     }
-    $this->get(route('jobs.mine'))->assertForbidden();
+    // Today is not theirs: the start screen sends them on to their invoices.
+    $this->get(route('jobs.mine'))->assertRedirect(route('invoices.index'));
 });
 
 test('sales texts only own customers', function () {

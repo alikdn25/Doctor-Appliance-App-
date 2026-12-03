@@ -37,6 +37,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useInstallPrompt } from '@/hooks/use-install-prompt';
 import { useCompanyTime } from '@/lib/datetime';
 import { currentPosition } from '@/lib/geo';
+import { useDaySwipe } from '@/hooks/use-day-swipe';
 import { useTrans } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -232,6 +233,11 @@ export default function MyJobs({
             : plainDay({ weekday: 'short', month: 'short', day: 'numeric' });
     const goTo = (next: { tab: Tab; date?: string }) =>
         router.get(mine().url, query(next), { preserveScroll: true });
+    // Swipe left / right on the day's list: the next / previous day at once (December 3 task).
+    const swipe = useDaySwipe((step) =>
+        goTo({ tab: 'day', date: shiftDay(date, step) }),
+    );
+    const daySwipe = tab === 'day' ? swipe : {};
 
     // Status chips over this tab's jobs; a tap shows only that status, a second tap shows all.
     const statusCounts: Record<string, number> = {};
@@ -535,7 +541,7 @@ export default function MyJobs({
                             <button
                                 type="button"
                                 aria-label={t('jobs.tabs.previous_day')}
-                                className="da-press flex size-10 shrink-0 items-center justify-center rounded-xl"
+                                className="da-press flex size-12 shrink-0 items-center justify-center rounded-xl"
                                 onClick={() =>
                                     goTo({
                                         tab: 'day',
@@ -543,7 +549,7 @@ export default function MyJobs({
                                     })
                                 }
                             >
-                                <ChevronLeft className="size-5" />
+                                <ChevronLeft className="size-7" />
                             </button>
                             <label className="relative flex min-h-11 cursor-pointer items-center px-1 text-sm font-semibold whitespace-nowrap text-link underline decoration-dotted underline-offset-4">
                                 <span data-test="day-label">{dayLabel}</span>
@@ -572,7 +578,7 @@ export default function MyJobs({
                             <button
                                 type="button"
                                 aria-label={t('jobs.tabs.next_day')}
-                                className="da-press flex size-10 shrink-0 items-center justify-center rounded-xl"
+                                className="da-press flex size-12 shrink-0 items-center justify-center rounded-xl"
                                 onClick={() =>
                                     goTo({
                                         tab: 'day',
@@ -580,7 +586,7 @@ export default function MyJobs({
                                     })
                                 }
                             >
-                                <ChevronRight className="size-5" />
+                                <ChevronRight className="size-7" />
                             </button>
                         </div>
                     )}
@@ -600,7 +606,11 @@ export default function MyJobs({
                     />
                 )}
 
-                <section className="min-w-0 space-y-3" data-test="today-feed">
+                <section
+                    className="min-w-0 space-y-3"
+                    data-test="today-feed"
+                    {...daySwipe}
+                >
                     {showJobs && (
                         <p
                             className="text-sm text-muted-foreground"

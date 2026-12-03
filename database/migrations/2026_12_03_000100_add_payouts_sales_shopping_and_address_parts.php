@@ -26,7 +26,7 @@ return new class extends Migration
 
         Schema::create('technician_payouts', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('company_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('company_id')->constrained();
             $table->foreignId('user_id')->constrained();
             $table->date('paid_on');
             $table->bigInteger('amount');
@@ -41,7 +41,7 @@ return new class extends Migration
 
         Schema::create('technician_payout_shares', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('company_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('company_id')->constrained();
             $table->foreignId('service_job_id')->constrained();
             $table->foreignId('user_id')->constrained();
             // percent | amount (of the job's profit, or a fixed sum in minor units)
@@ -64,9 +64,9 @@ return new class extends Migration
         // A salesperson typed the phone of a customer who already exists: linked to them, nothing else is shown.
         Schema::create('sales_customer_links', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('company_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('customer_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('company_id')->constrained();
+            $table->foreignId('customer_id')->constrained();
+            $table->foreignId('user_id')->constrained();
             $table->timestamps();
             $table->unique(['company_id', 'customer_id', 'user_id']);
         });
@@ -77,7 +77,7 @@ return new class extends Migration
 
         Schema::create('review_request_sends', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('company_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('company_id')->constrained();
             $table->foreignId('service_job_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('invoice_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('google_profile_id')->nullable()->constrained()->nullOnDelete();
@@ -97,8 +97,8 @@ return new class extends Migration
 
         Schema::create('shopping_list_items', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('company_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('company_id')->constrained();
+            $table->foreignId('user_id')->constrained();
             $table->string('title', 255);
             $table->string('quantity', 50)->nullable();
             $table->string('store', 100)->nullable();

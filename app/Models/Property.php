@@ -214,7 +214,7 @@ class Property extends Model
     public static function cardFields(?Property $property): array
     {
         return [
-            'address' => $property?->hasAddress() ? $property->streetAddress() : null,
+            'address' => $property?->streetAddress(),
             'access' => $property?->accessLine(),
             'nav_address' => $property?->hasAddress() ? $property->navAddress() : null,
         ];

@@ -13,6 +13,7 @@ import { FilterChips } from '@/components/ui/filter-chips';
 import { SearchField } from '@/components/ui/search-field';
 import { useCompanyTime } from '@/lib/datetime';
 import { useTrans } from '@/lib/i18n';
+import { usePhone } from '@/lib/phone';
 import { index, show, start } from '@/routes/invoices';
 
 type Filters = {
@@ -182,7 +183,9 @@ export default function InvoicesIndex({
                             }
                             data-test="invoices-created-by"
                         >
-                            <option value="">{t('invoices.created_by_all')}</option>
+                            <option value="">
+                                {t('invoices.created_by_all')}
+                            </option>
                             {creators.map((c) => (
                                 <option key={c.value} value={c.value}>
                                     {c.label}
@@ -410,6 +413,7 @@ InvoicesIndex.layout = {
 /** A paid invoice: customer (or Walk-in) and phone, what was done, amount, how and when it was paid, number. */
 function PaidRow({ invoice }: { invoice: InvoiceRow }) {
     const t = useTrans();
+    const phone = usePhone();
     const money = useMoney();
     const time = useCompanyTime();
 
@@ -428,7 +432,7 @@ function PaidRow({ invoice }: { invoice: InvoiceRow }) {
                     </span>
                     {invoice.phone && (
                         <span className="shrink-0 text-sm text-muted-foreground">
-                            {invoice.phone}
+                            {phone(invoice.phone)}
                         </span>
                     )}
                 </div>

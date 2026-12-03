@@ -104,6 +104,9 @@ class VisitRequest extends FormRequest
         }
     }
 
+    /** A typed start without an end: the window ends two hours later (December 3 task). */
+    public const WINDOW_MINUTES = 120;
+
     /**
      * @param  array<string, mixed>  $data
      * @return array{attributes: array<string, mixed>, assignee_ids: list<int>}|null
@@ -121,9 +124,9 @@ class VisitRequest extends FormRequest
         $end = filled($data['end_time'] ?? null)
             ? CarbonImmutable::createFromFormat('Y-m-d H:i', "{$date} {$data['end_time']}", $timezone)
             : null;
-        // An end before the start (or none): the usual window after the start.
+        // An end before the start (or none): two hours after the start (December 3 task).
         if ($end === null || $end->lessThanOrEqualTo($start)) {
-            $end = $start->addMinutes(self::defaultWindowMinutes());
+            $end = $start->addMinutes(self::WINDOW_MINUTES);
         }
 
         return [

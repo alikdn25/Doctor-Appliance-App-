@@ -541,8 +541,7 @@ export default function BillingForm({
             valid_until:
                 kind === 'estimate' ? d.valid_until || null : undefined,
             due_on: kind === 'invoice' ? d.due_on || null : undefined,
-            lock_until_paid:
-                kind === 'invoice' ? d.lock_until_paid : undefined,
+            lock_until_paid: kind === 'invoice' ? d.lock_until_paid : undefined,
             discount_type: d.discount_type || null,
             discount_value: d.discount_type
                 ? normalizeNumber(d.discount_value) || 0
