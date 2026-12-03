@@ -136,8 +136,13 @@ class DocumentMail extends Mailable implements ShouldQueue
      */
     private function splitMessage(bool $withReview): array
     {
-        $line = __('documents.mail.pay_line');
-        $at = $withReview ? mb_strpos($this->messageText, $line) : false;
+        $at = false;
+        foreach ($withReview ? [__('documents.mail.pay_line'), __('documents.mail.pay_line_locked')] : [] as $line) {
+            $at = mb_strpos($this->messageText, $line);
+            if ($at !== false) {
+                break;
+            }
+        }
 
         if ($at === false) {
             return [$this->messageText, ''];

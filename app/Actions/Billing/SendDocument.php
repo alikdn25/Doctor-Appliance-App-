@@ -55,6 +55,8 @@ class SendDocument
         $key = match (true) {
             ! $document instanceof Invoice => 'estimate',
             $document->balance <= 0 => 'invoice_paid',
+            // Lock until paid: the email carries no PDF, only the payment link.
+            $document->lockedForCustomer() => 'invoice_locked',
             default => 'invoice',
         };
 
@@ -63,7 +65,7 @@ class SendDocument
             'brand' => $document->brand?->name ?? $company->name,
             'number' => $document->number,
             'total' => $money($document->total),
-            'pay_line' => __('documents.mail.pay_line'),
+            'pay_line' => __($key === 'invoice_locked' ? 'documents.mail.pay_line_locked' : 'documents.mail.pay_line'),
         ]);
     }
 }

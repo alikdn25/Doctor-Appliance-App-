@@ -36,6 +36,8 @@ return [
     'default_message' => [
         'estimate' => "Hi :name,\n\nThank you for choosing :brand. Please find estimate :number for :total attached. You can also view it online with the link below.\n\nKind regards,\n:brand",
         'invoice' => "Hi :name,\n\nThank you for choosing :brand. Please find invoice :number for :total attached.\n\n:pay_line\n\nKind regards,\n:brand",
+        // Lock until paid, not paid yet: no PDF goes with it, so no word about an attachment (December 3 task).
+        'invoice_locked' => "Hi :name,\n\nYour invoice :number for :total is ready.\n\n:pay_line\n\nKind regards,\n:brand",
         'invoice_paid' => "Hi :name,\n\nThank you for choosing :brand. Please find invoice :number for :total attached. It is paid in full — thank you!\n\nKind regards,\n:brand",
     ],
 
@@ -45,6 +47,8 @@ return [
         'link_hint' => 'If the button does not work, copy this link into your browser:',
         // The Google review block goes right before this line of the invoice message.
         'pay_line' => 'You can view it and pay online with the link below.',
+        // The pay line of a locked invoice; the review block goes right before it too.
+        'pay_line_locked' => 'You can pay it securely online using the button below. The full invoice with the work report and photos will be available after payment.',
         'review' => [
             'title' => 'Every review helps a local family business grow.',
             'text' => 'If I fixed it right, would you take 30 seconds to tell your neighbours on Google? It means more than you know. 🙏',

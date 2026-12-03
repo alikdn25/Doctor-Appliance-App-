@@ -28,7 +28,7 @@ beforeEach(function () {
     $this->job = ServiceJob::factory()->for(Property::factory()->for($customer))->create(['brand_id' => $this->brand->id]);
     $this->actingAs($this->owner);
 
-    $this->post(route('invoices.store', $this->job), documentPayload());
+    $this->post(route('invoices.store', $this->job), documentPayload() + ['lock_until_paid' => false]);
     $this->invoice = inCompany($this->company, fn () => Invoice::sole());
     $this->message = inCompany($this->company, fn () => SendDocument::defaultMessage($this->invoice->fresh()));
 });

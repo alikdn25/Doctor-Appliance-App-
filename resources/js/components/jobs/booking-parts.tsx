@@ -3,6 +3,8 @@ import { Input } from '@/components/ui/input';
 import { useTrans } from '@/lib/i18n';
 
 export type BookingPart = {
+    /** A part already on the job (edit form). */
+    id?: number;
     name: string;
     part_number: string;
     supplier: string;
@@ -90,7 +92,7 @@ export function BookingParts({
             ))}
             <button
                 type="button"
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary/40 bg-primary/5 text-sm font-semibold text-primary active:translate-y-0.5"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary/40 bg-primary/5 text-sm font-semibold text-link active:translate-y-0.5"
                 onClick={() => onChange([...value, emptyBookingPart()])}
                 data-test="booking-add-part"
             >

@@ -827,7 +827,7 @@ class JobController extends Controller
     {
         Gate::authorize('update', $job);
 
-        $job->load(['customer', 'appliances']);
+        $job->load(['customer', 'appliances', 'parts.supplier']);
 
         return Inertia::render('jobs/form', [
             'job' => [
@@ -845,6 +845,12 @@ class JobController extends Controller
                 'bring_items' => $job->bringItems()->get()->map(fn (JobBringItem $item) => [
                     'description' => $item->description,
                     'quantity' => rtrim(rtrim((string) $item->quantity, '0'), '.'),
+                ])->values(),
+                'parts' => $job->parts->map(fn (JobPart $part) => [
+                    'id' => $part->id,
+                    'name' => $part->name,
+                    'part_number' => $part->part_number ?? '',
+                    'supplier' => $part->supplier?->name ?? $part->supplier_name ?? '',
                 ])->values(),
             ],
             'customer' => self::customerOption($job->customer),
@@ -865,6 +871,11 @@ class JobController extends Controller
             // The address of the job's place, e.g. added later to a booking taken without one.
             if (($address = $request->addressEdit()) !== null) {
                 $job->property()->first()?->fill($address)->save();
+            }
+
+            // "+ Add part" on the edit form: the parts already on the job are shown and can be changed.
+            if ($request->sendsParts()) {
+                JobParts::sync($job, $request->bookingParts(), $request->user());
             }
         });
 
