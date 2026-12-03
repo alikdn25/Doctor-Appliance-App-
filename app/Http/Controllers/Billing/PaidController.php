@@ -42,23 +42,14 @@ class PaidController extends Controller
             'text' => ['nullable', 'string', 'max:20000'],
             'photos' => ['nullable', 'array', 'max:20'],
             'photos.*' => ['file', 'mimes:jpg,jpeg,png,webp,heic,heif', 'max:15360'],
+            'job_photo_ids' => ['nullable', 'array', 'max:40'],
+            'job_photo_ids.*' => ['integer'],
         ]);
         $job = $invoice->job()->firstOrFail();
-        $text = trim((string) ($data['text'] ?? ''));
-        $files = $request->file('photos', []);
 
-        if ($text === '' && $files === []) {
+        if (! ServiceReport::addToInvoice($invoice, $job, (string) ($data['text'] ?? ''), $request->file('photos', []), $data['job_photo_ids'] ?? [], $request->user())) {
             return response()->json(['saved' => false]);
         }
-
-        $uploaded = ServiceReport::upload($job, $files, $request->user());
-        $existing = $invoice->reportPhotos()->orderBy('position')->get(['job_photo_id', 'caption'])
-            ->map(fn ($p) => ['job_photo_id' => $p->job_photo_id, 'caption' => $p->caption])->all();
-        $invoice->forceFill([
-            'has_report' => true,
-            'report_text' => $text !== '' ? $text : $invoice->report_text,
-        ])->save();
-        ServiceReport::sync($invoice, $job->id, [...$existing, ...array_map(fn (array $p) => ['job_photo_id' => $p['id']], $uploaded)]);
 
         return response()->json(['saved' => true]);
     }

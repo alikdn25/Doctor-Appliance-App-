@@ -237,6 +237,19 @@ class BillingPresenter
     }
 
     /**
+     * The "Service call" chip of New invoice (December 3 task): the company's text and price (Company → Invoices).
+     *
+     * @return array{description: string, amount: string}
+     */
+    public static function serviceCall(): array
+    {
+        $company = currentCompany();
+        $line = $company->serviceCall();
+
+        return ['description' => $line['description'], 'amount' => Money::input($line['amount'], $company->currency)];
+    }
+
+    /**
      * Taxes to offer on the form. The active ones; plus those already on the document.
      *
      * @param  list<array{tax_rate_id: int|null, name: string, rate: string}>  $onDocument

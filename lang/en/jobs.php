@@ -771,7 +771,7 @@ return [
     ],
 
     'parts_booking' => [
-        'add' => '+ Add part',
+        'add' => 'Add part',
         'name' => 'Part name',
         'part_number' => 'Part number',
         'supplier' => 'Supplier',

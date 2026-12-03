@@ -3159,3 +3159,35 @@ before the pay sentence). Invoices without the lock keep the old text.
 - Tests: `JobFormPartsTest` (New job → Parts to order, edit shows/changes/adds/removes, another company's part id
   is ignored), `tests/js/window-duration.test.ts`, `LockUntilPaidTest` (locked email text, Send + Resend, no PDF).
 - No migration. Next: deploy.
+
+## Day arrows, one microphone, filter counts, sheets, report on Invoice for, Service call, quiet retries (December 3, 2026)
+
+✅ Day switch on My Jobs / Today, the map and the calendar (`components/ui/day-nav.tsx`): the day ("Today",
+"Tomorrow"…) is plain text, a tap on it opens nothing; ‹ › are 64×64 with a 40 px thick icon and change the day at
+once; "Today" next to them on another day; any date only from the separate calendar icon, 24 px away. Swipe stays.
+✅ One microphone and one RU | EN per field: the extra MicButton of the Charge reader / New charge report is gone
+(every other screen already had one).
+✅ Status chips of Today / My Jobs count every card of the feed (timed, "No time", "No date") and a chip shows all of
+them (`lib/status-chips.ts`).
+✅ "Add part" carries one plus (the icon).
+✅ "Who takes the job?": over the tab bar and the "+", which step aside while any sheet or window is open (CSS in
+app.css); the list scrolls, Cancel / Confirm stay at the bottom above the safe area. With nobody else in the company:
+"Add technician" → Team with the Add member form open for a Technician (`/team?add=technician`). The Save rows of
+Task, Add part, Edit job, Address, Close by voice, Transfer, Line, Booking confirmation and Refund stay in sight at
+the bottom (`.da-sheet-actions`).
+✅ Team: a technician always goes on calls (no tick; the model keeps it on); the tick stays for Owner and Admin.
+Migration turns it on for every existing technician. "Brands" shows only with more than one brand.
+✅ "+ Add report" on Invoice for … and Take payment (text with one microphone, Camera, Gallery, the job's photos
+with ticks): saved on the invoice (new photos also among the job's photos) and in the invoice and receipt PDFs
+(`ServiceReport::addToInvoice`). New invoice keeps its own report block.
+✅ "Service call" chip over the first line of New invoice, Invoice for …, Charge reader and New charge: fills an
+empty first line or adds a line (text and price from Company → Invoices, default "Service call / Diagnostic" 85.00;
+the default taxes of a new line, e.g. GST without PST).
+✅ "Not saved. Check the connection" only for a save the person pressed that failed twice (sent again once by
+itself); reads (GET, reloads) are retried quietly after 2, 4 and 8 s (`lib/visit-retry.ts`).
+
+- Tests: `InvoiceReportServiceCallTest`, `tests/js/status-chips.test.ts`, `service-call.test.ts`,
+  `visit-retry.test.ts`, browser `zz-day-arrows-sheets.spec.ts`.
+- Migration `2026_12_04_000100` (companies.service_call_price / service_call_description; technicians on calls).
+- Not done: Take payment of an existing invoice has no lines, so no "Service call" chip there.
+- Next: deploy and migrate.

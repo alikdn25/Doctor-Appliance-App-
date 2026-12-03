@@ -67,6 +67,13 @@ class Membership extends Model
                 $membership->shows_in_calendar = in_array($membership->role, [UserRole::Owner, UserRole::Technician], true);
             }
         });
+
+        // A technician always goes on calls (December 3 task): always in the calendar and offered when booking.
+        static::saving(function (Membership $membership) {
+            if ($membership->role === UserRole::Technician) {
+                $membership->shows_in_calendar = true;
+            }
+        });
     }
 
     /**

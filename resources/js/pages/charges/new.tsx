@@ -1,13 +1,18 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { ServiceCallChip } from '@/components/billing/service-call-chip';
 import { TaxIncludedSwitch } from '@/components/billing/tax-included-switch';
 import {
     ChargeReport,
+    chargeReportFields,
     emptyChargeReport,
     saveChargeReport,
 } from '@/components/payments/charge-report';
-import type { ChargeReportValue } from '@/components/payments/charge-report';
+import type {
+    ChargeJobPhoto,
+    ChargeReportValue,
+} from '@/components/payments/charge-report';
 import {
     CustomerFields,
     emptyCustomer,
@@ -22,6 +27,7 @@ import { StickyActionBar } from '@/components/ui/sticky-action-bar';
 import { hasCardReader } from '@/lib/card-reader';
 import { sendJson } from '@/lib/http';
 import { useTrans } from '@/lib/i18n';
+import { withServiceCall } from '@/lib/service-call';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { report as paymentReport } from '@/routes/payments';
@@ -43,6 +49,7 @@ type Props = ChargeScreen & {
         customer: string | null;
         description: string | null;
         store_url: string;
+        photos: ChargeJobPhoto[];
     } | null;
 };
 
@@ -226,6 +233,27 @@ export default function NewCharge(props: Props) {
                 className="mx-auto grid w-full max-w-md gap-4 p-4 sm:p-6"
                 data-test="new-charge"
             >
+                <ServiceCallChip
+                    serviceCall={props.service_call}
+                    onAdd={() =>
+                        setLines(
+                            withServiceCall(
+                                lines,
+                                // Empty: no amount, and no text other than the job's own description.
+                                (l) =>
+                                    l.amount.trim() === '' &&
+                                    (l.description.trim() === '' ||
+                                        l.description ===
+                                            (job?.description ?? '')),
+                                () => ({
+                                    description: props.service_call.description,
+                                    amount: props.service_call.amount,
+                                    tax_rate_ids: [...props.default_tax_ids],
+                                }),
+                            ),
+                        )
+                    }
+                />
                 {lines.map((line, index) => (
                     <div
                         key={index}
@@ -481,7 +509,11 @@ export default function NewCharge(props: Props) {
                     </div>
                 )}
 
-                {!job && <ChargeReport value={report} onChange={setReport} />}
+                <ChargeReport
+                    value={report}
+                    onChange={setReport}
+                    jobPhotos={job?.photos ?? []}
+                />
                 <StickyActionBar>
                     <Button
                         size="lg"
@@ -501,9 +533,12 @@ export default function NewCharge(props: Props) {
                                 return;
                             }
                             setSaving(true);
-                            router.post(job.store_url, body, {
-                                onFinish: () => setSaving(false),
-                            });
+                            // The report goes with the lines: saved on the invoice and the job (photos as files).
+                            router.post(
+                                job.store_url,
+                                { ...body, ...chargeReportFields(report) },
+                                { onFinish: () => setSaving(false) },
+                            );
                         }}
                         data-test="charge-submit"
                     >

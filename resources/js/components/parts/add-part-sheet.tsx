@@ -178,18 +178,21 @@ export function AddPartSheet({
                             ))}
                         </NativeSelect>
                     </FormField>
-                    <Button
-                        type="submit"
-                        size="lg"
-                        className="w-full"
-                        disabled={
-                            form.data.name.trim() === '' || form.data.job === ''
-                        }
-                        loading={form.processing}
-                        data-test="add-part-save"
-                    >
-                        {t('parts.save')}
-                    </Button>
+                    <div className="da-sheet-actions">
+                        <Button
+                            type="submit"
+                            size="lg"
+                            className="w-full"
+                            disabled={
+                                form.data.name.trim() === '' ||
+                                form.data.job === ''
+                            }
+                            loading={form.processing}
+                            data-test="add-part-save"
+                        >
+                            {t('parts.save')}
+                        </Button>
+                    </div>
                 </form>
             </SheetContent>
         </Sheet>

@@ -1,6 +1,10 @@
 <?php
 
 return [
+    // The "Service call" chip over the first line (December 3 task).
+    'service_call' => [
+        'chip' => 'Service call',
+    ],
     'headline' => [
         'paid' => 'Paid · :amount',
         'due' => 'Due :date · :amount',

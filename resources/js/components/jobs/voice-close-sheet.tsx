@@ -851,7 +851,7 @@ export function VoiceCloseSheet({
                         >
                             <Send /> {t('automation.voice_close.confirm')}
                         </Button>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="da-sheet-actions grid grid-cols-2 gap-2">
                             <Button
                                 variant="outline"
                                 size="lg"

@@ -789,3 +789,34 @@ body:has(.da-chat-dock) .da-bottom-spacer {
         scroll-behavior: auto !important;
     }
 }
+
+/* A window or a sheet is open (December 3 task): it lies over the tab bar and the "+", which step aside. */
+body:has([data-slot='sheet-content'][data-state='open']) .da-tabbar,
+body:has([data-slot='sheet-content'][data-state='open']) .da-create-fab,
+body:has([data-slot='dialog-content'][data-state='open']) .da-tabbar,
+body:has([data-slot='dialog-content'][data-state='open']) .da-create-fab,
+body:has([data-modal-panel]) .da-tabbar,
+body:has([data-modal-panel]) .da-create-fab {
+    display: none;
+}
+
+/* The buttons of a sheet or window stay in sight at its bottom, above the phone's safe area; the content above them
+   scrolls (December 3 task). */
+.da-sheet-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    margin-top: auto;
+    background-color: var(--background);
+    padding-top: 0.75rem;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    box-shadow: 0 -10px 12px -10px rgb(16 42 79 / 0.18);
+}
+
+.da-sheet .da-sheet-actions {
+    background-color: #f6f9fd;
+}
+
+.dark .da-sheet .da-sheet-actions {
+    background-color: var(--background);
+}

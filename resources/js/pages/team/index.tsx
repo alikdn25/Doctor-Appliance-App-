@@ -11,7 +11,7 @@ import {
     Wallet,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FormField } from '@/components/form-field';
 import { TransferSheet } from '@/components/jobs/transfer-sheet';
 import { canReplace, MemberTransitions } from '@/components/member-transitions';
@@ -125,6 +125,14 @@ export default function TeamIndex({
         setOpen(true);
     };
     const canAddTechnician = roles.some((r) => r.value === 'technician');
+    // "Add technician" from "Who takes the job?" opens Team with ?add=technician: the Add member form at once.
+    useEffect(() => {
+        const asked = new URLSearchParams(window.location.search).get('add');
+        if (asked && roles.some((r) => r.value === asked)) {
+            openCreate(asked);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const passwordForm = useForm({ password: '', password_confirmation: '' });
     const [resetting, setResetting] = useState<Member | null>(null);
     const submitReset = (e: FormEvent) => {
@@ -564,7 +572,8 @@ export default function TeamIndex({
                             </NativeSelect>
                         </FormField>
 
-                        {brands.length > 0 && (
+                        {/* Brands only when the company has more than one. */}
+                        {brands.length > 1 && (
                             <fieldset className="grid gap-2">
                                 <legend className="mb-1 text-sm font-medium">
                                     {t('team.fields.brands')}
@@ -606,10 +615,9 @@ export default function TeamIndex({
                             </label>
                         )}
 
-                        {/* Goes on calls: offered as the technician when booking (UX-REDESIGN §7.1). */}
-                        {['owner', 'admin', 'technician'].includes(
-                            form.data.role,
-                        ) && (
+                        {/* Goes on calls: offered as the technician when booking (UX-REDESIGN §7.1). Owner and Admin
+                            only: a technician always goes on calls (December 3 task). */}
+                        {['owner', 'admin'].includes(form.data.role) && (
                             <label className="flex min-h-9 items-start gap-2 text-sm">
                                 <Checkbox
                                     className="mt-0.5"

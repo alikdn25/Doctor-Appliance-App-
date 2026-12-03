@@ -1060,7 +1060,7 @@ export function LineEditor({
                         </div>
                     )}
 
-                    <div className="flex gap-2 pt-1">
+                    <div className="da-sheet-actions flex gap-2 pt-1">
                         <Button
                             type="button"
                             variant="outline"

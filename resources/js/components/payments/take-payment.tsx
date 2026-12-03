@@ -21,6 +21,7 @@ import type { ReaderErrorInfo } from '@/lib/card-reader';
 import { sendJson } from '@/lib/http';
 import { useTrans } from '@/lib/i18n';
 import { useOnline } from '@/lib/online';
+import type { ServiceCall } from '@/lib/service-call';
 
 export type ChargeScreen = {
     currency: string;
@@ -29,6 +30,8 @@ export type ChargeScreen = {
     /** "Price includes tax" on a new screen: always off. */
     price_includes_tax: boolean;
     quick_amounts: { label: string; amount: string }[];
+    /** The "Service call" chip's line (Company → Invoices). */
+    service_call: ServiceCall;
     methods: { cash: boolean; e_transfer_label: string };
     reader: { connected: boolean; session_url: string; settings_url: string };
     urls: { preview: string; lookup: string; store: string };

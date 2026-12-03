@@ -3,6 +3,7 @@
 namespace App\Support\Reports;
 
 use App\Enums\PhotoKind;
+use App\Models\Invoice;
 use App\Models\JobPhoto;
 use App\Models\ReportPhoto;
 use App\Models\ServiceJob;
@@ -53,6 +54,40 @@ class ServiceReport
         }
 
         return $saved;
+    }
+
+    /**
+     * "+ Add report" of Charge reader, New charge, Invoice for … and Take payment (December 3 task): the text, new
+     * photos (camera or gallery; saved among the job's photos) and the job's photos ticked, added to the invoice's
+     * report. The invoice's PDF and the receipt show them. Returns false when there is nothing to add.
+     *
+     * @param  list<UploadedFile>  $files
+     * @param  list<int|string>  $jobPhotoIds
+     */
+    public static function addToInvoice(Invoice $invoice, ServiceJob $job, string $text, array $files, array $jobPhotoIds, User $user): bool
+    {
+        $text = trim($text);
+        $jobPhotoIds = array_values(array_filter(array_map('intval', $jobPhotoIds)));
+
+        if ($text === '' && $files === [] && $jobPhotoIds === []) {
+            return false;
+        }
+
+        $uploaded = self::upload($job, $files, $user);
+        $existing = $invoice->reportPhotos()->orderBy('position')->get(['job_photo_id', 'caption'])
+            ->map(fn ($p) => ['job_photo_id' => $p->job_photo_id, 'caption' => $p->caption])->all();
+        $invoice->forceFill([
+            'has_report' => true,
+            'report_text' => $text !== '' ? $text : $invoice->report_text,
+        ])->save();
+        // sync() keeps only photos of this job and skips repeats.
+        self::sync($invoice, $job->id, [
+            ...$existing,
+            ...array_map(fn (int $id) => ['job_photo_id' => $id], $jobPhotoIds),
+            ...array_map(fn (array $p) => ['job_photo_id' => $p['id']], $uploaded),
+        ]);
+
+        return true;
     }
 
     /**

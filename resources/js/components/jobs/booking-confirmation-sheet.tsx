@@ -324,7 +324,7 @@ export function ConfirmationSendSheet({
                         >
                             {planLine(preview)}
                         </p>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="da-sheet-actions grid grid-cols-2 gap-2">
                             <Button
                                 type="button"
                                 variant="outline"

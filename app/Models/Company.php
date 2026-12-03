@@ -58,6 +58,8 @@ use Illuminate\Support\Carbon;
  * @property int $warranty_parts_value
  * @property string $warranty_parts_unit
  * @property int|null $warranty_parts_threshold Minor units
+ * @property int|null $service_call_price Minor units; null = SERVICE_CALL_DEFAULT
+ * @property string|null $service_call_description
  * @property int|null $warranty_parts_above_value
  * @property string|null $warranty_parts_above_unit
  * @property string|null $warranty_terms
@@ -148,6 +150,8 @@ class Company extends Model
         'warranty_parts_value',
         'warranty_parts_unit',
         'warranty_parts_threshold',
+        'service_call_price',
+        'service_call_description',
         'warranty_parts_above_value',
         'warranty_parts_above_unit',
         'warranty_terms',
@@ -274,6 +278,7 @@ class Company extends Model
             'warranty_labor_value' => 'integer',
             'warranty_parts_value' => 'integer',
             'warranty_parts_threshold' => 'integer',
+            'service_call_price' => 'integer',
             'warranty_parts_above_value' => 'integer',
             'markup_parts' => 'array',
             'markup_materials' => 'array',
@@ -507,5 +512,24 @@ class Company extends Model
         }
 
         return $hours;
+    }
+
+    /** The "Service call" chip's price when the company has not set one (in whole units of its currency). */
+    public const SERVICE_CALL_DEFAULT = '85';
+
+    /**
+     * The "Service call" line (December 3 task): its description and price, set in Company → Invoices.
+     *
+     * @return array{description: string, amount: int}
+     */
+    public function serviceCall(): array
+    {
+        return [
+            'description' => filled($this->service_call_description)
+                ? (string) $this->service_call_description
+                : __('company.service_call_default'),
+            'amount' => $this->service_call_price
+                ?? Currencies::toMinor(self::SERVICE_CALL_DEFAULT, $this->currency),
+        ];
     }
 }

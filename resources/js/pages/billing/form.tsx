@@ -24,6 +24,7 @@ import { TaxIncludedSwitch } from '@/components/billing/tax-included-switch';
 import { NumberHint } from '@/components/billing/number-hint';
 import { depositFor } from '@/components/billing/estimate-approval';
 import { AddItemSheet } from '@/components/billing/add-item-sheet';
+import { ServiceCallChip } from '@/components/billing/service-call-chip';
 import { ReportPhotos, ReportText } from '@/components/reports/report-editor';
 import type {
     JobPhotoOption,
@@ -62,6 +63,8 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompanyTime } from '@/lib/datetime';
 import { useTrans } from '@/lib/i18n';
+import { withServiceCall } from '@/lib/service-call';
+import type { ServiceCall } from '@/lib/service-call';
 import {
     show as showEstimate,
     store as storeEstimate,
@@ -118,6 +121,7 @@ export default function BillingForm({
     fromEstimateId = null,
     report = { enabled: false, text: '', photos: [] },
     jobPhotos: initialJobPhotos = [],
+    serviceCall = null,
 }: {
     kind: DocumentKind;
     document: BillingDocument | null;
@@ -150,6 +154,8 @@ export default function BillingForm({
     fromEstimateId?: number | null;
     report?: { enabled: boolean; text: string; photos: ReportPhotoItem[] };
     jobPhotos?: JobPhotoOption[];
+    /** The "Service call" chip over the first line (invoices; Company → Invoices). */
+    serviceCall?: ServiceCall | null;
 }) {
     const t = useTrans();
     const time = useCompanyTime();
@@ -795,6 +801,32 @@ export default function BillingForm({
                         {t('billing.items')}
                     </h2>
                     <InputError message={errors.items} />
+                    {serviceCall && (
+                        <ServiceCallChip
+                            serviceCall={serviceCall}
+                            onAdd={() => {
+                                const line = newLine({
+                                    kind: 'service',
+                                    description: serviceCall.description,
+                                    unit_price: serviceCall.amount,
+                                    taxable: true,
+                                    tax_rate_ids: defaultTaxIds('service'),
+                                    price_touched: true,
+                                });
+                                setOpenKeys([]);
+                                form.setData((d) => ({
+                                    ...d,
+                                    items: withServiceCall(
+                                        d.items,
+                                        (l) =>
+                                            l.description.trim() === '' &&
+                                            l.unit_price.trim() === '',
+                                        () => line,
+                                    ),
+                                }));
+                            }}
+                        />
+                    )}
                     <ul className="space-y-2">
                         {data.items.map((line, i) => (
                             <LineEditor

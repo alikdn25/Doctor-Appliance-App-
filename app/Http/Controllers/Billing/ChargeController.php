@@ -18,6 +18,7 @@ use App\Support\Billing\Money;
 use App\Support\Locale\Currencies;
 use App\Support\Payments\ChargeCheckout;
 use App\Support\Payments\PaidCustomer;
+use App\Support\Reports\ServiceReport;
 use App\Support\Ui\SavedToast;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -63,6 +64,8 @@ class ChargeController extends Controller
             'customer' => $job->customer?->display_name,
             'description' => $job->description,
             'store_url' => route('jobs.quick-invoice', $job),
+            // "+ Add report": the job's photos to tick (December 3 task).
+            'photos' => array_map(fn (array $p) => ['id' => $p['id'], 'url' => $p['url']], ServiceReport::jobPhotos($job)),
         ]]);
     }
 
@@ -73,6 +76,14 @@ class ChargeController extends Controller
     {
         Gate::authorize('work', $job);
         $data = $this->validateLines($request);
+        // "+ Add report" (December 3 task): text, new photos and the job's photos ticked.
+        $report = $request->validate([
+            'report_text' => ['nullable', 'string', 'max:20000'],
+            'report_photos' => ['nullable', 'array', 'max:20'],
+            'report_photos.*' => ['file', 'mimes:jpg,jpeg,png,webp,heic,heif', 'max:15360'],
+            'report_job_photo_ids' => ['nullable', 'array', 'max:40'],
+            'report_job_photo_ids.*' => ['integer'],
+        ]);
         $totals = ChargeCheckout::totals($data['lines'], $data['amounts_include_tax']);
 
         $invoice = $save->createInvoice($job, [
@@ -89,6 +100,15 @@ class ChargeController extends Controller
                 'kind' => LineKind::Service->value,
             ], $totals['lines']),
         ], $request->user());
+
+        ServiceReport::addToInvoice(
+            $invoice,
+            $job,
+            (string) ($report['report_text'] ?? ''),
+            $request->file('report_photos', []),
+            $report['report_job_photo_ids'] ?? [],
+            $request->user(),
+        );
 
         // Nothing to charge (no amount typed): the invoice is saved and opens for the prices (nothing is required).
         if ($totals['total'] <= 0) {
@@ -125,6 +145,10 @@ class ChargeController extends Controller
                 'balance_formatted' => Money::format($invoice->balance, $invoice->currency, currentCompany()->locale),
                 'currency' => $invoice->currency,
                 'url' => route('invoices.show', $invoice),
+                // "+ Add report" after the payment (December 3 task): only for an invoice of a job.
+                'job_photos' => $invoice->job
+                    ? array_map(fn (array $p) => ['id' => $p['id'], 'url' => $p['url']], ServiceReport::jobPhotos($invoice->job))
+                    : null,
             ],
         ]);
     }
@@ -332,6 +356,11 @@ class ChargeController extends Controller
             // "Price includes tax" is off on every new screen (never remembered): taxes are added on top.
             'price_includes_tax' => false,
             'quick_amounts' => array_values(collect($quick)->unique('label')->take(8)->all()),
+            // The "Service call" chip over the first line (December 3 task; Company → Invoices).
+            'service_call' => [
+                'description' => $company->serviceCall()['description'],
+                'amount' => Money::input($company->serviceCall()['amount'], $company->currency),
+            ],
             'methods' => [
                 'cash' => $company->accepts_cash !== false,
                 'e_transfer_label' => PaymentMethod::BankTransfer->label(),
