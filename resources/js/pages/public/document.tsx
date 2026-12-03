@@ -91,10 +91,134 @@ type PrintedDocument = {
     } | null;
 };
 
+type LockedInvoice = {
+    brand: string;
+    logo: string | null;
+    color: string | null;
+    number: string;
+    issued_on: string | null;
+    description: string | null;
+    amount_due: string;
+};
+
 /**
- * The customer's online estimate / invoice (no login). Mobile first: the pay button is the main action.
+ * The customer's online estimate / invoice (no login). A locked invoice (Lock until paid) shows only the amount and Pay.
  */
-export default function PublicDocument({
+export default function PublicDocument(props: {
+    token: string;
+    document: PrintedDocument | null;
+    locked?: LockedInvoice | null;
+    canPay: boolean;
+    estimate?: EstimateActions | null;
+    report?: {
+        text: string | null;
+        photos: { url: string; caption: string | null }[];
+    } | null;
+}) {
+    if (props.locked || !props.document) {
+        return (
+            <LockedDocument
+                token={props.token}
+                locked={props.locked as LockedInvoice}
+                canPay={props.canPay}
+            />
+        );
+    }
+
+    return <FullDocument {...props} document={props.document} />;
+}
+
+function LockedDocument({
+    token,
+    locked,
+    canPay,
+}: {
+    token: string;
+    locked: LockedInvoice;
+    canPay: boolean;
+}) {
+    const t = useTrans();
+    const { errors } = usePage().props as { errors?: Record<string, string> };
+    const [paying, setPaying] = useState(false);
+    const color = locked.color ?? undefined;
+
+    return (
+        <>
+            <Head title={`${locked.number} · ${locked.brand}`} />
+            <div className="min-h-screen bg-muted/40 py-6">
+                <main className="mx-auto max-w-md space-y-4 bg-background p-5 shadow-sm sm:rounded-lg">
+                    <div
+                        className="-mx-5 -mt-5 h-1.5 sm:rounded-t-lg"
+                        style={{ backgroundColor: color }}
+                    />
+                    <header className="space-y-1 text-center">
+                        {locked.logo ? (
+                            <img
+                                src={locked.logo}
+                                alt={locked.brand}
+                                className="mx-auto max-h-16"
+                            />
+                        ) : (
+                            <p className="text-lg font-bold">{locked.brand}</p>
+                        )}
+                        <p className="text-sm text-muted-foreground">
+                            {t('documents.public.locked_heading', {
+                                number: locked.number,
+                            })}
+                            {locked.issued_on ? ` · ${locked.issued_on}` : ''}
+                        </p>
+                    </header>
+                    {locked.description && (
+                        <p className="text-center text-sm">
+                            {locked.description}
+                        </p>
+                    )}
+                    <div className="rounded-lg bg-muted/50 p-4 text-center">
+                        <p className="text-sm text-muted-foreground">
+                            {t('documents.public.amount_due')}
+                        </p>
+                        <p
+                            className="text-3xl font-bold tabular-nums"
+                            data-test="locked-amount"
+                        >
+                            {locked.amount_due}
+                        </p>
+                    </div>
+                    {canPay && (
+                        <Button
+                            className="min-h-12 w-full text-base"
+                            style={{ backgroundColor: color }}
+                            disabled={paying}
+                            onClick={() =>
+                                router.post(
+                                    payRoute(token).url,
+                                    {},
+                                    {
+                                        onStart: () => setPaying(true),
+                                        onFinish: () => setPaying(false),
+                                    },
+                                )
+                            }
+                        >
+                            <CreditCard />
+                            {t('documents.public.pay', {
+                                amount: locked.amount_due,
+                            })}
+                        </Button>
+                    )}
+                    {errors?.pay && (
+                        <p className="text-sm text-destructive">{errors.pay}</p>
+                    )}
+                    <p className="text-center text-xs text-muted-foreground">
+                        {t('documents.public.locked_note')}
+                    </p>
+                </main>
+            </div>
+        </>
+    );
+}
+
+function FullDocument({
     token,
     document: doc,
     canPay,

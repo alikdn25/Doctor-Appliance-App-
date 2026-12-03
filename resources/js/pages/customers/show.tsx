@@ -69,6 +69,7 @@ type ApplianceRow = {
 
 type PropertyRow = PropertyData & {
     full_address: string;
+    nav_address?: string;
     appliances: ApplianceRow[];
 };
 
@@ -119,6 +120,14 @@ type Props = {
     customer: Customer;
     history: HistoryRow[];
     jobNotes: { job_id: number; number: number; notes: string }[];
+    teamNotes?: {
+        id: number;
+        job_id: number;
+        number: number | null;
+        author: string | null;
+        at: string | null;
+        body: string;
+    }[];
     files: FileRow[];
     summary: CustomerSummary;
     estimates: DocumentRow[];
@@ -158,6 +167,7 @@ export default function CustomerShow({
     customer,
     history,
     jobNotes,
+    teamNotes = [],
     files,
     summary,
     estimates,
@@ -426,7 +436,10 @@ export default function CustomerShow({
                         <div className="flex flex-wrap gap-2">
                             <Button variant="sky" size="sm" asChild>
                                 <a
-                                    href={mapsUrl(property.full_address)}
+                                    href={mapsUrl(
+                                        property.nav_address ||
+                                            property.full_address,
+                                    )}
                                     target="_blank"
                                     rel="noreferrer"
                                 >
@@ -683,6 +696,39 @@ export default function CustomerShow({
                 notes={customer.notes}
                 canUpdate={canUpdate}
             />
+            {teamNotes.length > 0 && (
+                <section className="space-y-2" data-test="customer-team-notes">
+                    <h2 className="text-base font-semibold">
+                        {t('customers.team_notes')}
+                    </h2>
+                    <ul className="space-y-2">
+                        {teamNotes.map((note) => (
+                            <li key={note.id}>
+                                <Link
+                                    href={showJob(note.job_id)}
+                                    className="da-card da-press block p-3 text-sm"
+                                >
+                                    <span className="block text-xs font-semibold text-muted-foreground">
+                                        {[
+                                            note.at && time.dateTime(note.at),
+                                            note.author,
+                                            note.number !== null &&
+                                                t('customers.file_from_job', {
+                                                    number: note.number,
+                                                }),
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                    </span>
+                                    <span className="whitespace-pre-wrap">
+                                        {note.body}
+                                    </span>
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
             {jobNotes.length > 0 && (
                 <section className="space-y-2">
                     <h2 className="text-base font-semibold">

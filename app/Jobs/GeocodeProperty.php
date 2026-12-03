@@ -22,7 +22,7 @@ class GeocodeProperty implements ShouldQueue
             return;
         }
 
-        $found = $geocoder->locate($property->fullAddress(), $property->country);
+        $found = $geocoder->locate($property->streetAddress(), $property->country);
 
         if ($found === null) {
             return;

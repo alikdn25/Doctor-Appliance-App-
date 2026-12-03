@@ -20,6 +20,7 @@ use App\Models\CustomerEmail;
 use App\Models\CustomerPhone;
 use App\Models\Estimate;
 use App\Models\Invoice;
+use App\Models\JobNote;
 use App\Models\JobPhoto;
 use App\Models\Property;
 use App\Models\ServiceJob;
@@ -190,6 +191,7 @@ class CustomerController extends Controller
                 'properties' => $customer->properties->map(fn (Property $property) => [
                     ...self::propertyData($property),
                     'full_address' => $property->fullAddress(),
+                    'nav_address' => $property->navAddress(),
                     'appliances' => $property->appliances->map(fn (Appliance $appliance) => [
                         'id' => $appliance->id,
                         'type' => $appliance->type->value,
@@ -219,6 +221,17 @@ class CustomerController extends Controller
             'jobNotes' => $jobs->filter(fn (ServiceJob $job) => filled($job->notes))
                 ->map(fn (ServiceJob $job) => ['job_id' => $job->id, 'number' => $job->number, 'notes' => $job->notes])
                 ->values(),
+            // Every team note of the customer's jobs: date, author, job number, text (newest first).
+            'teamNotes' => JobNote::query()->whereIn('service_job_id', ServiceJob::query()->visibleTo($user)->where('customer_id', $customer->id)->select('id'))
+                ->with(['user', 'job' => fn ($q) => $q->withTrashed()])->orderByDesc('created_at')->orderByDesc('id')->limit(200)->get()
+                ->map(fn (JobNote $note) => [
+                    'id' => $note->id,
+                    'job_id' => $note->service_job_id,
+                    'number' => $note->job?->number,
+                    'author' => $note->user?->name,
+                    'at' => $note->created_at?->toIso8601String(),
+                    'body' => $note->body,
+                ])->values(),
             // Files tab: photos of the jobs the user can see, newest first.
             'files' => JobPhoto::query()
                 ->whereIn('service_job_id', $jobs->modelKeys())

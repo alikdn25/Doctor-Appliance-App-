@@ -70,6 +70,7 @@ use App\Http\Controllers\Jobs\JobNoteController;
 use App\Http\Controllers\Jobs\JobPartsController;
 use App\Http\Controllers\Jobs\JobReopenController;
 use App\Http\Controllers\Jobs\JobReportController;
+use App\Http\Controllers\Jobs\JobReviewRequestController;
 use App\Http\Controllers\Jobs\JobStatsFieldsController;
 use App\Http\Controllers\Jobs\JobStatusController;
 use App\Http\Controllers\Jobs\JobVoiceController;
@@ -385,6 +386,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('android', [AndroidAppController::class, 'show'])->name('android.show');
         Route::get('payments/reader/session', [PaidController::class, 'readerSession'])->middleware('throttle:30,1')->name('payments.reader.session');
         Route::get('payments/{payment}/paid', [PaidController::class, 'show'])->name('payments.paid');
+        Route::post('payments/{payment}/report', [PaidController::class, 'report'])->middleware('throttle:30,1')->name('payments.report');
         Route::post('payments/{payment}/send-receipt', [PaidController::class, 'send'])->middleware('throttle:30,1')->name('payments.send-receipt');
         Route::post('payments/{payment}/done', [JobCloseOutController::class, 'paid'])->middleware('throttle:30,1')->name('payments.done');
         Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
@@ -427,6 +429,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('estimates/{estimate}/link', [DocumentDeliveryController::class, 'estimateLink'])->middleware('throttle:30,1')->name('estimates.link');
         Route::post('invoices/{invoice}/link', [DocumentDeliveryController::class, 'invoiceLink'])->middleware('throttle:30,1')->name('invoices.link');
         Route::post('invoices/{invoice}/receipt', [DocumentDeliveryController::class, 'sendReceipt'])->middleware('throttle:30,1')->name('invoices.receipt');
+        Route::post('jobs/{job}/review-request', JobReviewRequestController::class)->middleware('throttle:30,1')->name('jobs.review-request');
         Route::post('invoices/{invoice}/review-request', InvoiceReviewRequestController::class)->middleware('throttle:30,1')->name('invoices.review-request');
         Route::post('jobs/{job}/sms', [JobMessageController::class, 'sms'])->middleware('throttle:30,1')->name('jobs.sms');
         Route::get('jobs/{job}/booking-confirmation', [BookingConfirmationController::class, 'show'])->name('jobs.booking-confirmation.show');

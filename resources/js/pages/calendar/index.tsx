@@ -741,7 +741,11 @@ export default function CalendarPage({
                                     }
 
                                     const addresses = stops
-                                        .map((v) => v.job.address)
+                                        .map(
+                                            (v) =>
+                                                v.job.nav_address ||
+                                                v.job.address,
+                                        )
                                         .filter((a): a is string => !!a);
 
                                     return (

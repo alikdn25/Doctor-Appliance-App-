@@ -8,6 +8,7 @@ use App\Enums\VisitStatus;
 use App\Models\Invoice;
 use App\Models\JobVisit;
 use App\Models\Message;
+use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\SmsThread;
 use App\Models\User;
@@ -96,7 +97,7 @@ class MorningSummary
                 'id' => $visit->job->id,
                 'number' => $visit->job->number,
                 'customer' => $visit->job->customer?->display_name,
-                'address' => $visit->job->property?->hasAddress() ? $visit->job->property->fullAddress() : null,
+                ...Property::cardFields($visit->job->property),
                 'start' => JobPresenter::iso($visit->scheduled_start),
                 'end' => JobPresenter::iso($visit->scheduled_end),
                 'technicians' => $visit->assignees->pluck('name')->values()->all(),

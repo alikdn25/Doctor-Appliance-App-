@@ -5,6 +5,7 @@ namespace App\Support\Jobs;
 use App\Enums\JobStatus;
 use App\Enums\VisitStatus;
 use App\Models\Appliance;
+use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -105,7 +106,7 @@ class UnscheduledJobs
             'customer' => $job->customer?->display_name,
             'customer_icon' => $job->customer?->avatarIcon() ?? 'neutral',
             'phone' => $job->customer?->primaryPhone?->number,
-            'address' => $job->property?->hasAddress() ? $job->property->fullAddress() : null,
+            ...Property::cardFields($job->property),
             'appliances' => $job->appliances->map(fn (Appliance $a) => $a->label())->values()->all(),
             'appliance_types' => $job->appliances->map(fn (Appliance $a) => $a->type->label())->values()->all(),
             'picture' => JobPresenter::picture($job),

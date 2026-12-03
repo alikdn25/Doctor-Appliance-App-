@@ -70,6 +70,9 @@ return [
 
     'public' => [
         'download' => 'Download PDF',
+        'locked_heading' => 'Invoice :number',
+        'amount_due' => 'Amount due',
+        'locked_note' => 'The full invoice with the work report and photos opens here after payment.',
         'pay' => 'Pay :amount online',
         'paid' => 'Paid in full. Thank you!',
         'void' => 'This invoice was cancelled.',

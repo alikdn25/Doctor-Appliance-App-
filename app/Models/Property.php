@@ -166,6 +166,61 @@ class Property extends Model
     }
 
     /**
+     * The address without the unit (shown next to it on its own, December 3 task), e.g. "123 Main St, Surrey, BC".
+     */
+    public function streetAddress(): string
+    {
+        if (! $this->hasAddress()) {
+            return '';
+        }
+
+        $street = collect([$this->line1, $this->line2])->filter()->implode(', ');
+
+        return AddressFormatter::oneLine($street, $this->city, $this->region, $this->postal_code, $this->country);
+    }
+
+    /**
+     * What Navigate, the day route, the map, trips and every Google Maps link get: only the house number and street,
+     * the city and the region (never the unit or the buzzer).
+     */
+    public function navAddress(): string
+    {
+        if (! $this->hasAddress()) {
+            return '';
+        }
+
+        return collect([$this->line1, $this->city, $this->region])->map(fn ($part) => trim((string) $part))->filter()->implode(', ');
+    }
+
+    /**
+     * "Unit 204 · Buzzer 1234" next to the address (null when neither is set).
+     */
+    public function accessLine(): ?string
+    {
+        $parts = array_filter([
+            filled($this->unit) ? __('properties.unit_prefix', ['unit' => $this->unit]) : null,
+            // The buzzer is the property's gate / buzzer code.
+            filled($this->gate_code) ? __('properties.buzzer_prefix', ['buzzer' => $this->gate_code]) : null,
+        ]);
+
+        return $parts === [] ? null : implode(' · ', $parts);
+    }
+
+    /**
+     * The address fields every card gets: shown address (no unit), the unit and buzzer line, and the map address.
+     *
+     * @return array{address: string|null, access: string|null, nav_address: string|null}
+     */
+    public static function cardFields(?Property $property): array
+    {
+        return [
+            'address' => $property?->hasAddress() ? $property->streetAddress() : null,
+            'access' => $property?->accessLine(),
+            'nav_address' => $property?->hasAddress() ? $property->navAddress() : null,
+        ];
+    }
+
+    /**
      * @return BelongsTo<Customer, $this>
      */
     public function customer(): BelongsTo

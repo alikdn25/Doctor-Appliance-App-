@@ -16,6 +16,8 @@ export type CalendarVisit = Visit & {
         job_type_label: string;
         customer: string | null;
         address: string | null;
+        /** Map links: only the street, city and region (December 3 task). */
+        nav_address?: string | null;
         coordinates: { lat: number; lng: number } | null;
         appliances: string[];
         new_messages?: number;

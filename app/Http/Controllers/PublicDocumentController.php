@@ -13,6 +13,7 @@ use App\Payments\PaymentProviderException;
 use App\Payments\PaymentProviders;
 use App\Support\Billing\DocumentPdf;
 use App\Support\Billing\DocumentPrint;
+use App\Support\Billing\Money;
 use App\Support\Billing\PublicDocument;
 use App\Support\PrivateMedia;
 use App\Support\Tenancy\CurrentCompany;
@@ -50,8 +51,22 @@ class PublicDocumentController extends Controller
                 && $document->balance > 0
                 && $providers->readyFor($company) !== null;
 
+            // Lock until paid: only the brand, number, date, a short description, the amount due and Pay.
+            if ($document instanceof Invoice && $document->lockedForCustomer()) {
+                return Inertia::render('public/document', [
+                    'token' => $document->public_token,
+                    'locked' => self::lockedData($document, $company),
+                    'document' => null,
+                    'canPay' => $canPay,
+                    'locale' => $company->locale,
+                    'estimate' => null,
+                    'report' => null,
+                ]);
+            }
+
             return Inertia::render('public/document', [
                 'token' => $document->public_token,
+                'locked' => null,
                 'document' => DocumentPrint::data($document),
                 'canPay' => $canPay,
                 'locale' => $company->locale,
@@ -94,6 +109,7 @@ class PublicDocumentController extends Controller
         [$document, $company] = $this->resolve($token);
 
         return $this->tenancy->runAs($company, function () use ($document, $photo) {
+            abort_if($document instanceof Invoice && $document->lockedForCustomer(), 404);
             $item = $document->reportPhotos()->with('photo')->whereKey($photo)->firstOrFail();
             abort_unless($document->has_report && $item->photo !== null, 404);
 
@@ -104,6 +120,8 @@ class PublicDocumentController extends Controller
     public function pdf(string $token): HttpResponse
     {
         [$document, $company] = $this->resolve($token);
+        // No PDF of a locked invoice until it is paid in full.
+        abort_if($document instanceof Invoice && $this->tenancy->runAs($company, fn () => $document->lockedForCustomer()), 404);
 
         return $this->tenancy->runAs($company, fn () => response(DocumentPdf::render($document), 200, [
             'Content-Type' => 'application/pdf',
@@ -268,6 +286,29 @@ class PublicDocumentController extends Controller
     /**
      * @return array{0: Estimate|Invoice, 1: Company}
      */
+    /**
+     * What a locked invoice shows before it is paid.
+     *
+     * @return array<string, mixed>
+     */
+    private static function lockedData(Invoice $invoice, Company $company): array
+    {
+        $invoice->loadMissing(['brand', 'job', 'items']);
+        $description = trim((string) ($invoice->job?->description ?: $invoice->items->sortBy('position')->first()?->description));
+        $brand = DocumentPrint::data($invoice)['brand'];
+
+        return [
+            'brand' => $brand['name'] ?? $company->name,
+            'logo' => $brand['logo'] ?? null,
+            'color' => $brand['color'] ?? null,
+            'number' => $invoice->number,
+            'issued_on' => $invoice->issued_on?->toDateString(),
+            'description' => $description === '' ? null : mb_substr($description, 0, 160),
+            'amount_due' => Money::format(max(0, $invoice->balance), $invoice->currency, $company->locale),
+            'currency' => $invoice->currency,
+        ];
+    }
+
     private function resolve(string $token): array
     {
         $document = PublicDocument::find($token) ?? abort(404);

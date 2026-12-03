@@ -60,7 +60,7 @@ return [
     'quick' => [
         'hint' => 'Phone, name and time are enough. Address and problem help the technician.',
         'address' => 'Address',
-        'unit' => 'Unit / buzzer',
+        'unit' => 'Unit',
         'problem_title' => 'What needs fixing',
         'appliance' => 'Appliance',
         'appliance_hint' => 'Not sure yet? Leave it: the technician adds it on site. Tap again to clear.',

@@ -81,6 +81,7 @@ class BillingPresenter
             'discount_type' => $document->discount_type,
             'discount_value' => $document->discount_value,
             'prices_include_tax' => $document->prices_include_tax,
+            'lock_until_paid' => $document instanceof Invoice ? (bool) $document->lock_until_paid : false,
             'subtotal' => $document->subtotal,
             'discount_total' => $document->discount_total,
             'tax_total' => $document->tax_total,

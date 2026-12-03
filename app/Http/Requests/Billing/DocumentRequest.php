@@ -89,6 +89,8 @@ class DocumentRequest extends FormRequest
                 $this->input('discount_type') === 'percent' ? 'max:100' : 'max:9999999',
             ],
             'notes' => ['nullable', 'string', 'max:5000'],
+            // Invoices: "Lock until paid" — the customer sees only the amount and Pay until it is paid (absent = unchanged).
+            'lock_until_paid' => ['sometimes', 'boolean'],
             // "+ Add report" (owner's task of November 25): text and the job's photos with captions, in order.
             'report' => ['nullable', 'array'],
             'report.enabled' => ['nullable', 'boolean'],

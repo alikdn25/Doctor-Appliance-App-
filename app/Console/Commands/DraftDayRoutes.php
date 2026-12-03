@@ -71,7 +71,7 @@ class DraftDayRoutes extends Command
         }
 
         $start = (string) $member->trip_start_address;
-        $stops = [$start, ...$visits->map(fn (JobVisit $v) => $v->job->property->fullAddress())->all(), $start];
+        $stops = [$start, ...$visits->map(fn (JobVisit $v) => $v->job->property->navAddress())->all(), $start];
         $km = 0.0;
         for ($i = 0; $i < count($stops) - 1; $i++) {
             $leg = $stops[$i] === $stops[$i + 1] ? 0.0 : $maps->kilometres($stops[$i], $stops[$i + 1]);

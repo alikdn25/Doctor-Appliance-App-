@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\Schema;
  * - invoices.lock_until_paid: the customer sees only the amount and Pay until the invoice is paid. Existing invoices
  *   stay unlocked (as before); new invoices are locked by default (the model's default).
  * - review_request_sends: every "Request review" sent (date, link clicked).
- * - properties.buzzer: the buzzer code next to the unit.
  * - job_parts.supplier_name: the supplier typed in the booking form when it is not in the suppliers list.
  * - shopping_list_items: each person's own shopping list.
  */
@@ -92,10 +91,6 @@ return new class extends Migration
             $table->index(['company_id', 'invoice_id']);
         });
 
-        Schema::table('properties', function (Blueprint $table) {
-            $table->string('buzzer', 50)->nullable();
-        });
-
         Schema::table('job_parts', function (Blueprint $table) {
             $table->string('supplier_name', 255)->nullable();
         });
@@ -117,7 +112,6 @@ return new class extends Migration
     {
         Schema::dropIfExists('shopping_list_items');
         Schema::table('job_parts', fn (Blueprint $table) => $table->dropColumn('supplier_name'));
-        Schema::table('properties', fn (Blueprint $table) => $table->dropColumn('buzzer'));
         Schema::dropIfExists('review_request_sends');
         Schema::table('invoices', fn (Blueprint $table) => $table->dropColumn('lock_until_paid'));
         Schema::dropIfExists('sales_customer_links');

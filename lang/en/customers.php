@@ -105,6 +105,7 @@ return [
     'nothing_owed' => 'Nothing owed',
     'billing_same' => 'Same as the primary address',
     'job_notes' => 'Notes on jobs',
+    'team_notes' => 'Team notes',
     'no_notes' => 'No notes yet.',
     'no_files' => 'No photos or files yet. Photos taken on jobs show here.',
     'file_from_job' => 'Job #:number',

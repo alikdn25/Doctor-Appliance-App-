@@ -99,6 +99,8 @@ export type BillingDocument = DocumentRow & {
     discount_type: 'amount' | 'percent' | null;
     discount_value: string;
     prices_include_tax: boolean;
+    /** Invoices: the customer sees only the amount and Pay until it is paid. */
+    lock_until_paid?: boolean;
     subtotal: number;
     discount_total: number;
     tax_total: number;

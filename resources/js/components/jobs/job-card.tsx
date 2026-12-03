@@ -31,6 +31,10 @@ export type JobCardData = {
     customer_icon: AvatarIcon;
     phone: string | null;
     address: string | null;
+    /** "Unit 204 · Buzzer 1234", shown next to the address (December 3 task). */
+    access?: string | null;
+    /** What Navigate opens: only the street, city and region. */
+    nav_address?: string | null;
     job_type_label: string;
     appliance_types: string[];
     problem: string | null;
@@ -158,6 +162,14 @@ export function JobCard({
                     {job.address && (
                         <div className="truncate text-muted-foreground">
                             {job.address}
+                            {job.access && (
+                                <span
+                                    className="ml-1.5 font-semibold text-foreground"
+                                    data-test="card-access"
+                                >
+                                    {job.access}
+                                </span>
+                            )}
                         </div>
                     )}
                     {line !== '' && (
@@ -238,7 +250,7 @@ export function JobCard({
                                 className={cardButton}
                             >
                                 <a
-                                    href={mapsUrl(job.address)}
+                                    href={mapsUrl(job.nav_address || job.address)}
                                     target="_blank"
                                     rel="noreferrer"
                                 >

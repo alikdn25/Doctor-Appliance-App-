@@ -114,4 +114,7 @@ return [
         'opened' => 'Opened',
         'paid' => 'Paid',
     ],
+
+    'lock_until_paid' => 'Lock until paid',
+    'lock_until_paid_hint' => 'Until it is paid, the customer sees only the amount due and Pay: no lines, report, photos or PDF.',
 ];

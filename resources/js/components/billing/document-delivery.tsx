@@ -379,6 +379,8 @@ export function useDocumentDelivery({
         smsBlocked: canSms ? (sms?.blocked ?? null) : null,
         copyLink,
         openReceipt: delivery.receipt_url ? () => setReceiptOpen(true) : null,
+        // "Request review" any number of times (December 3 task).
+        openReview: reviewPrompt ? () => setReviewOpen(true) : null,
         dialogs,
     };
 }

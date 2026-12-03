@@ -26,7 +26,7 @@ use Illuminate\Validation\Validator;
 class JobRequest extends FormRequest
 {
     /** Address parts the job form may change on the job's place. */
-    private const ADDRESS_FIELDS = ['line1', 'unit', 'city', 'region', 'postal_code', 'country', 'google_place_id', 'latitude', 'longitude'];
+    private const ADDRESS_FIELDS = ['line1', 'unit', 'gate_code', 'city', 'region', 'postal_code', 'country', 'google_place_id', 'latitude', 'longitude'];
 
     private ?Customer $resolvedCustomer = null;
 
@@ -501,6 +501,10 @@ class JobRequest extends FormRequest
         $data = $this->validated('address_edit');
         $address = [];
         foreach (self::ADDRESS_FIELDS as $field) {
+            // The buzzer (gate code) is kept when the form did not send it.
+            if ($field === 'gate_code' && ! array_key_exists('gate_code', $data)) {
+                continue;
+            }
             $value = $data[$field] ?? null;
             $address[$field] = filled($value) ? (is_string($value) ? trim($value) : $value) : null;
         }

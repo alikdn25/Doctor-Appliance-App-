@@ -20,6 +20,8 @@ export type AddressData = {
     google_place_id: string;
     latitude: string;
     longitude: string;
+    /** Buzzer / gate code (December 3 task: its own field next to the unit). */
+    gate_code?: string;
 };
 
 export const emptyAddress = (country: string): AddressData => ({
@@ -48,6 +50,7 @@ export function AddressEntry({
     errorPrefix = '',
     label,
     autoFocus,
+    withBuzzer = false,
 }: {
     id: string;
     value: AddressData;
@@ -58,17 +61,25 @@ export function AddressEntry({
     autoFocus?: boolean;
     /** Kept for callers: nothing is required anywhere, so no field is marked. */
     optional?: boolean;
+    /** Shows the Buzzer field next to Unit (saved as the property's gate / buzzer code). */
+    withBuzzer?: boolean;
 }) {
     const t = useTrans();
     const { auth } = usePage().props;
     const labels = auth.company?.address;
     const [open, setOpen] = useState(
-        value.city !== '' || value.unit !== '' || value.postal_code !== '',
+        value.city !== '' ||
+            value.unit !== '' ||
+            value.postal_code !== '' ||
+            (value.gate_code ?? '') !== '',
     );
     const error = (field: string) => errors[`${errorPrefix}${field}`];
     // Filled from outside (e.g. "Paste from message"): show the parts so they can be checked.
     const filledParts =
-        value.city !== '' || value.unit !== '' || value.postal_code !== '';
+        value.city !== '' ||
+        value.unit !== '' ||
+        value.postal_code !== '' ||
+        (value.gate_code ?? '') !== '';
     useEffect(() => {
         if (filledParts) setOpen(true);
     }, [filledParts]);
@@ -112,6 +123,23 @@ export function AddressEntry({
                             onChange={(e) => onChange({ unit: e.target.value })}
                         />
                     </FormField>
+                    {withBuzzer && (
+                        <FormField
+                            id={`${id}-buzzer`}
+                            label={t('properties.fields.buzzer')}
+                            error={error('gate_code')}
+                        >
+                            <Input
+                                id={`${id}-buzzer`}
+                                maxLength={100}
+                                value={value.gate_code ?? ''}
+                                onChange={(e) =>
+                                    onChange({ gate_code: e.target.value })
+                                }
+                                data-test="address-buzzer"
+                            />
+                        </FormField>
+                    )}
                     <FormField
                         id={`${id}-city`}
                         label={t('properties.fields.city')}

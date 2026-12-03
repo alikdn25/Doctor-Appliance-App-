@@ -148,4 +148,14 @@ return [
         'charge_reader' => 'Charge reader',
         'new_charge' => 'New charge',
     ],
+
+    'report' => [
+        'add' => '+ Add report',
+        'title' => 'Report',
+        'placeholder' => 'What was done (type or dictate)',
+        'camera' => 'Camera',
+        'gallery' => 'Gallery',
+        'remove' => 'Remove report',
+        'remove_photo' => 'Remove photo',
+    ],
 ];

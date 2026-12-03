@@ -25,6 +25,7 @@ use App\Http\Controllers\Tasks\TaskController;
 use App\Http\Requests\Jobs\JobRequest;
 use App\Messaging\BookingConfirmation;
 use App\Messaging\MessagingPresenter;
+use App\Messaging\ReviewRequests;
 use App\Messaging\SmsThreads;
 use App\Models\Appliance;
 use App\Models\Brand;
@@ -406,7 +407,7 @@ class JobController extends Controller
                         'customer' => $job->customer?->display_name,
                         'customer_icon' => $job->customer?->avatarIcon() ?? 'neutral',
                         'phone' => $job->customer?->primaryPhone?->number,
-                        'address' => $job->property?->fullAddress(),
+                        ...Property::cardFields($job->property),
                         'appliances' => $job->appliances->map(fn (Appliance $a) => $a->label())->values(),
                         // Picture on the card: the appliance, several appliances, or tools for an installation.
                         'picture' => JobPresenter::picture($job),
@@ -660,6 +661,8 @@ class JobController extends Controller
                 'property' => [
                     ...CustomerController::propertyData($property),
                     'full_address' => $property->fullAddress(),
+                    // Navigate gets only the street, city and region (December 3 task).
+                    'nav_address' => $property->navAddress(),
                 ],
                 'appliances' => $job->appliances->map(fn (Appliance $a) => JobPresenter::appliance($a))->values(),
                 'visits' => $job->visits->map(fn (JobVisit $v) => JobPresenter::visit($v, $user, $timezone))->values(),
@@ -701,6 +704,9 @@ class JobController extends Controller
             'myVisitId' => $myVisit?->id,
             'messaging' => app(MessagingPresenter::class)->forJob($job, $user, $myVisit),
             // "Possible warranty": the customer had a job finished shortly before this one was booked.
+            // "Request review" on a closed job, any number of times, with the history (December 3 task).
+            'reviewPrompt' => JobReviewRequestController::closed($job) && $job->customer !== null && Gate::allows('work', $job)
+                ? app(ReviewRequests::class)->promptForJob($job) : null,
             'possibleWarranty' => PossibleWarranty::for($job->customer_id, currentCompany(), $job->id, CarbonImmutable::instance($job->created_at)),
             'can' => [
                 'update' => $canUpdate,

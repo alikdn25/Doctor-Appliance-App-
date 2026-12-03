@@ -89,6 +89,8 @@ type FormData = {
     estimate_id: number | null;
     /** "Price includes tax" under the lines: off on every new document. */
     prices_include_tax: boolean;
+    /** Invoices: "Lock until paid", on by default. */
+    lock_until_paid: boolean;
     /** "+ Add report": text and photos under the lines (owner's task of November 25). */
     report: { enabled: boolean; text: string; photos: ReportPhotoItem[] };
 };
@@ -285,6 +287,7 @@ export default function BillingForm({
                   ? String(Number(fromEstimate.discount_value))
                   : '',
         notes: document?.notes ?? fromEstimate?.notes ?? '',
+        lock_until_paid: document?.lock_until_paid ?? true,
         report,
         // A saved document keeps its tax mode; an invoice from an estimate takes the estimate's (the company's, see
         // approvedEstimate); any other new document opens with the switch off: taxes on top.
@@ -538,6 +541,8 @@ export default function BillingForm({
             valid_until:
                 kind === 'estimate' ? d.valid_until || null : undefined,
             due_on: kind === 'invoice' ? d.due_on || null : undefined,
+            lock_until_paid:
+                kind === 'invoice' ? d.lock_until_paid : undefined,
             discount_type: d.discount_type || null,
             discount_value: d.discount_type
                 ? normalizeNumber(d.discount_value) || 0
@@ -872,6 +877,30 @@ export default function BillingForm({
                             form.setData('prices_include_tax', on)
                         }
                     />
+                    {kind === 'invoice' && (
+                        <label className="flex min-h-11 items-start gap-3 text-sm">
+                            <input
+                                type="checkbox"
+                                className="mt-0.5 size-5 shrink-0 accent-primary"
+                                checked={data.lock_until_paid}
+                                onChange={(e) =>
+                                    form.setData(
+                                        'lock_until_paid',
+                                        e.target.checked,
+                                    )
+                                }
+                                data-test="lock-until-paid"
+                            />
+                            <span>
+                                <span className="font-medium">
+                                    {t('invoices.lock_until_paid')}
+                                </span>
+                                <span className="block text-xs text-muted-foreground">
+                                    {t('invoices.lock_until_paid_hint')}
+                                </span>
+                            </span>
+                        </label>
+                    )}
 
                     {discountShown ? (
                         <FormField

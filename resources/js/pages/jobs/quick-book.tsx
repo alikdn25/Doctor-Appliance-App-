@@ -171,7 +171,7 @@ const UNSURE_KEYS: Record<string, string> = {
     email: 'email',
     address: 'address',
     unit: 'address',
-    buzzer: 'notes',
+    buzzer: 'address',
     appliance_type: 'appliance',
     brand: 'brand_model',
     model: 'brand_model',
@@ -784,6 +784,7 @@ export default function QuickBook({
                   ...emptyAddress(country),
                   line1: f.address.line1,
                   unit: f.unit ?? '',
+                  gate_code: f.buzzer ?? '',
                   city: f.address.city ?? '',
                   region: f.address.region ?? '',
                   postal_code: f.address.postal_code ?? '',
@@ -800,7 +801,9 @@ export default function QuickBook({
                   .join(', ')
             : '';
         const description = [f.problem, extra].filter(Boolean).join('. ');
-        const notes = [f.buzzer && `Buzzer: ${f.buzzer}`, f.notes]
+        // Unit and buzzer go into their own address fields (December 3 task); a buzzer without an address stays in
+        // the notes.
+        const notes = [!f.address && f.buzzer && `Buzzer: ${f.buzzer}`, f.notes]
             .filter(Boolean)
             .join('\n');
         mark('problem', description);
@@ -1557,6 +1560,7 @@ export default function QuickBook({
                                     errors={errors}
                                     errorPrefix="new_property."
                                     onChange={setNewProperty}
+                                    withBuzzer
                                 />
                             </div>
                         )}
@@ -1712,6 +1716,7 @@ export default function QuickBook({
                                 errors={errors}
                                 errorPrefix="new_customer.property."
                                 onChange={setProperty}
+                                withBuzzer
                             />
                         </div>
                     </>
