@@ -193,6 +193,13 @@ class JobRequest extends FormRequest
             'bring_items' => ['array', 'max:50'],
             'bring_items.*.description' => ['nullable', 'string', 'max:255'],
             'bring_items.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:99999'],
+            // "+ Add part" on the job form and Book customer (December 3 task): straight to Parts → To order; on an
+            // edit, a row with an id is a part already on the job.
+            'parts' => ['nullable', 'array', 'max:20'],
+            'parts.*.id' => ['nullable', 'integer'],
+            'parts.*.name' => ['nullable', 'string', 'max:255'],
+            'parts.*.part_number' => ['nullable', 'string', 'max:100'],
+            'parts.*.supplier' => ['nullable', 'string', 'max:255'],
         ];
 
         if (! $this->creating()) {
@@ -230,12 +237,6 @@ class JobRequest extends FormRequest
             // Photos the booking was read from (Quick booking / assistant), attached to the new job.
             'booking_photos' => ['nullable', 'array', 'max:'.BookingPhotos::MAX],
             'booking_photos.*' => ['string', 'max:64'],
-            // "+ Add part" in the booking form (December 3 task): straight to Parts → To order.
-            'parts' => ['nullable', 'array', 'max:20'],
-            'parts.*.id' => ['nullable', 'integer'],
-            'parts.*.name' => ['nullable', 'string', 'max:255'],
-            'parts.*.part_number' => ['nullable', 'string', 'max:100'],
-            'parts.*.supplier' => ['nullable', 'string', 'max:255'],
             // Every field is optional (owner's update, November 16): a job without an address keeps an empty one and
             // shows "No address"; a customer may have no name or phone yet.
             'customer_id' => ['nullable', 'integer'],
