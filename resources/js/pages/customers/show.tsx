@@ -52,7 +52,7 @@ import { useTrans } from '@/lib/i18n';
 import { usePhone } from '@/lib/phone';
 import { smsUrl } from '@/lib/sms';
 import { show as showAppliance } from '@/routes/appliances';
-import { destroy, edit, index } from '@/routes/customers';
+import { destroy, edit, index, salesDocument } from '@/routes/customers';
 import { create as createJob, show as showJob } from '@/routes/jobs';
 import { destroy as destroyProperty } from '@/routes/properties';
 import type { Option } from '@/types';
@@ -176,6 +176,7 @@ export default function CustomerShow({
     const money = useMoney();
     const phoneText = usePhone();
     const canViewHistory = Boolean(usePage().props.auth.can?.viewChangeLog);
+    const isSales = Boolean(usePage().props.auth.can?.isSales);
     const [tab, setTab] = useState<Tab>('client');
     const [propertyDialog, setPropertyDialog] = useState<{
         open: boolean;
@@ -558,6 +559,35 @@ export default function CustomerShow({
     const workTab = (
         <div className="space-y-5" data-test="customer-tab-work">
             <CustomerSummaryTiles summary={summary} />
+            {isSales && (
+                <div className="grid grid-cols-2 gap-2">
+                    <Button
+                        className="h-12"
+                        onClick={() =>
+                            router.post(
+                                salesDocument(customer.id).url,
+                                { kind: 'invoice' },
+                            )
+                        }
+                        data-test="customer-new-invoice"
+                    >
+                        <Plus /> {t('customers.new_invoice')}
+                    </Button>
+                    <Button
+                        variant="outline"
+                        className="h-12"
+                        onClick={() =>
+                            router.post(
+                                salesDocument(customer.id).url,
+                                { kind: 'estimate' },
+                            )
+                        }
+                        data-test="customer-new-estimate"
+                    >
+                        <Plus /> {t('customers.new_estimate')}
+                    </Button>
+                </div>
+            )}
             {canCreateJob && (
                 <Button asChild className="w-full">
                     <Link

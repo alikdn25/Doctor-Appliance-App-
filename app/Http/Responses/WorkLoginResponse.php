@@ -17,6 +17,7 @@ class WorkLoginResponse implements LoginResponse, TwoFactorLoginResponse
         // remembered from before signing in.
         $destination = match ($company ? $user->membershipFor($company)?->role : null) {
             UserRole::Owner, UserRole::Admin, UserRole::Technician => route('jobs.mine', absolute: false),
+            UserRole::Sales => route('invoices.index', absolute: false),
             default => route('dashboard', absolute: false),
         };
 

@@ -146,9 +146,17 @@ export function useAppNavigation(): AppNavigation {
     // Booking, expenses, trips and tasks start from the round "+" above the bar (owner's task, Oct 24).
     // Map sits in every bar; a technician's My expenses is in More.
     const bottom = (
-        fieldWorker
-            ? [today, map, mileage]
-            : [today, calendarItem, map, office ? jobsItem : invoicesItem]
+        can.isSales
+            ? // Sales: their invoices, customers and texts (December 3 task).
+              [
+                  invoicesItem,
+                  can.viewCustomers &&
+                      item('customers', 'nav.customers', customers(), Contact),
+                  messages,
+              ]
+            : fieldWorker
+              ? [today, map, mileage]
+              : [today, calendarItem, map, office ? jobsItem : invoicesItem]
     ).filter(Boolean) as AppNavigation['bottom'];
 
     // My menu (owner's update, October 24): Field is for going on calls — jobs of the day, customers, invoices,
@@ -310,7 +318,7 @@ export function useAppNavigation(): AppNavigation {
         bottom: auth.company ? bottom : [],
         groups,
         rootPaths: (auth.company ? bottom : []).map((b) => pathOf(b.href)),
-        home: today ? today.href : dashboard(),
+        home: today ? today.href : can.isSales ? invoices() : dashboard(),
         inboxInHeader: smsAutomatic && Boolean(messages),
         messages: messages || null,
     };

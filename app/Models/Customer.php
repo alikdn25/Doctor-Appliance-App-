@@ -105,6 +105,13 @@ class Customer extends Model
             $customer->display_name = $customer->buildDisplayName();
         });
 
+        // Who added the customer (a salesperson sees the customers they added).
+        static::creating(function (Customer $customer) {
+            if ($customer->getAttribute('created_by') === null && auth()->check()) {
+                $customer->setAttribute('created_by', auth()->id());
+            }
+        });
+
         // A phone named after the customer is not a second person: recheck when the name changes.
         static::updated(function (Customer $customer) {
             if ($customer->wasChanged('first_name')) {
@@ -330,5 +337,18 @@ class Customer extends Model
             // The same search as Jobs: a customer whose job matches (problem, notes, job or invoice number…).
             $q->orWhereHas('jobs', fn (Builder $j) => $j->withTrashed()->search($term));
         });
+    }
+
+    /**
+     * Customers a salesperson may see: added by them, linked to them by phone, or sent their estimate or invoice.
+     *
+     * @param  Builder<Customer>  $query
+     */
+    public function scopeOwnedBySales(Builder $query, User $user): void
+    {
+        $query->where(fn (Builder $q) => $q->where('customers.created_by', $user->id)
+            ->orWhereExists(fn ($s) => $s->from('sales_customer_links')->whereColumn('sales_customer_links.customer_id', 'customers.id')->where('sales_customer_links.user_id', $user->id))
+            ->orWhereExists(fn ($s) => $s->from('invoices')->whereColumn('invoices.customer_id', 'customers.id')->where('invoices.created_by', $user->id))
+            ->orWhereExists(fn ($s) => $s->from('estimates')->whereColumn('estimates.customer_id', 'customers.id')->where('estimates.created_by', $user->id)));
     }
 }

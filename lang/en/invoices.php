@@ -104,4 +104,14 @@ return [
     ],
     'attachments' => 'Attachments',
     'attachment' => 'Attachment :number',
+
+    // Who made the invoice (Owner's filter) and Sent / Opened / Paid (December 3 task).
+    'created_by' => 'Created by',
+    'created_by_all' => 'Everyone',
+    'created_by_name' => 'By :name',
+    'delivery' => [
+        'sent' => 'Sent',
+        'opened' => 'Opened',
+        'paid' => 'Paid',
+    ],
 ];

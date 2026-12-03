@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Schema;
  * - business_expenses.paid_by_technician: the technician paid it; it is paid back with the payout.
  * - technician_payouts, technician_payout_shares: the Owner's share per job and the payouts (Team → Payouts).
  * - customers.created_by: who added the customer (Sales sees their own customers).
+ * - sales_customer_links: a salesperson typed the phone of an existing customer and was linked to them.
  * - invoices.lock_until_paid: the customer sees only the amount and Pay until the invoice is paid. Existing invoices
  *   stay unlocked (as before); new invoices are locked by default (the model's default).
  * - review_request_sends: every "Request review" sent (date, link clicked).
@@ -61,6 +62,16 @@ return new class extends Migration
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
         });
 
+        // A salesperson typed the phone of a customer who already exists: linked to them, nothing else is shown.
+        Schema::create('sales_customer_links', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('company_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('customer_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->timestamps();
+            $table->unique(['company_id', 'customer_id', 'user_id']);
+        });
+
         Schema::table('invoices', function (Blueprint $table) {
             $table->boolean('lock_until_paid')->default(false);
         });
@@ -109,6 +120,7 @@ return new class extends Migration
         Schema::table('properties', fn (Blueprint $table) => $table->dropColumn('buzzer'));
         Schema::dropIfExists('review_request_sends');
         Schema::table('invoices', fn (Blueprint $table) => $table->dropColumn('lock_until_paid'));
+        Schema::dropIfExists('sales_customer_links');
         Schema::table('customers', fn (Blueprint $table) => $table->dropConstrainedForeignId('created_by'));
         Schema::dropIfExists('technician_payout_shares');
         Schema::dropIfExists('technician_payouts');

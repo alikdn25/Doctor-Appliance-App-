@@ -18,6 +18,7 @@ import { index, show, start } from '@/routes/invoices';
 type Filters = {
     search: string;
     status: string;
+    created_by?: number | null;
     sort?: string;
     dir?: 'asc' | 'desc';
 };
@@ -33,6 +34,8 @@ type InvoiceRow = DocumentRow & {
     paid_at?: string | null;
     paid_method?: string | null;
     card_last4?: string | null;
+    created_by_name?: string | null;
+    delivery?: 'sent' | 'opened' | 'paid' | null;
 };
 
 /**
@@ -46,12 +49,14 @@ export default function InvoicesIndex({
     filters,
     outstandingTotals,
     overdueTotals,
+    creators = [],
 }: {
     invoices: Paginated<InvoiceRow>;
     hasInvoices: boolean;
     filters: Filters;
     outstandingTotals: Total[];
     overdueTotals: Total[];
+    creators?: { value: string; label: string }[];
 }) {
     const t = useTrans();
     const money = useMoney();
@@ -62,7 +67,8 @@ export default function InvoicesIndex({
             index().url,
             Object.fromEntries(
                 Object.entries({ ...filters, ...next }).filter(
-                    ([, value]) => value !== '',
+                    ([, value]) =>
+                        value !== '' && value !== null && value !== undefined,
                 ),
             ),
             { preserveState: true, preserveScroll: true, replace: true },
@@ -158,6 +164,33 @@ export default function InvoicesIndex({
                         label: t(`invoices.filters.${value}`),
                     }))}
                 />
+
+                {creators.length > 0 && (
+                    <label className="flex items-center gap-2 text-sm">
+                        <span className="shrink-0 text-muted-foreground">
+                            {t('invoices.created_by')}
+                        </span>
+                        <select
+                            className="h-11 min-w-0 flex-1 rounded-md border bg-background px-2"
+                            value={filters.created_by ?? ''}
+                            onChange={(e) =>
+                                apply({
+                                    created_by: e.target.value
+                                        ? Number(e.target.value)
+                                        : null,
+                                })
+                            }
+                            data-test="invoices-created-by"
+                        >
+                            <option value="">{t('invoices.created_by_all')}</option>
+                            {creators.map((c) => (
+                                <option key={c.value} value={c.value}>
+                                    {c.label}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                )}
 
                 {invoices.data.length === 0 ? (
                     <div className="da-card">
@@ -298,6 +331,28 @@ export default function InvoicesIndex({
                                                         {invoice.customer}
                                                     </span>
                                                 </div>
+                                                {(invoice.created_by_name ||
+                                                    invoice.delivery) && (
+                                                    <div className="truncate text-xs text-muted-foreground">
+                                                        {[
+                                                            invoice.delivery &&
+                                                                t(
+                                                                    `invoices.delivery.${invoice.delivery}`,
+                                                                ),
+                                                            creators.length >
+                                                                0 &&
+                                                                invoice.created_by_name &&
+                                                                t(
+                                                                    'invoices.created_by_name',
+                                                                    {
+                                                                        name: invoice.created_by_name,
+                                                                    },
+                                                                ),
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(' · ')}
+                                                    </div>
+                                                )}
                                                 <div className="truncate text-sm text-muted-foreground">
                                                     {invoice.due_on
                                                         ? t(

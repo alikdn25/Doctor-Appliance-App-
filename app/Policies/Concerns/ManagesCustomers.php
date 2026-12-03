@@ -3,6 +3,7 @@
 namespace App\Policies\Concerns;
 
 use App\Enums\UserRole;
+use App\Models\Customer;
 use App\Models\ServiceJob;
 use App\Models\User;
 use Closure;
@@ -19,6 +20,14 @@ trait ManagesCustomers
     protected function managesCustomers(User $user): bool
     {
         return $user->hasRole(UserRole::Owner, UserRole::Admin);
+    }
+
+    /**
+     * Sales: the customers they added, linked by phone, or sent an estimate or an invoice.
+     */
+    protected function salesOwns(User $user, Customer $customer): bool
+    {
+        return $user->hasRole(UserRole::Sales) && Customer::query()->whereKey($customer->id)->ownedBySales($user)->exists();
     }
 
     /**

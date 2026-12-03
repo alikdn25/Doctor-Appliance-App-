@@ -443,6 +443,13 @@ class ServiceJob extends Model
         $office = $user->hasRole(UserRole::Owner, UserRole::Admin);
         $brandIds = $office ? $user->limitedBrandIds() : [];
 
+        // Sales: only the jobs that hold their own estimates and invoices (made by them).
+        if ($user->hasRole(UserRole::Sales)) {
+            $query->where('service_jobs.created_by', $user->id);
+
+            return;
+        }
+
         $query->where(function (Builder $q) use ($user, $office, $brandIds) {
             $q->whereHas('assignees', fn (Builder $a) => $a->where('users.id', $user->id))
                 ->orWhere(fn (Builder $legacy) => $legacy->where('assignment_is_explicit', false)->whereHas('visits.assignees', fn (Builder $a) => $a->where('users.id', $user->id)));

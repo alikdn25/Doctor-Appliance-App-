@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Billing;
 
 use App\Enums\InvoiceStatus;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Invoice;
 use App\Models\Message;
@@ -148,6 +149,9 @@ class DebtorsController extends Controller
         ]);
 
         return Invoice::query()->with(['customer.primaryPhone', 'job.appliances', 'brand'])->whereKey($data['invoice_ids'])
-            ->whereHas('job', fn ($q) => $q->visibleTo($request->user()))->orderBy('id')->get();
+            ->whereHas('job', fn ($q) => $q->visibleTo($request->user()))
+            // Sales: only their own invoices.
+            ->when($request->user()->hasRole(UserRole::Sales), fn ($q) => $q->where('created_by', $request->user()->id))
+            ->orderBy('id')->get();
     }
 }

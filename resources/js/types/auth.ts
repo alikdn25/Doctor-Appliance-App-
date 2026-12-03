@@ -63,7 +63,7 @@ export type Permissions = {
     viewChangeLog?: boolean;
     viewEarnings?: boolean;
     useShoppingList?: boolean;
-    viewPayouts?: boolean;
+    isSales?: boolean;
 };
 
 export type Auth = {

@@ -160,6 +160,8 @@ class HandleInertiaRequests extends Middleware
                 // December 3 task: a technician's My earnings, everyone's own Shopping list.
                 'viewEarnings' => $user->hasRole(UserRole::Technician),
                 'useShoppingList' => true,
+                // Sales: New invoice / New estimate from a customer; no payments.
+                'isSales' => $user->hasRole(UserRole::Sales),
             ],
             'unreadNotifications' => $user->unreadNotifications()->count(),
         ];

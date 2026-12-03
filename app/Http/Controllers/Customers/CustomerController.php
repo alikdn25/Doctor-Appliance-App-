@@ -10,6 +10,7 @@ use App\Enums\InvoiceStatus;
 use App\Enums\LeadSource;
 use App\Enums\PaymentTerms;
 use App\Enums\PhoneLabel;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customers\CustomerRequest;
 use App\Messaging\MessagingPresenter;
@@ -33,6 +34,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -49,6 +51,8 @@ class CustomerController extends Controller
         [$sort, $dir] = self::sorting($request, ['name', 'type', 'jobs', 'last_job'], 'name');
 
         $customers = Customer::query()
+            // Sales: only their own customers.
+            ->when($request->user()->hasRole(UserRole::Sales), fn ($q) => $q->ownedBySales($request->user()))
             ->search($search)
             ->when($type, fn ($q) => $q->where('type', $type))
             ->when($tag !== '', fn ($q) => $q->whereJsonContains('tags', $tag))
@@ -116,6 +120,17 @@ class CustomerController extends Controller
 
     public function store(CustomerRequest $request, SaveCustomer $save): RedirectResponse
     {
+        // Sales typing the phone of a customer who already exists: linked to that customer, nothing else is shown.
+        if ($request->user()->hasRole(UserRole::Sales) && ($existing = $this->existingByPhone($request->validated('phones', []))) !== null) {
+            DB::table('sales_customer_links')->insertOrIgnore([
+                'company_id' => currentCompany()->id, 'customer_id' => $existing->id, 'user_id' => $request->user()->id,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            Inertia::flash('toast', ['type' => 'success', 'message' => __('customers.linked_existing')]);
+
+            return to_route('customers.show', $existing);
+        }
+
         $customer = $save->handle(
             null,
             $request->customerAttributes(),
@@ -127,6 +142,20 @@ class CustomerController extends Controller
         SavedToast::flash(route('customers.show', $customer), __('customers.created'));
 
         return to_route('customers.show', $customer);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $phones
+     */
+    private function existingByPhone(array $phones): ?Customer
+    {
+        $numbers = collect($phones)->pluck('number')->filter()->map(fn ($n) => PhoneNumber::normalize((string) $n))->filter()->values()->all();
+
+        if ($numbers === []) {
+            return null;
+        }
+
+        return Customer::query()->whereHas('phones', fn ($q) => $q->whereIn('number_normalized', $numbers))->orderBy('id')->first();
     }
 
     public function show(Request $request, Customer $customer): Response
@@ -144,8 +173,8 @@ class CustomerController extends Controller
 
         $customer->load(['phones', 'emails', 'properties.appliances']);
 
-        // Technicians only see the properties of their own jobs.
-        if (Gate::denies('update', $customer)) {
+        // Technicians (and Sales) only see the properties of their own jobs.
+        if (Gate::denies('update', $customer) || $user->hasRole(UserRole::Sales)) {
             $propertyIds = $jobs->pluck('property_id')->unique();
             $customer->setRelation('properties', $customer->properties->whereIn('id', $propertyIds)->values());
         }

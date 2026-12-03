@@ -39,6 +39,20 @@ trait AccessesJobs
     protected function seesJob(User $user, ServiceJob $job): bool
     {
         return $this->managesJob($user, $job)
-            || ($this->inCurrentCompany($job) && $this->isFieldMember($user) && $job->isAssigned($user));
+            || ($this->inCurrentCompany($job) && $this->isFieldMember($user) && $job->isAssigned($user))
+            || $this->salesJob($user, $job);
+    }
+
+    protected function isSales(User $user): bool
+    {
+        return $user->hasRole(UserRole::Sales);
+    }
+
+    /**
+     * Sales see only the jobs made for their own estimates and invoices.
+     */
+    protected function salesJob(User $user, ServiceJob $job): bool
+    {
+        return $this->inCurrentCompany($job) && $this->isSales($user) && (int) $job->created_by === $user->id;
     }
 }

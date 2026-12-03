@@ -25,6 +25,7 @@ use App\Http\Controllers\Billing\PaidController;
 use App\Http\Controllers\Billing\PaymentController;
 use App\Http\Controllers\Billing\PaymentLinkController;
 use App\Http\Controllers\Billing\PriceBookController;
+use App\Http\Controllers\Billing\SalesDocumentController;
 use App\Http\Controllers\Company\AnswersController;
 use App\Http\Controllers\Company\AutoMessagesController;
 use App\Http\Controllers\Company\BookingConfirmationSettingsController;
@@ -159,7 +160,12 @@ Route::get('/', function () {
     $company = $user->accessibleCompanies()->firstWhere('id', $user->current_company_id) ?? $user->accessibleCompanies()->first();
     $role = $company ? $user->membershipFor($company)?->role : null;
 
-    return redirect()->route(in_array($role, [UserRole::Owner, UserRole::Admin, UserRole::Technician], true) ? 'jobs.mine' : 'jobs.index');
+    return redirect()->route(match (true) {
+        in_array($role, [UserRole::Owner, UserRole::Admin, UserRole::Technician], true) => 'jobs.mine',
+        // Sales start on their invoices.
+        $role === UserRole::Sales => 'invoices.index',
+        default => 'jobs.index',
+    });
 })->name('home');
 
 Route::middleware(['auth', 'active'])->group(function () {
@@ -223,6 +229,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::patch('customers/{customer}/notes', [CustomerController::class, 'updateNotes'])->name('customers.notes');
         Route::patch('customers/{customer}/icon', [CustomerController::class, 'updateAvatar'])->name('customers.icon');
         Route::resource('customers', CustomerController::class);
+        // Sales: New invoice / New estimate for one of their customers.
+        Route::post('customers/{customer}/sales-document', SalesDocumentController::class)->name('customers.sales-document');
         Route::post('customers/{customer}/properties', [PropertyController::class, 'store'])->name('properties.store');
         Route::put('properties/{property}', [PropertyController::class, 'update'])->name('properties.update');
         Route::delete('properties/{property}', [PropertyController::class, 'destroy'])->name('properties.destroy');

@@ -20,6 +20,8 @@ return [
     'more' => 'More: type, source, payment terms',
     'payment_terms_hint_short' => 'Net 30 for stratas and property managers.',
     'new_job' => 'New job',
+    'new_invoice' => 'New invoice',
+    'new_estimate' => 'New estimate',
     'details' => [
         'source' => 'Source: :source',
     ],
@@ -34,6 +36,7 @@ return [
     'all_tags' => 'All tags',
     'count' => ':count customer|:count customers',
     'created' => 'Customer created.',
+    'linked_existing' => 'This phone belongs to an existing customer. You are now linked to them.',
     'updated' => 'Customer saved.',
     'deleted' => 'Customer deleted.',
     'delete' => 'Delete customer',

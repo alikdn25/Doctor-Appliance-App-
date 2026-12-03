@@ -17,6 +17,11 @@ class EstimatePolicy
 
     public function view(User $user, Estimate $estimate): bool
     {
+        // Sales: only the estimates they made.
+        if ($this->isSales($user)) {
+            return $this->inCurrentCompany($estimate) && (int) $estimate->created_by === $user->id;
+        }
+
         return $this->inCurrentCompany($estimate) && $this->seesJob($user, $estimate->job);
     }
 
@@ -49,7 +54,8 @@ class EstimatePolicy
      */
     public function delete(User $user, Estimate $estimate): bool
     {
-        return $this->view($user, $estimate) && $estimate->status->isOpen() && ! $estimate->approvedOnline() && $estimate->depositPayments()->doesntExist();
+        // Sales delete nothing.
+        return ! $this->isSales($user) && $this->view($user, $estimate) && $estimate->status->isOpen() && ! $estimate->approvedOnline() && $estimate->depositPayments()->doesntExist();
     }
 
     /**
