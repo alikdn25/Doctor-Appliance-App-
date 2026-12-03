@@ -158,9 +158,10 @@ test('the filled form marks the AI fields and offers free windows', async ({
     await expect(page.locator('#booking-appliance-model')).toHaveValue(
         'WM3900',
     );
-    await expect(page.locator('#booking-team-notes')).toHaveValue(
-        'Buzzer: 1234',
-    );
+    // Unit and Buzzer go to their own address fields, not to the notes.
+    await expect(page.locator('#booking-address-unit')).toHaveValue('4');
+    await expect(page.locator('#booking-address-buzzer')).toHaveValue('1234');
+    await expect(page.locator('#booking-team-notes')).toHaveValue('');
     // No day or window in the text: free windows of the next days.
     await expect(
         page.locator('[data-test="quick-booking-free"]'),

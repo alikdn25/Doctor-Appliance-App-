@@ -69,8 +69,9 @@ test('an empty calendar day books a new caller using only name phone and time', 
     await fillAddress(page);
     await page.getByRole('button', { name: 'Custom time' }).click();
     await expect(page.locator('#booking-date')).toHaveValue(date);
-    await page.locator('#booking-from').fill('10:00');
-    await page.locator('#booking-to').fill('12:00');
+    // Hour and minute dropdowns; the end follows two hours later.
+    await page.locator('#booking-from').selectOption('10');
+    await expect(page.locator('#booking-to')).toHaveValue('12');
     await page
         .getByRole('button', { name: 'Finish booking', exact: true })
         .click();
