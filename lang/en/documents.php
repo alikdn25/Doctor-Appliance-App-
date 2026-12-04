@@ -69,7 +69,15 @@ return [
         'send' => 'Send receipt',
         'sent' => 'Receipt sent to :email.',
         'title' => 'Send receipt',
-        'description' => 'A receipt with the amount paid, the items and the PDF goes to the customer by email.',
+        'description' => 'A receipt for everything paid, with each payment, refunds taken off, the items and the PDF goes to the customer by email.',
+        'payments' => 'Payments',
+        'refund' => 'Refund',
+        'refunded' => 'Refunded',
+        'total_paid' => 'Total paid',
+        'short' => 'Receipt',
+        'already_sent' => 'Already sent',
+        'history_entry' => 'Receipt sent to :email',
+        'email_saved' => 'A new email is saved on the customer.',
     ],
 
     'public' => [

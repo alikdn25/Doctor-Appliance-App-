@@ -738,6 +738,13 @@ html[data-keyboard='open'] .da-bottom-spacer {
     display: none;
 }
 
+/* Parts of a screen that give their room to a field while typing (Quick booking: the hint above the text). */
+@media (max-width: 767.98px) {
+    html[data-keyboard='open'] .da-keyboard-hide {
+        display: none;
+    }
+}
+
 /* A chat composer docked at the bottom (ChatDock): right above the tab bar, or right on top of the keyboard while
    it is open (with interactive-widget=resizes-content the window ends at the keyboard; on iOS --app-kb-inset lifts
    it). The "+" and the layout's bottom room are not needed on these screens. */

@@ -77,6 +77,33 @@
                     </td>
                 </tr>
 
+                {{-- Each payment, refunds taken off, and the total paid. --}}
+                @if (count($payments ?? []) > 0)
+                <tr>
+                    <td style="padding:4px 24px 16px;">
+                        <div style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:0.04em;padding-bottom:6px;">{{ __('documents.receipt.payments') }}</div>
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:14px;border-top:1px solid #e2e8f0;">
+                            @foreach ($payments as $line)
+                                <tr>
+                                    <td style="padding:8px 0;border-bottom:1px solid #f1f5f9;color:{{ $line['refund'] ? '#b45309' : '#0f172a' }};">{{ $line['date'] }} · {{ $line['method'] }}</td>
+                                    <td align="right" style="padding:8px 0 8px 12px;border-bottom:1px solid #f1f5f9;white-space:nowrap;color:{{ $line['refund'] ? '#b45309' : '#0f172a' }};">{{ $line['amount'] }}</td>
+                                </tr>
+                            @endforeach
+                            @if ($refunded ?? null)
+                                <tr>
+                                    <td style="padding:8px 0 2px;color:#b45309;">{{ __('documents.receipt.refunded') }}</td>
+                                    <td align="right" style="padding:8px 0 2px;color:#b45309;white-space:nowrap;">−{{ $refunded }}</td>
+                                </tr>
+                            @endif
+                            <tr>
+                                <td style="padding:8px 0 0;font-size:16px;font-weight:bold;">{{ __('documents.receipt.total_paid') }}</td>
+                                <td align="right" style="padding:8px 0 0;font-size:16px;font-weight:bold;white-space:nowrap;">{{ $paidAmount }}</td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                @endif
+
                 {{-- "Request review" ticked on the Paid screen: the same block as invoice emails. --}}
                 @if ($review ?? null)
                 <tr>

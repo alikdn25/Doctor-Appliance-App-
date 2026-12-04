@@ -63,6 +63,7 @@ use App\Support\Jobs\PossibleWarranty;
 use App\Support\Jobs\UnscheduledJobs;
 use App\Support\Locale\LocalTime;
 use App\Support\Parts\JobParts;
+use App\Support\Payments\ReceiptSender;
 use App\Support\PhoneNumber;
 use App\Support\Routing\DayOrder;
 use App\Support\Ui\SavedToast;
@@ -697,6 +698,8 @@ class JobController extends Controller
                 'invoices' => $job->invoices->map(fn (Invoice $i) => BillingPresenter::row($i))->values(),
                 // Google review of this job: requested by hand, link clicked, the one reminder sent.
                 'review' => self::reviewState($job),
+                // "Receipt sent to {email} · {date time}" in the job's history (December 4 task).
+                'receipts_sent' => ReceiptSender::history($job->invoices->pluck('id')),
                 'signature' => JobPresenter::signature($job),
                 // The job's person when it has no open visit (the visits carry their own).
                 'assignees' => $job->assignment_is_explicit
@@ -711,6 +714,8 @@ class JobController extends Controller
                 ->get()
                 ->map(fn (Property $p) => ['id' => $p->id, 'full_address' => $p->fullAddress()])
                 ->values() : [],
+            // "Send receipt" in the job's header once anything was paid (December 4 task).
+            'receipt' => ReceiptSender::forJob($job, $user),
             'myVisitId' => $myVisit?->id,
             'messaging' => app(MessagingPresenter::class)->forJob($job, $user, $myVisit),
             // "Possible warranty": the customer had a job finished shortly before this one was booked.

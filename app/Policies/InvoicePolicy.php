@@ -52,6 +52,15 @@ class InvoicePolicy
     }
 
     /**
+     * "Send receipt" (December 4 task): Owner, Admin, and a technician on their own jobs, once anything was paid.
+     */
+    public function sendReceipt(User $user, Invoice $invoice): bool
+    {
+        return $this->isFieldMember($user) && $this->view($user, $invoice) && ! $invoice->isVoid()
+            && $invoice->payments()->whereNull('voided_at')->exists();
+    }
+
+    /**
      * Giving money back (as settled): the office.
      */
     public function refund(User $user, Invoice $invoice): bool

@@ -2,6 +2,7 @@ import { Languages, Undo2 } from "lucide-react"
 import * as React from "react"
 
 import { MicButton } from "@/components/ui/mic-button"
+import { keepCaretInView } from "@/hooks/use-keyboard-field"
 import { sendJson } from "@/lib/http"
 import { useTrans } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -45,6 +46,46 @@ function Textarea({
     if (typeof ref === "function") ref(node)
     else if (ref) ref.current = node
   }
+
+  // The line with the cursor stays in view after typing, pasting and dictating (December 4 task).
+  React.useEffect(() => {
+    const el = inner.current
+    if (!el) return
+    let frame = 0
+    const follow = () => {
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(() => {
+        if (document.activeElement === el) keepCaretInView(el)
+      })
+    }
+    el.addEventListener("input", follow)
+    el.addEventListener("paste", follow)
+    // Once the keyboard has opened.
+    window.addEventListener("app:keyboard", follow)
+
+    return () => {
+      window.cancelAnimationFrame(frame)
+      el.removeEventListener("input", follow)
+      el.removeEventListener("paste", follow)
+      window.removeEventListener("app:keyboard", follow)
+    }
+  }, [])
+
+  // A value set from outside (the microphone, a pasted SMS read by the app): follow the cursor, or the end of the
+  // text when words were added at the end while the field is not focused.
+  const lastValue = React.useRef(typeof props.value === "string" ? props.value : "")
+  React.useLayoutEffect(() => {
+    const el = inner.current
+    const next = typeof props.value === "string" ? props.value : ""
+    const before = lastValue.current
+    lastValue.current = next
+    if (!el || next === before) return
+    if (document.activeElement === el) {
+      keepCaretInView(el)
+    } else if (next.length > before.length && next.startsWith(before.trimEnd())) {
+      el.scrollTop = el.scrollHeight
+    }
+  }, [props.value])
 
   const controlled = typeof props.value === "string" && typeof props.onChange === "function"
   const editable = controlled && !props.disabled && !props.readOnly

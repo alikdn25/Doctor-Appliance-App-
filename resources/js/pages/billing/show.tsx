@@ -36,6 +36,10 @@ import { SignatureSection } from '@/components/jobs/signature-section';
 import type { SignatureData } from '@/components/jobs/signature-section';
 import type { DocumentSms, ReviewPrompt } from '@/components/messaging/types';
 import { RecordHistory } from '@/components/record-history';
+import {
+    ReceiptsSentList,
+    SendReceiptButton,
+} from '@/components/billing/send-receipt';
 import { ScreenHeader } from '@/components/screen-header';
 import { ActionSheet } from '@/components/ui/action-sheet';
 import type { ActionSheetItem } from '@/components/ui/action-sheet';
@@ -394,16 +398,6 @@ export default function BillingShow({
                             <Undo2 /> {t('payments.refunds.action')}
                         </Button>
                     )}
-                    {send.openReceipt && (
-                        <Button
-                            variant="outline"
-                            className="min-h-12 md:min-h-11"
-                            onClick={send.openReceipt}
-                            data-test="send-receipt"
-                        >
-                            <Receipt /> {t('documents.receipt.send')}
-                        </Button>
-                    )}
                 </>
             );
         }
@@ -483,6 +477,11 @@ export default function BillingShow({
                 back={showJob(doc.job.id)}
                 actions={
                     <>
+                        {/* "Send receipt" on any invoice with a payment, paid in full or in part (December 4 task). */}
+                        <SendReceiptButton
+                            setup={delivery?.receipt}
+                            variant="header"
+                        />
                         {delivery && (
                             <IconButton
                                 label={t('documents.download_pdf')}
@@ -1233,6 +1232,14 @@ export default function BillingShow({
                                     ))}
                                 </ul>
                             )}
+                        </section>
+                    )}
+
+                    {(delivery?.receipts_sent?.length ?? 0) > 0 && (
+                        <section className="da-card space-y-2 p-4">
+                            <ReceiptsSentList
+                                sent={delivery?.receipts_sent ?? []}
+                            />
                         </section>
                     )}
 

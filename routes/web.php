@@ -429,6 +429,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('estimates/{estimate}/link', [DocumentDeliveryController::class, 'estimateLink'])->middleware('throttle:30,1')->name('estimates.link');
         Route::post('invoices/{invoice}/link', [DocumentDeliveryController::class, 'invoiceLink'])->middleware('throttle:30,1')->name('invoices.link');
         Route::post('invoices/{invoice}/receipt', [DocumentDeliveryController::class, 'sendReceipt'])->middleware('throttle:30,1')->name('invoices.receipt');
+        Route::post('jobs/{job}/receipt', [DocumentDeliveryController::class, 'sendJobReceipt'])->middleware('throttle:30,1')->name('jobs.receipt');
         Route::post('jobs/{job}/review-request', JobReviewRequestController::class)->middleware('throttle:30,1')->name('jobs.review-request');
         Route::post('invoices/{invoice}/review-request', InvoiceReviewRequestController::class)->middleware('throttle:30,1')->name('invoices.review-request');
         Route::post('jobs/{job}/sms', [JobMessageController::class, 'sms'])->middleware('throttle:30,1')->name('jobs.sms');

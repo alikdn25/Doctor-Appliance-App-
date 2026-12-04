@@ -8,21 +8,20 @@ use App\Enums\MessageKind;
 use App\Enums\SmsMode;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Jobs\JobMessageController;
-use App\Mail\ReceiptMail;
 use App\Messaging\MessagingPresenter;
 use App\Messaging\Messenger;
 use App\Messaging\ReviewRequests;
 use App\Models\Estimate;
 use App\Models\Invoice;
-use App\Services\AuditLogger;
+use App\Models\ServiceJob;
 use App\Support\Billing\DocumentPdf;
 use App\Support\Billing\PublicDocument;
+use App\Support\Payments\ReceiptSender;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Mail;
 use Inertia\Inertia;
 
 /**
@@ -126,23 +125,38 @@ class DocumentDeliveryController extends Controller
     }
 
     /**
-     * "Send receipt" after payment (UX-REDESIGN §19): never sent by itself, only when someone taps it.
+     * "Send receipt" at any time once anything was paid (December 4 task): never sent by itself, only when someone
+     * taps it, as many times as needed.
      */
-    public function sendReceipt(Request $request, Invoice $invoice, AuditLogger $audit): RedirectResponse
+    public function sendReceipt(Request $request, Invoice $invoice, ReceiptSender $receipts): RedirectResponse
     {
-        Gate::authorize('view', $invoice);
-        abort_if($invoice->isVoid() || $invoice->amount_paid <= 0, 422);
+        Gate::authorize('sendReceipt', $invoice);
 
         $email = $request->validate(['email' => ['required', 'email', 'max:255']], [], ['email' => __('documents.to')])['email'];
 
-        PublicDocument::token($invoice);
-        Mail::to($email)->queue(new ReceiptMail($invoice));
-        if ($invoice->customer !== null) {
-            ReviewRequests::keepEmail($invoice->customer, $email);
-        }
-        $audit->record('invoice.receipt_sent', $invoice, ['number' => $invoice->number, 'to' => $email]);
+        $receipts->send($invoice, $email, $request->user());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('documents.receipt.sent', ['email' => $email])]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('documents.receipt.sent', ['email' => mb_strtolower(trim($email))])]);
+
+        return back();
+    }
+
+    /**
+     * "Send receipt" on a job: every invoice of the job with a payment.
+     */
+    public function sendJobReceipt(Request $request, ServiceJob $job, ReceiptSender $receipts): RedirectResponse
+    {
+        Gate::authorize('view', $job);
+        $invoices = ReceiptSender::jobInvoices($job, $request->user());
+        abort_if($invoices->isEmpty(), 403);
+
+        $email = $request->validate(['email' => ['required', 'email', 'max:255']], [], ['email' => __('documents.to')])['email'];
+
+        foreach ($invoices as $invoice) {
+            $receipts->send($invoice, $email, $request->user());
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('documents.receipt.sent', ['email' => mb_strtolower(trim($email))])]);
 
         return back();
     }

@@ -11,6 +11,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ReviewPromptDialog } from '@/components/billing/review-prompt';
+import type { ReceiptSetup } from '@/components/billing/send-receipt';
 import { FormField } from '@/components/form-field';
 import type { DocumentSms, ReviewPrompt } from '@/components/messaging/types';
 import { ActionSheet } from '@/components/ui/action-sheet';
@@ -36,8 +37,11 @@ export type Delivery = {
     public_url: string | null;
     /** Makes the customer's link on first use and returns it ("Copy link"). */
     link_url: string;
-    /** "Send receipt" once money was taken (invoices). */
+    /** "Send receipt" once anything was paid (invoices), when the user may send it. */
     receipt_url: string | null;
+    receipt?: ReceiptSetup | null;
+    /** Receipts already sent (invoices): shown in the invoice's history. */
+    receipts_sent?: ReceiptSetup['sent'];
     can_send: boolean;
     sent_at: string | null;
     /** Corrected after it was sent: "Resend" stands out. */
@@ -71,7 +75,6 @@ export function useDocumentDelivery({
 }) {
     const t = useTrans();
     const [emailOpen, setEmailOpen] = useState(false);
-    const [receiptOpen, setReceiptOpen] = useState(false);
     const [reviewOpen, setReviewOpen] = useState(
         openReview && reviewPrompt !== null,
     );
@@ -87,7 +90,6 @@ export function useDocumentDelivery({
         }
     };
     const form = useForm({ email: delivery.email, message: delivery.message });
-    const receipt = useForm({ email: delivery.email });
 
     useEffect(() => {
         if (emailOpen) {
@@ -97,14 +99,6 @@ export function useDocumentDelivery({
         // Reset only when the dialog opens.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [emailOpen]);
-
-    useEffect(() => {
-        if (receiptOpen) {
-            receipt.clearErrors();
-            receipt.setData({ email: delivery.email });
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [receiptOpen]);
 
     // "Send by SMS": sent by the app (Automatic) after "Send SMS?" is confirmed, or opened in the phone's messages
     // app (technician's phone), where the technician presses Send himself.
@@ -182,19 +176,6 @@ export function useDocumentDelivery({
         });
     };
 
-    const submitReceipt = (e: FormEvent) => {
-        e.preventDefault();
-
-        if (!delivery.receipt_url) {
-            return;
-        }
-
-        receipt.post(delivery.receipt_url, {
-            preserveScroll: true,
-            onSuccess: () => setReceiptOpen(false),
-        });
-    };
-
     const canSms = delivery.can_send && sms !== null;
 
     const dialogs: ReactNode = (
@@ -258,51 +239,6 @@ export function useDocumentDelivery({
                     </form>
                 </DialogContent>
             </Dialog>
-
-            {delivery.receipt_url && (
-                <Dialog open={receiptOpen} onOpenChange={setReceiptOpen}>
-                    <DialogContent>
-                        <DialogHeader>
-                            <DialogTitle>
-                                {t('documents.receipt.title')}
-                            </DialogTitle>
-                            <DialogDescription>
-                                {t('documents.receipt.description')}
-                            </DialogDescription>
-                        </DialogHeader>
-                        <form onSubmit={submitReceipt} className="space-y-4">
-                            <FormField
-                                id="receipt-email"
-                                label={t('documents.to')}
-                                hint={
-                                    delivery.email
-                                        ? undefined
-                                        : t('documents.no_email')
-                                }
-                                error={receipt.errors.email}
-                            >
-                                <Input
-                                    id="receipt-email"
-                                    type="email"
-                                    inputMode="email"
-                                    value={receipt.data.email}
-                                    onChange={(e) =>
-                                        receipt.setData('email', e.target.value)
-                                    }
-                                    required
-                                />
-                            </FormField>
-                            <Button
-                                type="submit"
-                                className="min-h-11 w-full"
-                                disabled={receipt.processing}
-                            >
-                                <Send /> {t('documents.receipt.send')}
-                            </Button>
-                        </form>
-                    </DialogContent>
-                </Dialog>
-            )}
 
             {sms && sms.mode === 'automatic' && (
                 <Dialog open={smsOpen} onOpenChange={setSmsOpen}>
@@ -378,7 +314,6 @@ export function useDocumentDelivery({
         sendSms: canSms && sms?.blocked === null ? sendSms : null,
         smsBlocked: canSms ? (sms?.blocked ?? null) : null,
         copyLink,
-        openReceipt: delivery.receipt_url ? () => setReceiptOpen(true) : null,
         // "Request review" any number of times (December 3 task).
         openReview: reviewPrompt ? () => setReviewOpen(true) : null,
         dialogs,

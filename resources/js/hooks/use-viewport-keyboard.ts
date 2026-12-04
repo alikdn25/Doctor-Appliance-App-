@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { revealField } from '@/hooks/use-keyboard-field';
 
 const KEYBOARD_EVENT = 'app:keyboard';
 
@@ -26,6 +27,23 @@ export function useViewportKeyboard() {
         const tallest = new Map<number, number>();
         let open = false;
         let frame = 0;
+        // A focused field is scrolled into the part of the screen between the header and the keyboard (December 4
+        // task), once the keyboard has opened.
+        let revealTimer = 0;
+        const reveal = () => {
+            window.clearTimeout(revealTimer);
+            revealTimer = window.setTimeout(() => {
+                const active = document.activeElement;
+                if (
+                    open &&
+                    active instanceof HTMLElement &&
+                    active.matches(textField) &&
+                    active.dataset.keyboardFill !== 'true'
+                ) {
+                    revealField(active);
+                }
+            }, 320);
+        };
 
         const measure = () => {
             frame = 0;
@@ -67,6 +85,7 @@ export function useViewportKeyboard() {
                 window.dispatchEvent(
                     new CustomEvent(KEYBOARD_EVENT, { detail: { open } }),
                 );
+                if (open) reveal();
             }
         };
         const schedule = () => {
@@ -77,12 +96,16 @@ export function useViewportKeyboard() {
             schedule();
             window.setTimeout(schedule, 350);
         };
+        const onFocusIn = () => {
+            onFocus();
+            reveal();
+        };
 
         measure();
         viewport?.addEventListener('resize', schedule);
         viewport?.addEventListener('scroll', schedule);
         window.addEventListener('resize', schedule);
-        document.addEventListener('focusin', onFocus);
+        document.addEventListener('focusin', onFocusIn);
         document.addEventListener('focusout', onFocus);
 
         return () => {
@@ -90,7 +113,8 @@ export function useViewportKeyboard() {
             viewport?.removeEventListener('resize', schedule);
             viewport?.removeEventListener('scroll', schedule);
             window.removeEventListener('resize', schedule);
-            document.removeEventListener('focusin', onFocus);
+            document.removeEventListener('focusin', onFocusIn);
+            window.clearTimeout(revealTimer);
             document.removeEventListener('focusout', onFocus);
             delete root.dataset.keyboard;
             root.style.removeProperty('--app-vvh');

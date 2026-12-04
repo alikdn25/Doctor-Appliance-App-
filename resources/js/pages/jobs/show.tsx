@@ -116,6 +116,11 @@ import {
 } from '@/components/messaging/job-messaging';
 import type { JobMessaging } from '@/components/messaging/types';
 import { RecordHistory } from '@/components/record-history';
+import {
+    ReceiptsSentList,
+    SendReceiptButton,
+} from '@/components/billing/send-receipt';
+import type { ReceiptSetup } from '@/components/billing/send-receipt';
 import { ScreenHeader } from '@/components/screen-header';
 import type { TimeWindow } from '@/components/ui/time-window-chips';
 import { ActionSheet } from '@/components/ui/action-sheet';
@@ -232,6 +237,7 @@ type Job = {
     } | null;
     minutes_on_job: number;
     team_notes: TeamNote[];
+    receipts_sent: ReceiptSetup['sent'];
     history: {
         id: number;
         from_label: string | null;
@@ -246,6 +252,7 @@ type Job = {
 type Props = {
     job: Job;
     myVisitId: number | null;
+    receipt: ReceiptSetup | null;
     can: {
         update: boolean;
         delete: boolean;
@@ -457,6 +464,7 @@ export default function JobShow({
     payable,
     closeSheet,
     paymentMethods,
+    receipt,
     applianceCategories,
     closureReasons,
     callback,
@@ -1032,64 +1040,70 @@ export default function JobShow({
                 subtitle={subtitle}
                 back={index()}
                 actions={
-                    <ActionSheet
-                        title={t('jobs.job_number', { number: job.number })}
-                        items={[
-                            can.close &&
-                                !job.outcome && {
-                                    key: 'close',
-                                    label: t('jobs.close.action'),
-                                    hint: t('jobs.close.with_reason'),
-                                    icon: <Flag />,
+                    <>
+                        {/* "Send receipt" on any job with a payment, in any status (December 4 task). */}
+                        <SendReceiptButton setup={receipt} variant="header" />
+                        <ActionSheet
+                            title={t('jobs.job_number', { number: job.number })}
+                            items={[
+                                can.close &&
+                                    !job.outcome && {
+                                        key: 'close',
+                                        label: t('jobs.close.action'),
+                                        hint: t('jobs.close.with_reason'),
+                                        icon: <Flag />,
+                                        onSelect: () =>
+                                            closeSheet
+                                                ? setCloseSheetOpen(true)
+                                                : setCloseOpen(true),
+                                    },
+                                reviewPrompt !== null && {
+                                    key: 'request-review',
+                                    label: t('reviews.prompt.request'),
+                                    icon: <Star />,
+                                    onSelect: () => setReviewOpen(true),
+                                },
+                                statusOptions.length > 0 && {
+                                    key: 'status',
+                                    label: t('jobs.change_status'),
+                                    icon: <ListChecks />,
+                                    onSelect: () => setStatusOpen(true),
+                                },
+                                warrantyLines.length > 0 &&
+                                    can.work && {
+                                        key: 'warranty',
+                                        label: t('jobs.warranty.review'),
+                                        icon: <ShieldCheck />,
+                                        onSelect: () => setWarrantyOpen(true),
+                                    },
+                                // Only for a finished booking; a draft has Finish booking at the top.
+                                can.work &&
+                                    !draft &&
+                                    current?.status === 'scheduled' && {
+                                        key: 'resend-confirmation',
+                                        label: t('jobs.confirmation.resend'),
+                                        icon: <Send />,
+                                        onSelect: () =>
+                                            setConfirmationOpen(true),
+                                    },
+                                can.update && {
+                                    key: 'edit',
+                                    label: t('jobs.edit_job'),
+                                    icon: <Pencil />,
                                     onSelect: () =>
-                                        closeSheet
-                                            ? setCloseSheetOpen(true)
-                                            : setCloseOpen(true),
+                                        router.visit(edit(job.id).url),
                                 },
-                            reviewPrompt !== null && {
-                                key: 'request-review',
-                                label: t('reviews.prompt.request'),
-                                icon: <Star />,
-                                onSelect: () => setReviewOpen(true),
-                            },
-                            statusOptions.length > 0 && {
-                                key: 'status',
-                                label: t('jobs.change_status'),
-                                icon: <ListChecks />,
-                                onSelect: () => setStatusOpen(true),
-                            },
-                            warrantyLines.length > 0 &&
-                                can.work && {
-                                    key: 'warranty',
-                                    label: t('jobs.warranty.review'),
-                                    icon: <ShieldCheck />,
-                                    onSelect: () => setWarrantyOpen(true),
+                                'separator' as const,
+                                can.delete && {
+                                    key: 'delete',
+                                    label: t('jobs.delete'),
+                                    icon: <Trash2 />,
+                                    destructive: true,
+                                    onSelect: remove,
                                 },
-                            // Only for a finished booking; a draft has Finish booking at the top.
-                            can.work &&
-                                !draft &&
-                                current?.status === 'scheduled' && {
-                                    key: 'resend-confirmation',
-                                    label: t('jobs.confirmation.resend'),
-                                    icon: <Send />,
-                                    onSelect: () => setConfirmationOpen(true),
-                                },
-                            can.update && {
-                                key: 'edit',
-                                label: t('jobs.edit_job'),
-                                icon: <Pencil />,
-                                onSelect: () => router.visit(edit(job.id).url),
-                            },
-                            'separator' as const,
-                            can.delete && {
-                                key: 'delete',
-                                label: t('jobs.delete'),
-                                icon: <Trash2 />,
-                                destructive: true,
-                                onSelect: remove,
-                            },
-                        ]}
-                    />
+                            ]}
+                        />
+                    </>
                 }
             />
 
@@ -1929,6 +1943,10 @@ export default function JobShow({
                                         <Section
                                             title={t('jobs.sections.history')}
                                         >
+                                            <ReceiptsSentList
+                                                sent={job.receipts_sent}
+                                                className="mb-3"
+                                            />
                                             <ol className="space-y-2 border-l pl-4">
                                                 {job.history.map((h) => (
                                                     <li

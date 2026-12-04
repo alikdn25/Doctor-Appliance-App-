@@ -8,6 +8,7 @@ import { ChatDock } from '@/components/ui/chat-dock';
 import { IconButton } from '@/components/ui/icon-button';
 import { MicButton, micFromShortcut } from '@/components/ui/mic-button';
 import { Textarea } from '@/components/ui/textarea';
+import { useKeyboardFill } from '@/hooks/use-keyboard-field';
 import { xsrfToken } from '@/lib/http';
 import { compressImage } from '@/lib/image';
 import { useTrans } from '@/lib/i18n';
@@ -48,6 +49,9 @@ export default function QuickBooking() {
     const [error, setError] = useState<string | null>(null);
     const toForm = useRef(false);
     const picker = useRef<HTMLInputElement>(null);
+    // While typing, the field takes the screen between the header and the keyboard (December 4 task).
+    const field = useRef<HTMLTextAreaElement>(null);
+    useKeyboardFill(field);
     const [photoFirst] = useState(
         () =>
             typeof window !== 'undefined' &&
@@ -161,7 +165,7 @@ export default function QuickBooking() {
                     <Button
                         type="button"
                         size="lg"
-                        className="min-h-16 w-full text-lg"
+                        className="da-keyboard-hide min-h-16 w-full text-lg"
                         onClick={() => picker.current?.click()}
                         data-test="quick-booking-choose-photo"
                     >
@@ -170,11 +174,12 @@ export default function QuickBooking() {
                 )}
                 <label
                     htmlFor="quick-booking-text"
-                    className="text-sm text-muted-foreground"
+                    className="da-keyboard-hide text-sm text-muted-foreground"
                 >
                     {t('jobs.quick_booking.hint')}
                 </label>
                 <Textarea
+                    ref={field}
                     voice={false}
                     id="quick-booking-text"
                     autoFocus={!photoFirst}

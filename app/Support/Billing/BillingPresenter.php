@@ -14,6 +14,7 @@ use App\Models\Service;
 use App\Models\ServiceJob;
 use App\Models\TaxRate;
 use App\Support\Jobs\JobPresenter;
+use App\Support\Payments\ReceiptSender;
 use App\Support\Reports\ServiceReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
@@ -313,8 +314,10 @@ class BillingPresenter
             'send_url' => route($invoice ? 'invoices.send' : 'estimates.send', $document),
             'public_url' => $document->public_token ? route('documents.public', $document->public_token) : null,
             'link_url' => route($invoice ? 'invoices.link' : 'estimates.link', $document),
-            // "Send receipt" once money was taken (UX-REDESIGN §19).
-            'receipt_url' => $invoice && ! $document->isVoid() && $document->amount_paid > 0 ? route('invoices.receipt', $document) : null,
+            // "Send receipt" once anything was paid (December 4 task): the window's email and who it already went to.
+            'receipt' => $receipt = $invoice ? ReceiptSender::forInvoice($document, request()->user()) : null,
+            'receipt_url' => $receipt['url'] ?? null,
+            'receipts_sent' => $invoice ? ReceiptSender::history(collect([$document->id])) : [],
             'can_send' => $invoice ? ! $document->isVoid() : $document->status !== EstimateStatus::Revised,
             'sent_at' => JobPresenter::iso($document->sent_at),
             // Corrected after it was sent: "Resend" stands out until it goes again.
