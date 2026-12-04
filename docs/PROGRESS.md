@@ -1,3 +1,29 @@
+# December 4 — Owner's task: fields above the keyboard, Send receipt at any time (done)
+
+1. **Fields and the phone keyboard** (`hooks/use-keyboard-field.ts`, one shared hook): the visible band is measured
+   with `window.visualViewport` (resize + scroll), from the bottom of the header (or the top of the window / sheet the
+   field is in) to the top of the keyboard, less a bar docked on it (chat composer, pinned action bar).
+    - **Quick booking**: while typing the text field takes exactly that band (`useKeyboardFill`); the hint above it
+      hides, the text starts under the header, and the row "paperclip / RU | EN / mic / Parse" sits right on top of the
+      keyboard. Long text scrolls inside the field; the page does not.
+    - **Every multi-line field** (the shared `Textarea`: Quick booking, assistant, SMS chat, notes, report, Close by
+      voice, Edit by voice, task panel, booking form, New job, invoice and estimate): after each typed character, paste
+      and dictation the line with the cursor is scrolled into view, inside the field first, then the page or sheet.
+    - **One-line fields**: on focus (once the keyboard has opened) the field is scrolled into the band
+      (`useViewportKeyboard`, mounted once in the layout).
+2. **Send receipt at any time** (`Support/Payments/ReceiptSender`): a "Receipt" button in the header of every job,
+   invoice (paid in full or in part) and Paid screen (also for New charge / Charge reader) with at least one payment,
+   in any status; none without payments. The window fills in the customer's email (the last one a receipt went to,
+   else the primary one); a new one typed there is kept on the customer. Send as many times as needed. The receipt
+   lists each payment and refund and shows Total paid. Each send is in the history: "Receipt sent to {email} · {date
+   time}" on the job (History tab) and the invoice; the window shows who it already went to and when. Owner, Admin
+   and the technician on their own jobs (`InvoicePolicy::sendReceipt`); never Sales. New route `jobs.receipt` (all of
+   the job's paid invoices); `invoices.receipt` now open for any invoice with a payment.
+
+- No migrations. Tests: `Billing/SendReceiptAnytimeTest` (Pest), `tests/browser/zz-keyboard-field.spec.ts`
+  (Playwright, 390×844 with an emulated keyboard).
+- Next: owner checks on a real Android phone (Quick booking with a long SMS, typing in sheets).
+
 # December 3 — Owner's task: technician and payouts, Sales, lock until paid, address, parts, time and days, shopping list (done)
 
 1. **New technician**: Team → "Add technician" (name, phone, email = login, password; only the Owner sets it, no

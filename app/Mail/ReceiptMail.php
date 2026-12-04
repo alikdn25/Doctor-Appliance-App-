@@ -13,6 +13,7 @@ use App\Support\Billing\DocumentPrint;
 use App\Support\Billing\Money;
 use App\Support\Billing\PublicDocument;
 use App\Support\Mail\MailSender;
+use App\Support\Payments\PaymentReceipt;
 use App\Support\Reviews\ReviewImage;
 use App\Support\Reviews\ReviewText;
 use App\Support\Reviews\ReviewTracking;
@@ -82,6 +83,10 @@ class ReceiptMail extends Mailable implements ShouldQueue
                 'url' => PublicDocument::url($invoice),
                 'pdfUrl' => route('documents.public.pdf', PublicDocument::token($invoice)),
                 'review' => $this->review($invoice),
+                // Everything paid (December 4 task): each payment, refunds taken off.
+                'payments' => $this->paymentLines($invoice, $company),
+                'refunded' => ($refunded = (int) -$invoice->payments->whereNull('voided_at')->where('amount', '<', 0)->sum('amount')) > 0
+                    ? Money::format($refunded, $invoice->currency, $company->locale) : null,
             ]);
         });
     }
@@ -118,6 +123,25 @@ class ReceiptMail extends Mailable implements ShouldQueue
             'image' => ReviewImage::url($this->company()),
             'text' => $text !== null ? ReviewText::html($text, Brand::readableColor($invoice->brand?->primary_color)) : null,
         ] : null;
+    }
+
+    /**
+     * @return list<array{date: string, method: string, amount: string, refund: bool}>
+     */
+    private function paymentLines(Invoice $invoice, Company $company): array
+    {
+        return $invoice->payments
+            ->whereNull('voided_at')
+            ->where('amount', '!=', 0)
+            ->sortBy([['received_at', 'asc'], ['id', 'asc']])
+            ->map(fn (Payment $payment) => [
+                'date' => DocumentPrint::date($payment->received_at),
+                'method' => $payment->amount < 0 ? __('documents.receipt.refund') : PaymentReceipt::methodLabel($payment),
+                'amount' => Money::format($payment->amount, $payment->currency, $company->locale),
+                'refund' => $payment->amount < 0,
+            ])
+            ->values()
+            ->all();
     }
 
     private function lastPayment(Invoice $invoice): ?Payment

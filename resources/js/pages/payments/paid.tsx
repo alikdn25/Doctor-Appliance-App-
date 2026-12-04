@@ -3,6 +3,8 @@ import { CheckCircle2, Send, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { RefundDialog } from '@/components/billing/refund-dialog';
 import type { RefundSetup } from '@/components/billing/refund-dialog';
+import { SendReceiptButton } from '@/components/billing/send-receipt';
+import type { ReceiptSetup } from '@/components/billing/send-receipt';
 import {
     CustomerFields,
     emptyCustomer,
@@ -19,6 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useTrans } from '@/lib/i18n';
 
 type Props = {
+    receipt: ReceiptSetup | null;
     payment: {
         id: number;
         amount: string;
@@ -120,7 +123,13 @@ export default function Paid(props: Props) {
     return (
         <>
             <Head title={t('charges.paid.title')} />
-            <ScreenHeader title={t('charges.paid.title')} back={invoice.url} />
+            <ScreenHeader
+                title={t('charges.paid.title')}
+                back={invoice.url}
+                actions={
+                    <SendReceiptButton setup={props.receipt} variant="header" />
+                }
+            />
             <div
                 className="mx-auto grid w-full max-w-md gap-4 p-4 pb-24 sm:p-6"
                 data-test="paid"

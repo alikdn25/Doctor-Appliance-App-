@@ -182,7 +182,7 @@ test('"Send receipt" after payment emails a branded receipt with the PDF; nothin
 
     // Nothing paid yet: no receipt to send.
     $this->get(route('invoices.show', $this->invoice))->assertInertia(fn (Assert $page) => $page->where('delivery.receipt_url', null));
-    $this->post(route('invoices.receipt', $this->invoice), ['email' => 'maria@example.com'])->assertStatus(422);
+    $this->post(route('invoices.receipt', $this->invoice), ['email' => 'maria@example.com'])->assertForbidden();
 
     $this->post(route('payments.store', $this->invoice), ['amount' => '280.50', 'method' => 'card_terminal', 'reference' => '4242'])->assertSessionHasNoErrors();
     Mail::assertNothingQueued();

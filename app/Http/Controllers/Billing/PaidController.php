@@ -11,6 +11,7 @@ use App\Payments\PaymentProviderException;
 use App\Payments\Square\SquareProvider;
 use App\Support\Billing\Money;
 use App\Support\Payments\PaymentReceipt;
+use App\Support\Payments\ReceiptSender;
 use App\Support\Reports\ServiceReport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -103,6 +104,8 @@ class PaidController extends Controller
                 default => null,
             },
             'send_url' => route('payments.send-receipt', $payment),
+            // "Send receipt" in the header, at any time (December 4 task).
+            'receipt' => ReceiptSender::forInvoice($invoice, request()->user()),
             // Refund from here too (owner's task of November 26).
             'refund' => Gate::allows('refund', $invoice) ? InvoiceController::refundSetup($invoice) : null,
             'currency' => $invoice->currency,
