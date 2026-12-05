@@ -1180,6 +1180,32 @@ RU / EN, independent of the keyboard.**
   hold are listed, not closed.
 - A job closed with No charge is not counted in "No invoice" (nothing to invoice); one closed without an amount is.
 
+### 7.29 Lists, search, sending to several emails and by SMS, keyboard in the line window (owner's task of December 5)
+
+- **Parts never hide a job.** A job in any parts status (Need to order parts, Waiting for parts, Parts ready) stays in
+  Jobs (open), on Today / My Jobs on its day, in the "Not completed jobs" counters and in search until it is closed.
+  The parts status is a label on the card.
+- **Search finds every job** in any status (new, scheduled, in progress, overdue, without a day or a time, parts,
+  awaiting payment, paid, closed, deleted) by first or last name, part of a word, address, job / invoice number and the
+  phone. A phone is compared on its 10 digits: a leading "+1" / "1", spaces, brackets and dashes are ignored in the query,
+  and numbers stored with or without "+1" are found alike. Every job of the matching customer is listed with its status.
+- **Booking suggests saved customers** while the name, last name or phone is typed (Book customer, New job; the
+  assistant and Quick booking go through the same form): name, phone, address; a tap fills in the customer.
+- **Send window** (invoice, estimate, report, receipt, review request): the customer's emails as ticks (the primary one
+  ticked) plus "Add email"; channels Email and SMS, both on by default when the customer has an email / a phone (SMS
+  only in the Automatic SMS mode). Send goes to every ticked email and / or by SMS. Every email typed is saved on the
+  customer (the first one becomes primary); the next send and the next booking fill it in.
+- **SMS of a document**: a short text with the link to its online page (invoice, estimate, report, receipt), no
+  pictures; the invoice and receipt texts end with a review line and the review link. The review request (and its one
+  reminder, when the request went by SMS) is a short text with the location's tracked review link. Sent from the company
+  number (Telnyx), seen in the customer's SMS chat. The texts are edited in Messaging settings (Invoice link, Receipt,
+  Service report link, Review request).
+- **Completed** (My Jobs and the closed statuses in Jobs) is ordered by the time the job was closed, the last one first.
+- **My Jobs / map day row**: [Day | Completed] and ‹ day › on one row, no calendar icon; only the calendar page picks any
+  date (its separate icon).
+- **Line window** (invoice / estimate Part, Labor, Service…): − / + at Qty and taps outside the fields keep the cursor
+  where it is, so the keyboard stays up; it closes with Done, ✕ or the keyboard's own key.
+
 ## 8. Google review requests
 
 - A company can have **several Google profiles (locations)**, named by the company itself (e.g. Surrey, Burnaby).

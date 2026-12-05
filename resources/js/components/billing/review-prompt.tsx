@@ -12,7 +12,13 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import {
+    initialTargets,
+    SendTargets,
+    targetsPayload,
+    targetsReady,
+} from '@/components/billing/send-targets';
+import type { SendTargetsState } from '@/components/billing/send-targets';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompanyTime } from '@/lib/datetime';
@@ -40,9 +46,11 @@ export function ReviewPromptDialog({
     const [edited, setEdited] = useState(false);
     const form = useForm({
         google_profile_id: '',
-        email: '',
         text: '',
     });
+    const [targets, setTargets] = useState<SendTargetsState>(() =>
+        initialTargets(prompt.targets, prompt.email ?? ''),
+    );
 
     const profileText = (id: string) =>
         prompt.profiles.find((p) => String(p.id) === id)?.text ?? '';
@@ -56,9 +64,9 @@ export function ReviewPromptDialog({
             form.clearErrors();
             form.setData({
                 google_profile_id: id,
-                email: prompt.email ?? '',
                 text: profileText(id),
             });
+            setTargets(initialTargets(prompt.targets, prompt.email ?? ''));
         }
         // Reset only when the dialog opens.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -68,9 +76,7 @@ export function ReviewPromptDialog({
         (p) => String(p.id) === form.data.google_profile_id,
     );
     const canSend =
-        profile !== undefined &&
-        /^\S+@\S+\.\S+$/.test(form.data.email.trim()) &&
-        !form.processing;
+        profile !== undefined && targetsReady(targets) && !form.processing;
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -79,6 +85,7 @@ export function ReviewPromptDialog({
             return;
         }
 
+        form.transform((d) => ({ ...d, ...targetsPayload(targets) }));
         form.post(prompt.url, {
             preserveScroll: true,
             onSuccess: () => onOpenChange(false),
@@ -140,23 +147,13 @@ export function ReviewPromptDialog({
                             </FormField>
                         )
                     )}
-                    <FormField
-                        id="review-email"
-                        label={t('reviews.prompt.email')}
-                        error={form.errors.email}
-                    >
-                        <Input
-                            id="review-email"
-                            type="email"
-                            inputMode="email"
-                            autoComplete="email"
-                            value={form.data.email}
-                            onChange={(e) =>
-                                form.setData('email', e.target.value)
-                            }
-                            data-test="review-email"
-                        />
-                    </FormField>
+                    <SendTargets
+                        setup={prompt.targets}
+                        value={targets}
+                        onChange={setTargets}
+                        errors={form.errors as Record<string, string>}
+                        idPrefix="review"
+                    />
                     {profile && (
                         <FormField
                             id="review-text"

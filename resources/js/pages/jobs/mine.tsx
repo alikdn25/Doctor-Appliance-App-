@@ -521,8 +521,11 @@ export default function MyJobs({
                     />
                 )}
 
-                {/* The tab, then the day: ‹ day › (plain text), Today, and a separate calendar icon to pick a date. */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                {/* One row: [Day | Completed] and right next to it ‹ day › (plain text) and Today; no calendar icon. */}
+                <div
+                    className="flex items-center gap-1"
+                    data-test="mine-top-row"
+                >
                     <SegmentedControl
                         label={t('jobs.my_jobs')}
                         value={tab}
@@ -547,14 +550,11 @@ export default function MyJobs({
                                 goTo({ tab: 'day', date: shiftDay(date, 1) })
                             }
                             onToday={() => goTo({ tab: 'day', date: today })}
-                            onPick={(picked) =>
-                                goTo({ tab: 'day', date: picked })
-                            }
+                            className="flex-1 justify-between"
                             labels={{
                                 previous: t('jobs.tabs.previous_day'),
                                 next: t('jobs.tabs.next_day'),
                                 today: t('jobs.tabs.today'),
-                                pick: t('jobs.tabs.pick_day'),
                             }}
                         />
                     )}

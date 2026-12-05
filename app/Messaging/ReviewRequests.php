@@ -12,7 +12,9 @@ use App\Models\ReviewRequest;
 use App\Models\ReviewRequestSend;
 use App\Models\ServiceJob;
 use App\Models\User;
+use App\Support\Messaging\SendTargets;
 use App\Support\Reviews\ReviewText;
+use App\Support\Reviews\ReviewTracking;
 use Illuminate\Support\Str;
 
 /**
@@ -42,6 +44,7 @@ class ReviewRequests
             'url' => route('invoices.review-request', $invoice),
             'history' => self::history($job),
             'email' => $invoice->customer?->primaryEmail?->email ?? $invoice->customer?->emails()->value('email'),
+            'targets' => SendTargets::for($invoice->customer),
             'profiles' => $profiles->map(fn (GoogleProfile $p) => [
                 'id' => $p->id,
                 'label' => $p->label,
@@ -82,6 +85,7 @@ class ReviewRequests
             'url' => route('jobs.review-request', $job),
             'history' => self::history($job),
             'email' => $job->customer?->primaryEmail?->email ?? $job->customer?->emails()->value('email'),
+            'targets' => SendTargets::for($job->customer),
             'profiles' => $profiles->map(fn (GoogleProfile $p) => [
                 'id' => $p->id,
                 'label' => $p->label,
@@ -154,6 +158,72 @@ class ReviewRequests
         ]);
 
         return $message;
+    }
+
+    /**
+     * The window's Send (December 5 task): to every ticked email and / or by SMS (a short text with the location's
+     * review link, from the company number). Each send is in the history; the job remembers the channels, so the one
+     * reminder goes the same way.
+     *
+     * @param  array{emails: list<string>, sms: bool}  $targets
+     */
+    public function deliver(ServiceJob $job, Customer $customer, GoogleProfile $profile, array $targets, ?User $user, ?string $text = null, ?Invoice $invoice = null): ?Message
+    {
+        $sms = SendTargets::deliver($targets, $customer, $job, MessageKind::ReviewRequest,
+            fn () => self::smsText($customer, $job, $profile),
+            function (array $emails) use ($job, $customer, $profile, $user, $text, $invoice) {
+                foreach ($emails as $email) {
+                    $this->sendForJob($job, $customer, $profile, $email, $user, $text, $invoice);
+                }
+            },
+            $user);
+
+        if ($sms !== null) {
+            ReviewRequestSend::query()->create([
+                'service_job_id' => $job->id,
+                'invoice_id' => $invoice?->id,
+                'google_profile_id' => $profile->id,
+                'email' => 'SMS '.$sms->to,
+                'token' => Str::random(40),
+                'sent_at' => now(),
+                'created_by' => $user?->id,
+            ]);
+        }
+
+        $channel = match (true) {
+            $sms !== null && $targets['emails'] !== [] => self::EMAIL_AND_SMS,
+            $sms !== null => Message::SMS,
+            default => Message::EMAIL,
+        };
+
+        ReviewRequest::query()->updateOrCreate(['service_job_id' => $job->id], [
+            'customer_id' => $customer->id,
+            'google_profile_id' => $profile->id,
+            'status' => ReviewRequest::SENT,
+            'channel' => $channel,
+            'skip_reason' => null,
+            'send_after' => null,
+            'sent_at' => now(),
+            ...($sms !== null && $targets['emails'] === [] ? ['message_id' => $sms->id] : []),
+        ]);
+
+        return $sms;
+    }
+
+    /** ReviewRequest::channel when the request went by email and SMS. */
+    public const EMAIL_AND_SMS = 'email_sms';
+
+    /**
+     * The review SMS (Messaging settings → Review request): the customer's name, the brand and the tracked link.
+     */
+    public static function smsText(Customer $customer, ServiceJob $job, GoogleProfile $profile): string
+    {
+        $job->loadMissing('brand');
+
+        return MessageTemplates::render(currentCompany(), MessageKind::ReviewRequest, [
+            ...MessageContext::for($customer, $job),
+            'review_link' => ReviewTracking::link($job, $profile) ?? '',
+        ]);
     }
 
     /**

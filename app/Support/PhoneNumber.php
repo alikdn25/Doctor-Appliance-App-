@@ -69,11 +69,17 @@ class PhoneNumber
 
     /**
      * Digits to look for in stored E.164 numbers when searching: a typed national number
-     * ("020 7946 0958", "604-555") matches without its trunk prefix.
+     * ("020 7946 0958", "604-555") matches without its trunk prefix. A North American number with its leading "1"
+     * or "+1" ("+1 604 555 1234", "16045551234") is matched on its 10 digits, so numbers stored with or without the
+     * country code are found alike.
      */
     public static function searchDigits(string $term): string
     {
         $digits = self::digits($term);
+
+        if (strlen($digits) === 11 && str_starts_with($digits, '1')) {
+            return substr($digits, 1);
+        }
 
         return str_starts_with(trim($term), '+') ? $digits : ltrim($digits, '0');
     }

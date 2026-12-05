@@ -83,6 +83,9 @@ class JobController extends Controller
 {
     private const CLOSED = ['completed', 'invoiced', 'paid', 'cancelled'];
 
+    /** Statuses of finished jobs: their list is ordered by the time they were closed. */
+    private const FINISHED_STATUSES = ['completed', 'invoiced', 'awaiting_payment', 'paid', 'cancelled'];
+
     /**
      * Jobs (UX-REDESIGN §7.4): one screen with Open (the unfinished queue, by urgency), All (by visit date, newest
      * first) and Deleted (restorable for 30 days). People without the office list see only Open.
@@ -221,7 +224,9 @@ class JobController extends Controller
             // The invoiced total is a sort key only for people who see invoices.
             ->tap(fn (Builder $q) => $this->sortTable(
                 $q,
-                $sort === 'total' && ! Gate::allows('viewAny', Invoice::class) ? 'visit' : ($sort ?: 'visit'),
+                $sort === 'total' && ! Gate::allows('viewAny', Invoice::class) ? 'visit'
+                    // Completed (and the other closed statuses): the last job closed first (December 5 task).
+                    : ($sort ?: ($status !== null && in_array($status->value, self::FINISHED_STATUSES, true) ? 'closed' : 'visit')),
                 $dir,
                 $lastVisit,
             ))
@@ -334,11 +339,18 @@ class JobController extends Controller
                     ->when($date->equalTo($today), fn ($o) => $o->orWhereIn('status', $active)))
                 ->where('status', '!=', VisitStatus::Cancelled->value)
                 ->orderBy('scheduled_start'))
+            // Completed: strictly by the time the job was closed, the last one closed first (December 5 task).
             ->when($name === 'completed', fn ($q) => $q
-                ->whereHas('job', fn (Builder $j) => $j->whereIn('status', $finished))
-                ->whereBetween('scheduled_start', [$today->subDays(30)->utc(), $today->endOfDay()->utc()])
+                ->whereHas('job', fn (Builder $j) => $j->whereIn('status', $finished)->where(fn (Builder $w) => $w
+                    ->where('closed_at', '>=', $today->subDays(30)->utc())
+                    ->orWhere(fn (Builder $o) => $o->whereNull('closed_at')
+                        ->whereHas('visits', fn (Builder $v) => $v->whereBetween('scheduled_start', [$today->subDays(30)->utc(), $today->endOfDay()->utc()])))))
+                // A visit booked for a later day is not part of the completed work.
+                ->where('scheduled_start', '<=', $today->endOfDay()->utc())
                 ->whereNotIn('status', [...$active, VisitStatus::Cancelled->value])
-                ->orderByDesc('scheduled_start'));
+                ->orderByRaw('(select coalesce(j.closed_at, (select max(v.scheduled_start) from job_visits v where v.service_job_id = j.id)) from service_jobs j where j.id = job_visits.service_job_id) desc nulls last')
+                ->orderByDesc('scheduled_start')
+                ->orderByDesc('id'));
 
         $visits = $tabQuery($tab)
             ->with(['assignees', 'job.customer.primaryPhone', 'job.property', 'job.appliances', 'job.bringItems'])
@@ -1241,6 +1253,7 @@ class JobController extends Controller
             'total' => $query->orderByRaw(
                 "(select sum(i.total) from invoices i where i.service_job_id = service_jobs.id and i.status != 'void' and i.deleted_at is null) {$dir} {$nulls}",
             ),
+            'closed' => $query->orderByRaw("coalesce(service_jobs.closed_at, {$lastVisit}) {$dir} {$nulls}"),
             default => $query->orderByRaw("{$lastVisit} {$dir} {$nulls}"),
         };
 

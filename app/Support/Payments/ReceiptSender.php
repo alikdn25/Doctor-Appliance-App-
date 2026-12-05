@@ -2,15 +2,20 @@
 
 namespace App\Support\Payments;
 
+use App\Enums\MessageKind;
 use App\Mail\ReceiptMail;
+use App\Messaging\MessageContext;
+use App\Messaging\MessageTemplates;
 use App\Messaging\ReviewRequests;
 use App\Models\AuditLog;
 use App\Models\Invoice;
 use App\Models\ServiceJob;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\Billing\Money;
 use App\Support\Billing\PublicDocument;
 use App\Support\Jobs\JobPresenter;
+use App\Support\Messaging\SendTargets;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
@@ -40,10 +45,13 @@ class ReceiptSender
 
         $sent = self::history(collect([$invoice->id]));
 
+        $email = self::defaultEmail($invoice, $sent);
+
         return [
             'url' => route('invoices.receipt', $invoice),
-            'email' => self::defaultEmail($invoice, $sent),
+            'email' => $email,
             'sent' => $sent,
+            'targets' => SendTargets::for($invoice->customer()->first(), $email ?: null),
         ];
     }
 
@@ -62,10 +70,13 @@ class ReceiptSender
 
         $sent = self::history($invoices->pluck('id'));
 
+        $email = self::defaultEmail($invoices->first(), $sent);
+
         return [
             'url' => route('jobs.receipt', $job),
-            'email' => self::defaultEmail($invoices->first(), $sent),
+            'email' => $email,
             'sent' => $sent,
+            'targets' => SendTargets::for($job->customer()->first(), $email ?: null),
         ];
     }
 
@@ -129,7 +140,35 @@ class ReceiptSender
 
         PublicDocument::token($invoice);
         Mail::to($email)->queue(new ReceiptMail($invoice));
-        $this->audit->record(self::ACTION, $invoice, ['number' => $invoice->number, 'to' => $email]);
+        $this->record($invoice, $email);
+    }
+
+    /**
+     * "Receipt sent to {to}" in the history (an email, or "SMS +16045551234").
+     */
+    public function record(Invoice $invoice, string $to): void
+    {
+        $this->audit->record(self::ACTION, $invoice, ['number' => $invoice->number, 'to' => $to]);
+    }
+
+    /**
+     * The receipt SMS: what was paid in all, the link to the online page and the review line.
+     *
+     * @param  Collection<int, Invoice>  $invoices
+     */
+    public static function smsText(Collection $invoices): string
+    {
+        $company = currentCompany();
+        $first = $invoices->first()->loadMissing(['customer', 'job']);
+        $paid = $invoices->sum(fn (Invoice $invoice) => max(0, (int) $invoice->amount_paid));
+
+        return MessageTemplates::render($company, MessageKind::Receipt, [
+            ...MessageContext::for($first->customer, $first->job),
+            'number' => $invoices->pluck('number')->implode(', '),
+            'amount' => Money::format((int) $paid, $first->currency, $company->locale),
+            'link' => PublicDocument::url($first),
+            'review_link' => SendTargets::reviewLink($first->job),
+        ]);
     }
 
     /**

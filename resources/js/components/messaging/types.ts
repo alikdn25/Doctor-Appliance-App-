@@ -1,3 +1,4 @@
+import type { SendTargetsSetup } from '@/components/billing/send-targets';
 export type SmsMode = 'automatic' | 'technician_phone' | 'off';
 
 export type MessageItem = {
@@ -83,6 +84,8 @@ export type ReviewPrompt = {
         clicked_at: string | null;
     }[];
     email: string | null;
+    /** The window's emails as ticks and the Email / SMS channels (December 5 task). */
+    targets?: SendTargetsSetup;
     profiles: {
         id: number;
         label: string;

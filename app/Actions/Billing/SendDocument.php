@@ -22,11 +22,18 @@ class SendDocument
         private readonly SyncJobBillingStatus $syncJob,
     ) {}
 
-    public function handle(Estimate|Invoice $document, string $email, string $message, User $user): void
+    /**
+     * @param  string|list<string>  $email  one address or several (each gets its own email)
+     */
+    public function handle(Estimate|Invoice $document, string|array $email, string $message, User $user): void
     {
         PublicDocument::token($document);
 
-        Mail::to($email)->queue(new DocumentMail($document, $message));
+        $emails = array_values(array_unique(array_map(fn ($e) => mb_strtolower(trim($e)), (array) $email)));
+        foreach ($emails as $to) {
+            Mail::to($to)->queue(new DocumentMail($document, $message));
+        }
+        $email = mb_substr(implode(', ', $emails), 0, 255);
 
         $document->forceFill(['sent_at' => now(), 'edited_after_send_at' => null, 'sent_to' => $email,
             ...($document instanceof Estimate ? ['followup_processed_at' => null] : []),

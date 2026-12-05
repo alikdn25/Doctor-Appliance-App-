@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Billing;
 
 use App\Actions\Billing\SendDocument;
+use App\Actions\Billing\SyncJobBillingStatus;
 use App\Enums\EstimateStatus;
 use App\Enums\MessageKind;
 use App\Enums\SmsMode;
@@ -10,18 +11,20 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Jobs\JobMessageController;
 use App\Messaging\MessagingPresenter;
 use App\Messaging\Messenger;
-use App\Messaging\ReviewRequests;
 use App\Models\Estimate;
 use App\Models\Invoice;
 use App\Models\ServiceJob;
 use App\Support\Billing\DocumentPdf;
 use App\Support\Billing\PublicDocument;
+use App\Support\Messaging\SendTargets;
 use App\Support\Payments\ReceiptSender;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 /**
@@ -126,19 +129,13 @@ class DocumentDeliveryController extends Controller
 
     /**
      * "Send receipt" at any time once anything was paid (December 4 task): never sent by itself, only when someone
-     * taps it, as many times as needed.
+     * taps it, as many times as needed; to the ticked emails and / or by SMS (December 5 task).
      */
     public function sendReceipt(Request $request, Invoice $invoice, ReceiptSender $receipts): RedirectResponse
     {
         Gate::authorize('sendReceipt', $invoice);
 
-        $email = $request->validate(['email' => ['required', 'email', 'max:255']], [], ['email' => __('documents.to')])['email'];
-
-        $receipts->send($invoice, $email, $request->user());
-
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('documents.receipt.sent', ['email' => mb_strtolower(trim($email))])]);
-
-        return back();
+        return $this->receipts($request, collect([$invoice]), $receipts);
     }
 
     /**
@@ -150,13 +147,35 @@ class DocumentDeliveryController extends Controller
         $invoices = ReceiptSender::jobInvoices($job, $request->user());
         abort_if($invoices->isEmpty(), 403);
 
-        $email = $request->validate(['email' => ['required', 'email', 'max:255']], [], ['email' => __('documents.to')])['email'];
+        return $this->receipts($request, $invoices, $receipts);
+    }
 
-        foreach ($invoices as $invoice) {
-            $receipts->send($invoice, $email, $request->user());
+    /**
+     * @param  Collection<int, Invoice>  $invoices
+     */
+    private function receipts(Request $request, Collection $invoices, ReceiptSender $receipts): RedirectResponse
+    {
+        $targets = SendTargets::read($request);
+        $first = $invoices->first()->loadMissing(['customer', 'job']);
+
+        $sms = SendTargets::deliver($targets, $first->customer, $first->job, MessageKind::Receipt,
+            fn () => ReceiptSender::smsText($invoices),
+            function (array $emails) use ($invoices, $receipts, $request) {
+                foreach ($emails as $email) {
+                    foreach ($invoices as $invoice) {
+                        $receipts->send($invoice, $email, $request->user());
+                    }
+                }
+            },
+            $request->user());
+
+        if ($sms !== null) {
+            foreach ($invoices as $invoice) {
+                $receipts->record($invoice, 'SMS '.$sms->to);
+            }
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('documents.receipt.sent', ['email' => mb_strtolower(trim($email))])]);
+        Inertia::flash('toast', SendTargets::toast('documents.receipt.sent', [], $targets, $sms));
 
         return back();
     }
@@ -165,22 +184,42 @@ class DocumentDeliveryController extends Controller
     {
         Gate::authorize('view', $document);
 
-        $data = $request->validate([
-            'email' => ['required', 'email', 'max:255'],
-            'message' => ['required', 'string', 'max:5000'],
-        ], [], ['email' => __('documents.to'), 'message' => __('documents.message')]);
+        $request->validate(['message' => ['nullable', 'string', 'max:5000']], [], ['message' => __('documents.message')]);
+        // The email needs its message; an SMS-only send has none.
+        $byEmail = ! $request->has('channels') || in_array('email', (array) $request->input('channels'), true);
+        $messageErrors = $byEmail && blank($request->input('message'))
+            ? ['message' => __('validation.required', ['attribute' => __('documents.message')])]
+            : [];
+        try {
+            $targets = SendTargets::read($request);
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages([...$e->errors(), ...$messageErrors]);
+        }
+        if ($messageErrors !== []) {
+            throw ValidationException::withMessages($messageErrors);
+        }
+        $document->loadMissing(['customer', 'job']);
+        $invoice = $document instanceof Invoice;
 
-        $send->handle($document, $data['email'], $data['message'], $request->user());
+        $sms = SendTargets::deliver($targets, $document->customer, $document->job,
+            $invoice ? MessageKind::InvoiceLink : MessageKind::EstimateLink,
+            fn () => MessagingPresenter::documentText($document),
+            fn (array $emails) => $send->handle($document, $emails, (string) $request->input('message'), $request->user()),
+            $request->user());
 
-        // An invoice goes by email only: an email typed for a customer who had none is kept on the customer.
-        if ($document instanceof Invoice && $document->customer !== null) {
-            ReviewRequests::keepEmail($document->customer, $data['email']);
+        // Sent only by SMS: the document is still marked sent, to the phone.
+        if ($sms !== null && $targets['emails'] === []) {
+            $document->forceFill(['sent_at' => now(), 'edited_after_send_at' => null, 'sent_to' => $sms->to,
+                ...($document instanceof Estimate ? ['followup_processed_at' => null] : []),
+            ])->saveQuietly();
+            if ($invoice && $document->job !== null) {
+                app(SyncJobBillingStatus::class)->handle($document->job, $request->user());
+            }
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('documents.sent', [
-            'kind' => __($document instanceof Invoice ? 'documents.invoice' : 'documents.estimate'),
-            'email' => $data['email'],
-        ])]);
+        Inertia::flash('toast', SendTargets::toast('documents.sent', [
+            'kind' => __($invoice ? 'documents.invoice' : 'documents.estimate'),
+        ], $targets, $sms));
 
         return back();
     }

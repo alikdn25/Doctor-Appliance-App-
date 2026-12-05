@@ -258,9 +258,9 @@ test('the review email shows the request text with only the <b> words bold, insi
         ->not->toContain(__('documents.mail.review.title'));
 });
 
-test('the review request template is not in the messaging settings any more', function () {
+test('only the review request SMS text is in the messaging settings (the email text has its own editor)', function () {
     $this->get(route('company.messaging.edit'))->assertInertia(fn (Assert $page) => $page
-        ->where('templates', fn ($templates) => collect($templates)->doesntContain('kind', 'review_request')));
+        ->where('templates', fn ($templates) => collect($templates)->where('kind', 'review_request')->sole()['label'] === 'Review request (SMS)'));
 });
 
 /** The tracked review link of the latest request sent for the job (/r/{token}/{location}; one token per send). */

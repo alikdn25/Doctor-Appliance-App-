@@ -82,18 +82,29 @@ class SendReviewReminders extends Command
         $profile = $request->profile ?? GoogleProfile::query()->find($job->brand?->google_profile_id);
         $customer = $request->customer;
         $original = $request->message_id === null ? null : Message::query()->find($request->message_id);
-        $email = $original?->to ?? $customer?->primaryEmail()->value('email');
+        $email = ($original !== null && $original->channel === Message::EMAIL ? $original->to : null) ?? $customer?->primaryEmail()->value('email');
 
         // Marked first: whatever happens, the reminder goes at most once.
         $request->forceFill(['reminder_sent_at' => now()])->save();
 
-        if ($profile === null || blank($profile->review_url) || $customer === null || blank($email)) {
+        $bySms = in_array($request->channel, [Message::SMS, ReviewRequests::EMAIL_AND_SMS], true);
+        $byEmail = $request->channel !== Message::SMS && ! blank($email);
+
+        if ($profile === null || blank($profile->review_url) || $customer === null || (! $byEmail && ! $bySms)) {
             return false;
         }
 
-        // The same text as the request (the one sent by email, else the ready text), links through our address.
-        $body = ReviewTracking::inText($original->body ?? ReviewRequests::text($customer, $job->brand?->name, $profile), $job, $profile);
-        $messenger->emailToAddress(MessageKind::ReviewRequest, $customer, $job, $email, $body, null, reviewUrl: ReviewTracking::link($job, $profile));
+        // Asked by SMS (December 5 task): the reminder goes by SMS too, the short text with the tracked link.
+        if ($bySms) {
+            $messenger->sms(MessageKind::ReviewRequest, $customer, $job, ReviewRequests::smsText($customer, $job, $profile));
+        }
+
+        if ($byEmail) {
+            // The same text as the request (the email's own, else the ready text), links through our address.
+            $emailBody = $original !== null && $original->channel === Message::EMAIL ? $original->body : null;
+            $body = ReviewTracking::inText($emailBody ?? ReviewRequests::text($customer, $job->brand?->name, $profile), $job, $profile);
+            $messenger->emailToAddress(MessageKind::ReviewRequest, $customer, $job, $email, $body, null, reviewUrl: ReviewTracking::link($job, $profile));
+        }
 
         return true;
     }

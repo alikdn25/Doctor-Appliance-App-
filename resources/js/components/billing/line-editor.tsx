@@ -187,6 +187,30 @@ export function servicePatch(
 export type DocumentWarranty = { labor: Length; parts: Length };
 
 /**
+ * Keeps the focused field (and the phone keyboard) when a tap lands on anything that is not a field.
+ */
+function keepFieldFocus(event: {
+    target: EventTarget;
+    preventDefault: () => void;
+}) {
+    const target = event.target as HTMLElement | null;
+    const active = document.activeElement as HTMLElement | null;
+    const typing =
+        active !== null &&
+        active.matches('input, textarea, [contenteditable="true"]');
+
+    if (
+        typing &&
+        target !== null &&
+        !target.closest(
+            'input, textarea, select, [contenteditable="true"], [data-blur-ok]',
+        )
+    ) {
+        event.preventDefault();
+    }
+}
+
+/**
  * The warranty a line gets: its own (set under More), else the document's, else the company default for its kind
  * and price (a part above the price threshold may get a longer one). Materials carry none.
  */
@@ -451,6 +475,11 @@ export function LineEditor({
                     side="bottom"
                     className="mx-auto flex max-h-[90dvh] max-w-xl flex-col gap-3 overflow-y-auto rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
                     data-test="line-sheet"
+                    // The keyboard stays up while the line is open (December 5 task): a tap on anything but a field
+                    // (−/+, a tax toggle, empty space) keeps the cursor where it is. Done, ✕ or the keyboard's own
+                    // hide key close it.
+                    onPointerDown={keepFieldFocus}
+                    onMouseDown={keepFieldFocus}
                 >
                     <SheetHeader className="flex-row items-center gap-3 p-0 pr-8">
                         <KindBadge kind={line.kind} decorative />
@@ -493,6 +522,9 @@ export function LineEditor({
                                     variant="outline"
                                     size="icon"
                                     aria-label={t('billing.line.less')}
+                                    onPointerDown={(e) => e.preventDefault()}
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    data-test="qty-less"
                                     onClick={() => step(-1)}
                                 >
                                     <Minus />
@@ -511,6 +543,9 @@ export function LineEditor({
                                     variant="outline"
                                     size="icon"
                                     aria-label={t('billing.line.more_quantity')}
+                                    onPointerDown={(e) => e.preventDefault()}
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    data-test="qty-more"
                                     onClick={() => step(1)}
                                 >
                                     <Plus />

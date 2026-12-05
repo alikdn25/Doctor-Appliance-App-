@@ -309,6 +309,7 @@ function Matches({
     onUse: (choice: CustomerChoice) => void;
 }) {
     const t = useTrans();
+    const phoneText = usePhone();
 
     if (matches.length === 0) {
         return null;
@@ -327,6 +328,7 @@ function Matches({
                         </span>
                         <span className="block truncate text-muted-foreground">
                             {[
+                                match.phone && phoneText(match.phone),
                                 match.properties[0]?.full_address,
                                 match.jobs_count !== undefined &&
                                     t('jobs.quick.jobs_count', {
@@ -435,6 +437,8 @@ export default function QuickBook({
     const [parts, setParts] = useState<BookingPart[]>([]);
     const [nameSearch, setNameSearch] = useState(false);
     const [matches, setMatches] = useState<CustomerChoice[]>([]);
+    // Where the matches came from: shown under the phone, or under the name fields.
+    const [matchBy, setMatchBy] = useState<'phone' | 'name'>('phone');
     const [phoneTouched, setPhoneTouched] = useState(false);
 
     // The first window that has not started yet today; after the last one, tomorrow's first.
@@ -556,7 +560,9 @@ export default function QuickBook({
     useEffect(() => {
         setMatches([]);
         if (existing) return;
-        const byName = nameSearch && nameTerm.length >= 2;
+        // The name finds customers as it is typed (December 5 task), unless a phone is being typed: then the phone.
+        const byName =
+            nameTerm.length >= 2 && (nameSearch || phoneDigits.length < 3);
         if (!byName && phoneDigits.length < 3) return;
         const controller = new AbortController();
         lookupAbort.current = controller;
@@ -575,6 +581,7 @@ export default function QuickBook({
             )
                 .then((response) => (response.ok ? response.json() : null))
                 .then((found: { customers: CustomerChoice[] } | null) => {
+                    setMatchBy(byName ? 'name' : 'phone');
                     setMatches(found?.customers ?? []);
                     trackSearch(
                         byName ? 'booking_name' : 'booking_phone',
@@ -1636,7 +1643,7 @@ export default function QuickBook({
                                     </Button>
                                 </div>
                             )}
-                            {!nameSearch && !phoneOwner && (
+                            {matchBy === 'phone' && !phoneOwner && (
                                 <Matches
                                     matches={matches}
                                     onUse={useCustomer}
@@ -1705,7 +1712,7 @@ export default function QuickBook({
                                 </div>
                             </FormField>
                         </div>
-                        {nameSearch && (
+                        {matchBy === 'name' && (
                             <Matches matches={matches} onUse={useCustomer} />
                         )}
                         <FormField

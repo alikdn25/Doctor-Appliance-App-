@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Messaging\ReviewRequests;
 use App\Models\GoogleProfile;
 use App\Models\ServiceJob;
+use App\Support\Messaging\SendTargets;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -25,13 +26,14 @@ class JobReviewRequestController extends Controller
 
         $data = $request->validate([
             'google_profile_id' => ['required', 'integer', Rule::exists('google_profiles', 'id')->where('company_id', currentCompany()->id)],
-            'email' => ['required', 'email', 'max:255'],
             'text' => ['nullable', 'string', 'max:1000'],
-        ], [], ['google_profile_id' => __('reviews.prompt.location'), 'email' => __('reviews.prompt.email'), 'text' => __('reviews.prompt.text')]);
+        ], [], ['google_profile_id' => __('reviews.prompt.location'), 'text' => __('reviews.prompt.text')]);
+        // The ticked emails and / or SMS (December 5 task); older screens send one "email".
+        $targets = SendTargets::read($request);
 
-        $reviews->sendForJob($job, $job->customer, GoogleProfile::query()->findOrFail($data['google_profile_id']), $data['email'], $request->user(), $data['text'] ?? null);
+        $sms = $reviews->deliver($job, $job->customer, GoogleProfile::query()->findOrFail($data['google_profile_id']), $targets, $request->user(), $data['text'] ?? null);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('reviews.prompt.sent', ['email' => $data['email']])]);
+        Inertia::flash('toast', SendTargets::toast('reviews.prompt.sent', [], $targets, $sms));
 
         return back();
     }

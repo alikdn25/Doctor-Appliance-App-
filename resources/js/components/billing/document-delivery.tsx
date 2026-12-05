@@ -12,6 +12,16 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ReviewPromptDialog } from '@/components/billing/review-prompt';
 import type { ReceiptSetup } from '@/components/billing/send-receipt';
+import {
+    initialTargets,
+    SendTargets,
+    targetsPayload,
+    targetsReady,
+} from '@/components/billing/send-targets';
+import type {
+    SendTargetsSetup,
+    SendTargetsState,
+} from '@/components/billing/send-targets';
 import { FormField } from '@/components/form-field';
 import type { DocumentSms, ReviewPrompt } from '@/components/messaging/types';
 import { ActionSheet } from '@/components/ui/action-sheet';
@@ -23,7 +33,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompanyTime } from '@/lib/datetime';
 import { sendJson } from '@/lib/http';
@@ -49,6 +58,8 @@ export type Delivery = {
     sent_to: string | null;
     viewed_at: string | null;
     email: string;
+    /** The send window's emails and channels (December 5 task). */
+    targets?: SendTargetsSetup;
     message: string;
 };
 
@@ -89,12 +100,16 @@ export function useDocumentDelivery({
             setReviewOpen(true);
         }
     };
-    const form = useForm({ email: delivery.email, message: delivery.message });
+    const form = useForm({ message: delivery.message });
+    const [targets, setTargets] = useState<SendTargetsState>(() =>
+        initialTargets(delivery.targets, delivery.email),
+    );
 
     useEffect(() => {
         if (emailOpen) {
             form.clearErrors();
-            form.setData({ email: delivery.email, message: delivery.message });
+            form.setData({ message: delivery.message });
+            setTargets(initialTargets(delivery.targets, delivery.email));
         }
         // Reset only when the dialog opens.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -167,6 +182,7 @@ export function useDocumentDelivery({
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
+        form.transform((d) => ({ ...d, ...targetsPayload(targets) }));
         form.post(delivery.send_url, {
             preserveScroll: true,
             onSuccess: () => {
@@ -194,45 +210,33 @@ export function useDocumentDelivery({
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={submit} className="space-y-4">
-                        <FormField
-                            id="send-email"
-                            label={t('documents.to')}
-                            hint={
-                                delivery.email
-                                    ? undefined
-                                    : t('documents.no_email')
-                            }
-                            error={form.errors.email}
-                        >
-                            <Input
-                                id="send-email"
-                                type="email"
-                                inputMode="email"
-                                value={form.data.email}
-                                onChange={(e) =>
-                                    form.setData('email', e.target.value)
-                                }
-                                required
-                            />
-                        </FormField>
-                        <FormField
-                            id="send-message"
-                            label={t('documents.message')}
-                            error={form.errors.message}
-                        >
-                            <Textarea
+                        <SendTargets
+                            setup={delivery.targets}
+                            value={targets}
+                            onChange={setTargets}
+                            errors={form.errors as Record<string, string>}
+                        />
+                        {targets.email && (
+                            <FormField
                                 id="send-message"
-                                rows={8}
-                                value={form.data.message}
-                                onChange={(e) =>
-                                    form.setData('message', e.target.value)
-                                }
-                            />
-                        </FormField>
+                                label={t('documents.message')}
+                                error={form.errors.message}
+                            >
+                                <Textarea
+                                    id="send-message"
+                                    rows={8}
+                                    value={form.data.message}
+                                    onChange={(e) =>
+                                        form.setData('message', e.target.value)
+                                    }
+                                />
+                            </FormField>
+                        )}
                         <Button
                             type="submit"
                             className="min-h-11 w-full"
-                            disabled={form.processing}
+                            disabled={form.processing || !targetsReady(targets)}
+                            data-test="send-document-submit"
                         >
                             <Send /> {t('documents.send')}
                         </Button>
