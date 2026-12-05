@@ -28,6 +28,8 @@ enum MessageKind: string
     case Handoff = 'handoff';
     /** The receipt after payment, from the Paid screen (with the review request inside when ticked). */
     case Receipt = 'receipt';
+    /** A job's service report by SMS: the link to its online page. */
+    case ReportLink = 'report_link';
 
     public function label(): string
     {
@@ -35,12 +37,13 @@ enum MessageKind: string
     }
 
     /**
-     * Kinds with a template companies can edit. The review request has its own two texts (ReviewText).
+     * Kinds with a template companies can edit. The review request email has its own two texts (ReviewText); its
+     * template here is the short SMS (December 5 task).
      *
      * @return list<self>
      */
     public static function templated(): array
     {
-        return [self::BookingConfirmation, self::VisitReminder, self::OnMyWay, self::OnMyWayEta, self::EstimateLink, self::EstimateFollowup, self::InvoiceLink, self::General];
+        return [self::BookingConfirmation, self::VisitReminder, self::OnMyWay, self::OnMyWayEta, self::EstimateLink, self::EstimateFollowup, self::InvoiceLink, self::Receipt, self::ReportLink, self::ReviewRequest, self::General];
     }
 }

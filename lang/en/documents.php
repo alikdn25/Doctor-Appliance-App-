@@ -58,6 +58,25 @@ return [
         ],
     ],
 
+    // Who a document goes to (December 5 task): the customer's emails as ticks, "Add email", Email and SMS.
+    'targets' => [
+        'emails' => 'Emails',
+        'add_email' => 'Add email',
+        'add_email_placeholder' => 'another@example.com',
+        'primary' => 'primary',
+        'channels' => 'Send by',
+        'email' => 'Email',
+        'sms' => 'SMS',
+        'sms_to' => 'SMS to :phone',
+        'sms_hint' => 'A short text with a link to the online page.',
+        'no_phone' => 'No phone number',
+        'no_channel' => 'Tick Email or SMS.',
+        'no_email' => 'Tick or add an email.',
+        'sms_off' => 'SMS from the company number is off (Company → Messaging).',
+        'sms_blocked' => 'SMS not sent: :reason',
+        'saved_hint' => 'New emails are saved on the customer.',
+    ],
+
     'receipt' => [
         'subject' => 'Receipt from :brand · :number',
         'paid' => 'Paid',

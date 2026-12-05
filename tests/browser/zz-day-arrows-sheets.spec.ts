@@ -42,18 +42,35 @@ test('Today: the day label opens nothing; › shows the next day at once; Today 
     await expect(label).not.toHaveText('Today');
     await expect(page).toHaveURL(/date=/);
 
-    // The calendar icon stands at least 24 px away from the arrow.
-    const pick = (await page.locator('[data-test="day-pick"]').boundingBox())!;
-    const after = (await next.boundingBox())!;
+    // My Jobs has no calendar icon (only the calendar page picks any date); Today brings the day back.
+    await expect(page.locator('[data-test="day-pick"]')).toHaveCount(0);
     const todayButton = page.locator('[data-test="day-today"]');
     await expect(todayButton).toBeVisible();
-    const today = (await todayButton.boundingBox())!;
-    expect(
-        pick.x - Math.max(after.x + after.width, today.x + today.width),
-    ).toBeGreaterThanOrEqual(24);
 
     await todayButton.click();
     await expect(label).toHaveText('Today');
+});
+
+test('My Jobs: "Day | Completed" and "‹ Today ›" on one row, no calendar icon', async ({
+    page,
+}) => {
+    await page.goto('/today');
+    const row = page.locator('[data-test="mine-top-row"]');
+    const tabs = (await row.getByRole('radiogroup').boundingBox())!;
+    const previous = (await page
+        .locator('[data-test="day-previous"]')
+        .boundingBox())!;
+    const next = (await page.locator('[data-test="day-next"]').boundingBox())!;
+    // Same row: the arrows sit level with the Day | Completed switch, to its right, and fit in the screen.
+    expect(
+        Math.abs(previous.y + previous.height / 2 - (tabs.y + tabs.height / 2)),
+    ).toBeLessThan(12);
+    expect(previous.x).toBeGreaterThanOrEqual(tabs.x + tabs.width - 1);
+    expect(next.x + next.width).toBeLessThanOrEqual(390);
+    // No empty space on the right: the › arrow ends at the row's right edge.
+    const rowBox = (await row.boundingBox())!;
+    expect(rowBox.x + rowBox.width - (next.x + next.width)).toBeLessThan(4);
+    await expect(page.locator('[data-test="day-pick"]')).toHaveCount(0);
 });
 
 test('a background read that fails for lack of network shows no "Not saved"', async ({
@@ -151,4 +168,27 @@ test('Invoice for …: "+ Add report" and "Service call" adds $85 with GST, no P
     await expect(report.locator('[data-test="mic-button"]')).toHaveCount(1);
     await expect(report.getByText('Camera')).toBeVisible();
     await expect(report.getByText('Gallery')).toBeVisible();
+});
+
+test('Part window: "+" at Qty keeps the cursor in the field (the keyboard stays up)', async ({
+    page,
+}) => {
+    await page.goto(`/jobs/${fixture.job_id}/invoices/create`);
+    await page.getByRole('button', { name: 'Add item' }).click();
+    await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Part', exact: true })
+        .click();
+    const line = page.locator('[data-test="line-sheet"]');
+    const name = line.getByLabel('Description', { exact: true });
+    await name.click();
+    await name.fill('Drain pump');
+    await expect(name).toBeFocused();
+
+    await line.locator('[data-test="qty-more"]').click();
+    await expect(line.getByLabel('Qty', { exact: true })).toHaveValue('2');
+    await expect(name).toBeFocused();
+    await line.locator('[data-test="qty-less"]').click();
+    await expect(line.getByLabel('Qty', { exact: true })).toHaveValue('1');
+    await expect(name).toBeFocused();
 });

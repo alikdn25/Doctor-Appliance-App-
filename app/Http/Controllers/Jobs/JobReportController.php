@@ -6,6 +6,8 @@ use App\Enums\MessageKind;
 use App\Enums\VisitStatus;
 use App\Http\Controllers\Controller;
 use App\Mail\JobReportMail;
+use App\Messaging\MessageContext;
+use App\Messaging\MessageTemplates;
 use App\Messaging\Messenger;
 use App\Models\BrandAddress;
 use App\Models\Company;
@@ -13,6 +15,7 @@ use App\Models\JobReport;
 use App\Models\ServiceJob;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Maps\Geocoder;
+use App\Support\Messaging\SendTargets;
 use App\Support\PrivateMedia;
 use App\Support\Reports\JobReportPdf;
 use App\Support\Reports\ServiceReport;
@@ -134,38 +137,39 @@ class JobReportController extends Controller
     {
         $job = $report->job()->firstOrFail();
         Gate::authorize('work', $job);
-        $data = $request->validate([
-            'channel' => ['nullable', 'in:email,sms'],
-            'to' => ['nullable', 'string', 'max:255'],
-        ]);
         $job->loadMissing(['customer', 'brand']);
         $company = currentCompany();
 
-        if (($data['channel'] ?? 'email') === 'sms') {
-            $body = __('service_reports.sms_text', [
-                'name' => $job->customer?->first_name ?: ($job->customer?->hasName() ? $job->customer->display_name : ''),
-                'company' => $job->brand?->name ?? $company->name,
-                'url' => route('reports.public', $report->public_token),
-            ]);
-            $body = (string) preg_replace('/^Hi ,\s*/u', 'Hi, ', $body);
-            $message = $messenger->sms(MessageKind::General, $job->customer, $job, $body, $request->user());
-            if ($message->status === 'blocked') {
-                throw ValidationException::withMessages(['channel' => __('service_reports.not_sent', ['reason' => $message->status_reason])]);
-            }
-            $report->forceFill(['sent_at' => now(), 'sent_to' => $message->to])->save();
-            Inertia::flash('toast', ['type' => 'success', 'message' => __('service_reports.sent_sms', ['to' => $message->to])]);
-
-            return back();
+        // Older screens send one channel ("channel" = email | sms) and "to"; the send window sends emails[] and
+        // channels[] (December 5 task).
+        if (! $request->has('channels') && $request->has('channel')) {
+            $request->merge(['channels' => [$request->input('channel') === 'sms' ? 'sms' : 'email']]);
         }
-
-        $email = trim((string) ($data['to'] ?? '')) ?: $job->customer?->primaryEmail()->value('email');
-        if ($email === null || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (! $request->has('emails') && filled($request->input('to')) && $request->input('channel') !== 'sms') {
+            $request->merge(['emails' => [trim((string) $request->input('to'))]]);
+        }
+        if (! $request->has('emails') && ! $request->has('to') && ($primary = $job->customer?->primaryEmail()->value('email'))) {
+            $request->merge(['emails' => [$primary]]);
+        }
+        if (in_array('email', (array) $request->input('channels', ['email']), true) && blank($request->input('emails'))) {
             throw ValidationException::withMessages(['to' => __('service_reports.no_email')]);
         }
 
-        Mail::to($email)->queue(new JobReportMail($report->id, $company->id));
-        $report->forceFill(['sent_at' => now(), 'sent_to' => $email])->save();
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('service_reports.sent_email', ['to' => $email])]);
+        $targets = SendTargets::read($request);
+        $sms = SendTargets::deliver($targets, $job->customer, $job, MessageKind::ReportLink,
+            fn () => MessageTemplates::render($company, MessageKind::ReportLink, [
+                ...MessageContext::for($job->customer, $job),
+                'link' => route('reports.public', $report->public_token),
+            ]),
+            function (array $emails) use ($report, $company) {
+                foreach ($emails as $email) {
+                    Mail::to($email)->queue(new JobReportMail($report->id, $company->id));
+                }
+            },
+            $request->user());
+
+        $report->forceFill(['sent_at' => now(), 'sent_to' => mb_substr(SendTargets::summary($targets['emails'], $sms), 0, 255)])->save();
+        Inertia::flash('toast', SendTargets::toast('service_reports.sent', [], $targets, $sms));
 
         return back();
     }
@@ -264,6 +268,7 @@ class JobReportController extends Controller
             'locations' => self::locations($job),
             'jobPhotos' => ServiceReport::jobPhotos($job),
             'customerEmail' => $job->customer?->primaryEmail()->value('email'),
+            'sendTargets' => SendTargets::for($job->customer),
             'customerPhone' => $job->customer?->primaryPhone()->value('number'),
         ]);
     }

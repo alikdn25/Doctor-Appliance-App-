@@ -1,3 +1,33 @@
+# December 5 — Owner's task: search, parts in lists, send to several emails and by SMS, Completed order, line window (done)
+
+1. **Parts in lists**: checked and covered by tests — Need to order / Waiting for parts jobs stay in Jobs (open), in the
+   day feed (timed and "No time") and in the "Not completed jobs" counters; the status is a label only.
+2. **Search**: every status, deleted too, by name, last name, part of a word, last 4 digits. The phone is compared on
+   its 10 digits (`PhoneNumber::searchDigits` drops a leading "1" of an 11-digit number), so "+16045551234",
+   "16045551234", "(604) 555-1234" and old numbers stored as "6045551234" match each other.
+3. **Customer suggestions**: Book customer looks up by name as it is typed (no magnifier needed; a typed phone wins),
+   the matches show name, phone and address; New job (new customer) shows matches by phone or name, a tap picks the
+   customer.
+4. **Send receipt** (done on December 4) now uses the new send window (5, 6).
+5. / 6. **Send window** (`components/billing/send-targets.tsx`, `Support/Messaging/SendTargets`): invoice, estimate,
+   report, receipt and review request — the customer's emails as ticks (primary ticked), "Add email", channels Email
+   and SMS (both on by default when there is an email / a phone; SMS only in Automatic mode). Each email typed is saved
+   on the customer. SMS from the company number with the link to the online page; invoice and receipt SMS end with a
+   review line (`{review_link}`); the review request SMS uses the new "Review request" template with the tracked link,
+   and its reminder goes by SMS when the request did. New editable templates: Receipt, Service report link, Review
+   request (Messaging settings). The receipt history shows "Receipt sent to SMS +1…" for an SMS.
+6. **Line window**: − / + at Qty and taps outside the fields keep the focus (pointerdown / mousedown preventDefault),
+   so the phone keyboard stays up until Done, ✕ or the keyboard's own key.
+7. **My Jobs / map**: one row "[Day | Completed] ‹ Today ›" with no calendar icon; the calendar keeps its date icon.
+8. **Completed** (My Jobs tab, and Jobs filtered by a closed status) ordered by `closed_at`, last closed first.
+
+- Already done earlier and left as is: 7 (keyboard band), 10 (chip counts), 12 (one mic), 13 (Add part), 14 (window
+  length), 15 (locked email), 16 (sheets), 17 (technician form), 18 (report on Invoice for), 19 (Service call), 20
+  (Not saved). Still without a Service call chip: Take payment of an existing invoice (it has no lines).
+- Tests: `Billing/SendTargetsTest`, `Jobs/PartsSearchCompletedTest` (Pest); `zz-day-arrows-sheets.spec.ts` (My Jobs row,
+  Part window Qty keeps focus). No migrations.
+- Next: deploy; owner checks SMS sending of an invoice and a receipt on a real phone.
+
 # December 4 — Owner's task: fields above the keyboard, Send receipt at any time (done)
 
 1. **Fields and the phone keyboard** (`hooks/use-keyboard-field.ts`, one shared hook): the visible band is measured

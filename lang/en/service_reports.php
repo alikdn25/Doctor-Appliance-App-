@@ -48,6 +48,8 @@ return [
     'send_email' => 'Send by email',
     'send_sms' => 'Send by SMS',
     'email_to' => 'Email',
+    'sent' => 'Report sent to :email.',
+    'send' => 'Send',
     'sent_email' => 'Report emailed to :to.',
     'sent_sms' => 'Report link texted to :to.',
     'not_sent' => 'Report not sent: :reason',

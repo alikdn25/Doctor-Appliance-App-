@@ -2,7 +2,6 @@ import { useForm } from '@inertiajs/react';
 import { Receipt, Send } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
-import { FormField } from '@/components/form-field';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -11,7 +10,16 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import {
+    initialTargets,
+    SendTargets,
+    targetsPayload,
+    targetsReady,
+} from '@/components/billing/send-targets';
+import type {
+    SendTargetsSetup,
+    SendTargetsState,
+} from '@/components/billing/send-targets';
 import { useCompanyTime } from '@/lib/datetime';
 import { useTrans } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -21,6 +29,7 @@ export type ReceiptSetup = {
     url: string;
     email: string;
     sent: { to: string; at: string | null }[];
+    targets?: SendTargetsSetup;
 };
 
 /**
@@ -38,12 +47,15 @@ export function SendReceiptDialog({
 }) {
     const t = useTrans();
     const time = useCompanyTime();
-    const form = useForm({ email: setup.email });
+    const form = useForm({});
+    const [targets, setTargets] = useState<SendTargetsState>(() =>
+        initialTargets(setup.targets, setup.email),
+    );
 
     useEffect(() => {
         if (open) {
             form.clearErrors();
-            form.setData({ email: setup.email });
+            setTargets(initialTargets(setup.targets, setup.email));
         }
         // Reset only when the window opens.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -51,14 +63,12 @@ export function SendReceiptDialog({
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
+        form.transform(() => targetsPayload(targets));
         form.post(setup.url, {
             preserveScroll: true,
             onSuccess: () => onOpenChange(false),
         });
     };
-
-    const typed = form.data.email.trim().toLowerCase();
-    const isNew = typed !== '' && typed !== setup.email.trim().toLowerCase();
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -70,35 +80,17 @@ export function SendReceiptDialog({
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={submit} className="space-y-4">
-                    <FormField
-                        id="receipt-email"
-                        label={t('documents.to')}
-                        hint={
-                            isNew
-                                ? t('documents.receipt.email_saved')
-                                : setup.email
-                                  ? undefined
-                                  : t('documents.no_email')
-                        }
-                        error={form.errors.email}
-                    >
-                        <Input
-                            id="receipt-email"
-                            type="email"
-                            inputMode="email"
-                            autoComplete="email"
-                            value={form.data.email}
-                            onChange={(e) =>
-                                form.setData('email', e.target.value)
-                            }
-                            required
-                            data-test="send-receipt-email"
-                        />
-                    </FormField>
+                    <SendTargets
+                        setup={setup.targets}
+                        value={targets}
+                        onChange={setTargets}
+                        errors={form.errors as Record<string, string>}
+                        idPrefix="receipt"
+                    />
                     <Button
                         type="submit"
                         className="min-h-11 w-full"
-                        disabled={form.processing}
+                        disabled={form.processing || !targetsReady(targets)}
                         data-test="send-receipt-submit"
                     >
                         <Send /> {t('documents.send')}

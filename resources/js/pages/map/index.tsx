@@ -539,7 +539,7 @@ export default function MapPage({
             />
 
             <div className="space-y-3 p-4" data-test="map-page">
-                {/* The day: ‹ day › (plain text), Today, and a separate calendar icon to pick a date. */}
+                {/* The day: ‹ day › (plain text) and Today, as on My Jobs (no calendar icon). */}
                 <DayNav
                     date={date}
                     label={
@@ -549,12 +549,10 @@ export default function MapPage({
                     onPrevious={() => go({ date: shiftDay(date, -1) })}
                     onNext={() => go({ date: shiftDay(date, 1) })}
                     onToday={() => go({ date: today })}
-                    onPick={(picked) => go({ date: picked })}
                     labels={{
                         previous: t('map.previous_day'),
                         next: t('map.next_day'),
                         today: t('map.today'),
-                        pick: t('map.day'),
                     }}
                     labelTestId="map-date"
                 />

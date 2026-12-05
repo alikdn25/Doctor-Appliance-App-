@@ -219,6 +219,8 @@ export default function JobForm({
     );
     const [search, setSearch] = useState('');
     const [results, setResults] = useState<CustomerOption[] | null>(null);
+    // Saved customers matching the new customer's name or phone as it is typed (December 5 task).
+    const [newMatches, setNewMatches] = useState<CustomerOption[]>([]);
     const [searching, setSearching] = useState(false);
     // Edit: the customer's own name and phone, and the address fields, open on request (UX-REDESIGN §7.3).
     const [addressOpen, setAddressOpen] = useState(false);
@@ -434,6 +436,41 @@ export default function JobForm({
             controller.abort();
         };
     }, [search]);
+
+    // Matches for a new customer: the phone from 3 digits, else the name from 2 letters; a tap uses that customer.
+    const ncDigits = data.new_customer.phone.replace(/\D/g, '');
+    const ncName =
+        `${data.new_customer.first_name} ${data.new_customer.last_name}`.trim();
+    useEffect(() => {
+        setNewMatches([]);
+        if (!data.new_customer_mode) return;
+        const byPhone = ncDigits.length >= 3;
+        if (!byPhone && ncName.length < 2) return;
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+            fetch(
+                lookup({
+                    query: byPhone
+                        ? { search: ncDigits, by: 'phone' }
+                        : { search: ncName },
+                }).url,
+                {
+                    headers: { Accept: 'application/json' },
+                    signal: controller.signal,
+                },
+            )
+                .then((r) => (r.ok ? r.json() : { customers: [] }))
+                .then((json: { customers: CustomerOption[] }) =>
+                    setNewMatches(json.customers),
+                )
+                .catch(() => undefined);
+        }, 300);
+
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [ncDigits, ncName, data.new_customer_mode]);
 
     // Duplicate warning for a new customer's phone (never blocks saving).
     const newPhone = data.new_customer.phone;
@@ -785,6 +822,39 @@ export default function JobForm({
                                 )}
                             </div>
 
+                            {newMatches.length > 0 && (
+                                <ul
+                                    className="divide-y rounded-md border"
+                                    data-test="new-customer-matches"
+                                >
+                                    {newMatches.map((c) => (
+                                        <li key={c.id}>
+                                            <button
+                                                type="button"
+                                                className="flex min-h-12 w-full flex-col items-start px-3 py-2 text-left hover:bg-muted/50"
+                                                onClick={() =>
+                                                    chooseCustomer(c)
+                                                }
+                                            >
+                                                <span className="font-medium">
+                                                    {c.display_name}
+                                                </span>
+                                                <span className="text-xs text-muted-foreground">
+                                                    {[
+                                                        c.phone &&
+                                                            phoneText(c.phone),
+                                                        c.properties[0]
+                                                            ?.full_address,
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(' · ')}
+                                                </span>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+
                             <FormField
                                 id="nc-notes"
                                 label={t('customers.fields.notes')}
@@ -948,7 +1018,8 @@ export default function JobForm({
                                                 </span>
                                                 <span className="text-xs text-muted-foreground">
                                                     {[
-                                                        c.phone,
+                                                        c.phone &&
+                                                            phoneText(c.phone),
                                                         c.properties[0]
                                                             ?.full_address,
                                                     ]

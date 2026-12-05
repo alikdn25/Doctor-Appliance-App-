@@ -1,7 +1,17 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Download, FileText, Mail, MessageSquare, Trash2 } from 'lucide-react';
+import { Download, FileText, Send, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import {
+    initialTargets,
+    SendTargets,
+    targetsPayload,
+    targetsReady,
+} from '@/components/billing/send-targets';
+import type {
+    SendTargetsSetup,
+    SendTargetsState,
+} from '@/components/billing/send-targets';
 import { FormField } from '@/components/form-field';
 import { ReportPhotos, ReportText } from '@/components/reports/report-editor';
 import type {
@@ -52,7 +62,7 @@ export default function ReportForm({
     locations,
     jobPhotos: initialJobPhotos,
     customerEmail,
-    customerPhone,
+    sendTargets,
 }: {
     job: { id: number; number: number; url: string };
     report: Saved;
@@ -61,6 +71,7 @@ export default function ReportForm({
     jobPhotos: JobPhotoOption[];
     customerEmail: string | null;
     customerPhone: string | null;
+    sendTargets?: SendTargetsSetup;
 }) {
     const t = useTrans();
     const time = useCompanyTime();
@@ -72,8 +83,11 @@ export default function ReportForm({
     const [jobPhotos, setJobPhotos] = useState(initialJobPhotos);
     const canvas = useRef<HTMLCanvasElement | null>(null);
     const [signed, setSigned] = useState(false);
-    const [email, setEmail] = useState(customerEmail ?? '');
-    const [sending, setSending] = useState<null | 'email' | 'sms'>(null);
+    const [targets, setTargets] = useState<SendTargetsState>(() =>
+        initialTargets(sendTargets, customerEmail ?? ''),
+    );
+    const [sendErrors, setSendErrors] = useState<Record<string, string>>({});
+    const [sending, setSending] = useState(false);
     const data = form.data;
 
     const submit = (event?: FormEvent) => {
@@ -100,14 +114,16 @@ export default function ReportForm({
         else form.post(`/jobs/${job.id}/reports`, options);
     };
 
-    const send = (channel: 'email' | 'sms') => {
+    // To the ticked emails and / or by SMS (December 5 task).
+    const send = () => {
         if (!report) return;
-        setSending(channel);
-        router.post(
-            `/job-reports/${report.id}/send`,
-            { channel, to: channel === 'email' ? email : null },
-            { preserveScroll: true, onFinish: () => setSending(null) },
-        );
+        setSending(true);
+        setSendErrors({});
+        router.post(`/job-reports/${report.id}/send`, targetsPayload(targets), {
+            preserveScroll: true,
+            onError: (errors) => setSendErrors(errors),
+            onFinish: () => setSending(false),
+        });
     };
 
     const field = (
@@ -321,39 +337,26 @@ export default function ReportForm({
                                 </a>
                             </Button>
                         </div>
-                        <FormField
-                            id="report-email"
-                            label={t('service_reports.email_to')}
-                            error={(form.errors as Record<string, string>).to}
+                        <SendTargets
+                            setup={sendTargets}
+                            value={targets}
+                            onChange={setTargets}
+                            errors={{
+                                ...sendErrors,
+                                emails: sendErrors.emails ?? sendErrors.to,
+                            }}
+                            idPrefix="report"
+                        />
+                        <Button
+                            type="button"
+                            className="min-h-11 w-full"
+                            loading={sending}
+                            disabled={!targetsReady(targets)}
+                            onClick={send}
+                            data-test="report-send-submit"
                         >
-                            <Input
-                                id="report-email"
-                                type="email"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                            />
-                        </FormField>
-                        <div className="grid grid-cols-2 gap-2">
-                            <Button
-                                type="button"
-                                loading={sending === 'email'}
-                                onClick={() => send('email')}
-                                data-test="report-send-email"
-                            >
-                                <Mail /> {t('service_reports.send_email')}
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                loading={sending === 'sms'}
-                                disabled={!customerPhone}
-                                onClick={() => send('sms')}
-                                data-test="report-send-sms"
-                            >
-                                <MessageSquare />{' '}
-                                {t('service_reports.send_sms')}
-                            </Button>
-                        </div>
+                            <Send /> {t('service_reports.send')}
+                        </Button>
                         <Button
                             type="button"
                             variant="ghost"

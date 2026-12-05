@@ -14,6 +14,7 @@ use App\Models\Service;
 use App\Models\ServiceJob;
 use App\Models\TaxRate;
 use App\Support\Jobs\JobPresenter;
+use App\Support\Messaging\SendTargets;
 use App\Support\Payments\ReceiptSender;
 use App\Support\Reports\ServiceReport;
 use Carbon\CarbonImmutable;
@@ -325,6 +326,8 @@ class BillingPresenter
             'sent_to' => $document->sent_to,
             'viewed_at' => JobPresenter::iso($document->viewed_at),
             'email' => $document->customer?->primaryEmail?->email ?? '',
+            // The send window (December 5 task): the customer's emails as ticks, Email and SMS channels.
+            'targets' => SendTargets::for($document->customer),
             'message' => SendDocument::defaultMessage($document),
         ];
     }

@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Support\Billing\Money;
 use App\Support\Billing\PublicDocument;
 use App\Support\Jobs\JobPresenter;
+use App\Support\Messaging\SendTargets;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -138,6 +139,8 @@ class MessagingPresenter
             'number' => $document->number,
             'amount' => Money::format($invoice ? $document->balance : $document->total, $document->currency, $company->locale),
             'link' => PublicDocument::url($document),
+            // The invoice SMS asks for a review too (December 5 task); the line goes when there is no review link.
+            'review_link' => $invoice ? SendTargets::reviewLink($document->job) : null,
         ]);
     }
 

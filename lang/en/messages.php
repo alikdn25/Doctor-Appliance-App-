@@ -90,6 +90,14 @@ return [
         'clarifying' => 'Clarifying questions',
         'handoff' => 'Handed to technician',
         'receipt' => 'Receipt',
+        'report_link' => 'Service report link',
+    ],
+
+    // Names on the Messaging settings page of the texts that go by SMS only.
+    'template_labels' => [
+        'receipt' => 'Receipt (SMS)',
+        'report_link' => 'Service report link (SMS)',
+        'review_request' => 'Review request (SMS)',
     ],
 
     // Default texts (English). Companies edit their own in Messaging settings. Placeholders in {braces}.
@@ -100,10 +108,13 @@ return [
         'on_my_way_eta' => 'Hi {customer_first_name}, {tech_name} from {brand} here. On my way, ETA about {eta_minutes} min.',
         'estimate_link' => 'Hi {customer_first_name}, here is your estimate {number} from {brand} for {amount}: {link}',
         'estimate_followup' => 'Hi {customer_first_name}, would you like to proceed with estimate {number} from {brand} for {amount}? You can review it here: {link}',
-        'invoice_link' => 'Hi {customer_first_name}, here is your invoice {number} from {brand}. Balance due: {amount}. View and pay online: {link}',
+        'invoice_link' => "Hi {customer_first_name}, here is your invoice {number} from {brand}. Balance due: {amount}. View and pay online: {link}\nHappy with our work? Please leave us a Google review: {review_link}",
+        'receipt' => "Hi {customer_first_name}, thank you for your payment of {amount} to {brand}. Your receipt: {link}\nHappy with our work? Please leave us a Google review: {review_link}",
+        'report_link' => 'Hi {customer_first_name}, here is your service report from {brand}: {link}',
+        'review_request' => 'Hi {customer_first_name}, thank you for choosing {brand}! Would you mind leaving us a quick Google review? {review_link}',
         'general' => 'Hi {customer_first_name}, this is {tech_name} from {brand}. ',
     ],
-    'placeholders' => 'Placeholders: {customer_first_name}, {customer_name}, {brand}, {company}, {tech_name}, {visit_date}, {arrival_window}, {eta_minutes}, {address}, {number}, {amount}, {link}. Leave a text empty to use the default.',
+    'placeholders' => 'Placeholders: {customer_first_name}, {customer_name}, {brand}, {company}, {tech_name}, {visit_date}, {arrival_window}, {eta_minutes}, {address}, {number}, {amount}, {link}, {review_link}. Leave a text empty to use the default.',
     'templates_title' => 'Message templates',
     'templates_saved' => 'Messaging settings saved.',
 

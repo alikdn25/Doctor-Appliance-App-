@@ -31,11 +31,14 @@ class MessageTemplates
         $template = self::template($company, $kind);
 
         // A job without an address: the line that holds the address is left out ("Address: " with nothing after it).
-        if (array_key_exists('address', $variables) && blank($variables['address'])) {
-            $template = implode("\n", array_filter(
-                preg_split('/\R/u', $template) ?: [],
-                fn (string $line) => ! str_contains($line, '{address}'),
-            ));
+        // Same for the review line of an invoice or receipt SMS when no Google location has a review link.
+        foreach (['address', 'review_link'] as $optional) {
+            if (array_key_exists($optional, $variables) && blank($variables[$optional])) {
+                $template = implode("\n", array_filter(
+                    preg_split('/\R/u', $template) ?: [],
+                    fn (string $line) => ! str_contains($line, '{'.$optional.'}'),
+                ));
+            }
         }
 
         // Collapse spaces left by empty placeholders.
@@ -51,7 +54,10 @@ class MessageTemplates
     {
         return array_map(fn (MessageKind $kind) => [
             'kind' => $kind->value,
-            'label' => $kind->label(),
+            // The texts that only go by SMS say so (December 5 task).
+            'label' => __("messages.template_labels.{$kind->value}") !== "messages.template_labels.{$kind->value}"
+                ? (string) __("messages.template_labels.{$kind->value}")
+                : $kind->label(),
             'text' => (string) ($company->message_templates[$kind->value] ?? ''),
             'default' => (string) __("messages.templates.{$kind->value}"),
         ], MessageKind::templated());
