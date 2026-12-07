@@ -21,6 +21,7 @@ use App\Models\JobPhoto;
 use App\Models\JobVisit;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Maps\DistanceMatrix;
+use App\Support\PhoneNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,12 +59,16 @@ class VisitActionController extends Controller
             // The text opened in the technician's messages app is recorded in the same request as the status
             // change: two requests at once made the browser drop the status change.
             if ($phoneText !== null) {
-                $job = $visit->job()->with('customer')->firstOrFail();
-                $messenger->openedOnPhone(MessageKind::OnMyWay, $job->customer, $job, $phoneText['to'], $phoneText['body'], $request->user());
+                $job = $visit->job()->with(['customer', 'property'])->firstOrFail();
+                $opened = $messenger->openedOnPhone(MessageKind::OnMyWay, $job->customer, $job, $phoneText['to'], $phoneText['body'], $request->user());
+                if (PhoneNumber::normalize($phoneText['to']) === Messenger::tenantPhone($job)) {
+                    $opened->forceFill(['to_tenant' => true])->save();
+                }
             }
         } else {
             $job = $visit->job()->with(['customer', 'brand', 'property'])->firstOrFail();
-            $context = MessageContext::for($job->customer, $job, $visit, $request->user());
+            // To the tenant of the address when there is one (December 7 task), else to the customer.
+            $context = MessageContext::forSite($job, $visit, $request->user());
             // The drive time from where the technician is now to the job (Google, the app's maps key); without an
             // address or a position the text goes without it.
             $address = $job->property?->hasAddress() ? $job->property->fullAddress() : '';
@@ -73,7 +78,7 @@ class VisitActionController extends Controller
             $body = $minutes !== null
                 ? MessageTemplates::render(currentCompany(), MessageKind::OnMyWayEta, [...$context, 'eta_minutes' => (string) $minutes])
                 : MessageTemplates::render(currentCompany(), MessageKind::OnMyWay, $context);
-            $messenger->send($minutes !== null ? MessageKind::OnMyWayEta : MessageKind::OnMyWay, $job->customer, $job, $body, $request->user(),
+            $messenger->sendToSite($minutes !== null ? MessageKind::OnMyWayEta : MessageKind::OnMyWay, $job, $body, $request->user(),
                 __('messages.email_subject.on_my_way', ['brand' => $job->brand?->name ?? currentCompany()->name]));
         }
 

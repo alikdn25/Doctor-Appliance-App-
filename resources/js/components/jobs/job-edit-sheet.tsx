@@ -9,6 +9,8 @@ import {
 } from '@/components/customers/address-entry';
 import type { AddressData } from '@/components/customers/address-entry';
 import { FormField } from '@/components/form-field';
+import { TenantFields, tenantOf } from '@/components/jobs/tenant-fields';
+import type { SavedTenant, TenantValue } from '@/components/jobs/tenant-fields';
 import type { Assignable } from '@/components/jobs/types';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -75,6 +77,7 @@ export function JobEditSheet({
     removableVisitId = null,
     contact,
     focusQuickEdit = false,
+    tenant = null,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -104,6 +107,8 @@ export function JobEditSheet({
     };
     /** Opened by "Edit by voice": the cursor goes to Quick edit. */
     focusQuickEdit?: boolean;
+    /** The tenant saved at the job's address (December 7 task). */
+    tenant?: SavedTenant;
 }) {
     const t = useTrans();
     const { auth } = usePage().props;
@@ -126,6 +131,14 @@ export function JobEditSheet({
     });
     const [form, setForm] = useState<Form>(initial);
     const [address, setAddress] = useState<AddressData>(emptyAddress(country));
+    const [occupant, setOccupant] = useState<TenantValue>(() =>
+        tenantOf(tenant, country),
+    );
+    const [occupantChanged, setOccupantChanged] = useState(false);
+    const changeOccupant = (patch: Partial<TenantValue>) => {
+        setOccupant((o) => ({ ...o, ...patch }));
+        setOccupantChanged(true);
+    };
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
     const [quick, setQuick] = useState('');
@@ -144,6 +157,8 @@ export function JobEditSheet({
         if (open) {
             setForm(initial());
             setAddress(emptyAddress(country));
+            setOccupant(tenantOf(tenant, country));
+            setOccupantChanged(false);
             setErrors({});
             setQuick('');
             setQuickNote(null);
@@ -275,6 +290,8 @@ export function JobEditSheet({
                 end_time: form.end_time,
             });
         }
+        // The tenant goes only when changed here (kept with the address).
+        if (occupantChanged) data.occupant = occupant;
         if (technicians !== null) {
             data.technician_id =
                 form.technician_id === '' ? null : Number(form.technician_id);
@@ -478,6 +495,15 @@ export function JobEditSheet({
                             }
                         />
                     )}
+                    <div className="flex flex-col">
+                        <TenantFields
+                            id="edit-tenant"
+                            value={occupant}
+                            onChange={changeOccupant}
+                            errors={errors}
+                            country={country}
+                        />
+                    </div>
 
                     <fieldset className="space-y-2">
                         <legend className="text-sm font-medium">

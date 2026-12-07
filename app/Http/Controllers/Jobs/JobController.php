@@ -890,6 +890,11 @@ class JobController extends Controller
                 $job->property()->first()?->fill($address)->save();
             }
 
+            // The tenant of the job's address: changed or removed here, kept with the address for the next booking.
+            if (($occupant = $request->occupant()) !== null) {
+                $job->property()->first()?->fill($occupant)->save();
+            }
+
             // "+ Add part" on the edit form: the parts already on the job are shown and can be changed.
             if ($request->sendsParts()) {
                 JobParts::sync($job, $request->bookingParts(), $request->user());
@@ -1068,6 +1073,7 @@ class JobController extends Controller
                 'occupant' => [
                     'name' => $p->site_contact_name,
                     'phone' => $p->site_contact_phone,
+                    'email' => $p->site_contact_email,
                     'access_notes' => $p->access_notes,
                 ],
                 'label' => $p->label,

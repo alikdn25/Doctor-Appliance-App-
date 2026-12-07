@@ -45,10 +45,11 @@ class SendVisitReminders extends Command
                     ->whereHas('job', fn ($q) => $q->whereNotIn('status', [JobStatus::Cancelled->value, JobStatus::OnHold->value, JobStatus::Draft->value]))
                     ->each(function (JobVisit $visit) use ($messenger) {
                         $job = $visit->job;
+                        // To the tenant of the address when there is one (December 7 task), else to the customer.
                         $body = MessageTemplates::render(currentCompany(), MessageKind::VisitReminder,
-                            MessageContext::for($job->customer, $job, $visit, $visit->assignees->first()));
+                            MessageContext::forSite($job, $visit, $visit->assignees->first()));
 
-                        $messenger->send(MessageKind::VisitReminder, $job->customer, $job, $body, null,
+                        $messenger->sendToSite(MessageKind::VisitReminder, $job, $body, null,
                             __('messages.email_subject.visit_reminder', ['brand' => $job->brand?->name ?? currentCompany()->name]));
                         $visit->forceFill(['reminder_sent_at' => now()])->save();
                     });

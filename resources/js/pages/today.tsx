@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import {
     Banknote,
     CalendarDays,
@@ -8,6 +8,7 @@ import {
     Package,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { TenantLine } from '@/components/jobs/tenant-fields';
 import { ScreenHeader } from '@/components/screen-header';
 import { useCompanyTime } from '@/lib/datetime';
 import { useTrans } from '@/lib/i18n';
@@ -47,6 +48,8 @@ type Summary = {
         address: string | null;
         /** "Unit 204 · Buzzer 1234" next to the address (December 3 task). */
         access?: string | null;
+        /** The tenant of the address (December 7 task). */
+        tenant?: { name: string | null; phone: string | null } | null;
         start: string;
         end: string;
         technicians: string[];
@@ -99,6 +102,7 @@ function Block({
 export default function Today({ summary }: { summary: Summary }) {
     const t = useTrans();
     const time = useCompanyTime();
+    const country = usePage().props.auth.company?.country ?? 'US';
     const empty = (
         <p className="px-4 py-3 text-sm text-muted-foreground">
             {t('automation.today.nothing')}
@@ -242,6 +246,10 @@ export default function Today({ summary }: { summary: Summary }) {
                                                     </b>
                                                 )}
                                             </span>
+                                            <TenantLine
+                                                tenant={job.tenant}
+                                                country={country}
+                                            />
                                             {job.technicians.length > 0 && (
                                                 <span className="block text-xs text-muted-foreground">
                                                     {job.technicians.join(', ')}

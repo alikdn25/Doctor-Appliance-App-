@@ -1,3 +1,24 @@
+# December 7 — Owner's task: tenant on the booking, unit-dash addresses, exact time in Quick booking (done)
+
+1. **Tenant** (`components/jobs/tenant-fields.tsx`): "+ Add tenant" under the job address in Quick booking / Book
+   customer, New job, job editing and the edit sheet; Name, Phone, Email (new `properties.site_contact_email`), Access
+   note. Kept on the landlord's property and filled in on the next booking there. Cards (Today, My Jobs, job page):
+   "Tenant: name · phone"; Call rings the tenant, "Call landlord" the customer. `Messenger::sendToSite` sends On my way
+   and reminders to the tenant; the booking confirmation also texts the tenant (no cancellation policy); documents go
+   only to the landlord. Search by tenant name / phone / last 4. Incoming SMS from a tenant joins the job, labelled
+   "Tenant of X" (new `messages.to_tenant`). AI (Quick booking, Paste from message, assistant, photo, SMS) has
+   tenant fields and the landlord/tenant rule.
+2. **Unit addresses** (`Support/Locale/UnitAddress`): "67-9715 161 St" and the other formats split into unit + street
+   on save and before/after the AI; the AI answer is corrected in code; shown "67-9715 161 St, Surrey" in US/CA
+   (`config/countries.php` `unit => dash`). Saved addresses are not rewritten.
+3. **Exact time** (`Support/Jobs/SpokenTime`): the named time is kept (end +2 h); no time → "No time". Removed the
+   substitution of the first window in `quick-book.tsx` and the dropping of a start without an end in the parser.
+   Same in Edit by voice, SMS actions and assistant reschedule.
+
+- Tests: `Jobs/TenantAddressTimeTest` (Pest), `zy-booking-customer.spec.ts` updated.
+- Migration: `2026_12_07_000100_add_tenant_email_and_tenant_messages` (two nullable / default columns).
+- Next: deploy + migrate; owner checks a tenant booking with real SMS.
+
 # December 5 — Owner's task: search, parts in lists, send to several emails and by SMS, Completed order, line window (done)
 
 1. **Parts in lists**: checked and covered by tests — Need to order / Waiting for parts jobs stay in Jobs (open), in the

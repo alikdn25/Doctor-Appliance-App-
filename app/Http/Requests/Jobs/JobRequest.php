@@ -255,11 +255,12 @@ class JobRequest extends FormRequest
                 'new_property' => ['array'],
                 ...PropertyRequest::addressRules('new_property.', $address),
             ] : []),
-            // "Job is not at the customer's address / someone else lives there": the occupant of the job's address.
+            // "Tenant / On-site contact" (December 7 task): the tenant of the job's address, kept with the address.
             'occupant' => ['nullable', 'array'],
             'occupant.enabled' => ['boolean'],
             'occupant.name' => ['nullable', 'string', 'max:255'],
             'occupant.phone' => ['nullable', 'string', 'max:32'],
+            'occupant.email' => ['nullable', 'string', 'email', 'max:255'],
             'occupant.access_notes' => ['nullable', 'string', 'max:2000'],
             // The payer's billing address (empty = the same as the primary address).
             ...(is_array($this->input('billing')) ? CustomerRequest::billingRules('billing.') : []),
@@ -321,6 +322,7 @@ class JobRequest extends FormRequest
             'new_customer.email' => __('customers.fields.email'),
             'new_appliances.*.type' => __('appliances.fields.type'),
             'occupant.phone' => __('properties.fields.occupant_phone'),
+            'occupant.email' => __('properties.fields.occupant_email'),
             'billing.line1' => __('customers.fields.billing_address'),
             'billing.city' => __('properties.fields.city'),
             ...PropertyRequest::addressAttributes('new_customer.property.'),
@@ -448,14 +450,14 @@ class JobRequest extends FormRequest
     }
 
     /**
-     * Occupant fields for the job's address: filled when the switch is on, cleared when it was turned off, null when
-     * the form did not send it.
+     * Tenant fields for the job's address (new job and edit): filled when the tenant block is open, cleared when it was
+     * removed, null when the form did not send it.
      *
-     * @return array{site_contact_name: ?string, site_contact_phone: ?string, access_notes?: ?string}|null
+     * @return array{site_contact_name: ?string, site_contact_phone: ?string, site_contact_email: ?string, access_notes?: ?string}|null
      */
     public function occupant(): ?array
     {
-        if (! $this->creating() || ! is_array($this->validated('occupant'))) {
+        if (! is_array($this->validated('occupant'))) {
             return null;
         }
 
@@ -463,12 +465,13 @@ class JobRequest extends FormRequest
         $clean = fn (?string $value) => filled($value) ? trim($value) : null;
 
         if (! ($data['enabled'] ?? false)) {
-            return ['site_contact_name' => null, 'site_contact_phone' => null];
+            return ['site_contact_name' => null, 'site_contact_phone' => null, 'site_contact_email' => null];
         }
 
         return [
             'site_contact_name' => $clean($data['name'] ?? null),
             'site_contact_phone' => $clean($data['phone'] ?? null),
+            'site_contact_email' => $clean($data['email'] ?? null),
             'access_notes' => $clean($data['access_notes'] ?? null),
         ];
     }

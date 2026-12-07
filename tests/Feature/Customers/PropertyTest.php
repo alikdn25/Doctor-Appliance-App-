@@ -39,7 +39,7 @@ test('a property can be added to a customer; the first one becomes primary', fun
         ->and($property->company_id)->toBe($this->company->id)
         ->and($property->is_primary)->toBeTrue()
         ->and($property->site_contact_name)->toBe('Sam Tenant')
-        ->and($property->fullAddress())->toBe('Unit 204, 4120 Main St, Vancouver, BC V5V 3P6');
+        ->and($property->fullAddress())->toBe('204-4120 Main St, Vancouver, BC V5V 3P6');
 });
 
 test('marking another property as primary moves the flag', function () {

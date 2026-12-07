@@ -4,6 +4,7 @@ namespace App\Services\AI;
 
 use App\Models\Company;
 use App\Models\User;
+use App\Support\Jobs\SpokenTime;
 use App\Support\Locale\RelativeDate;
 use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
@@ -39,7 +40,7 @@ class BookingEditor
             effort: 'low',
         )->json();
 
-        return self::normalize($raw, $technicians, $company);
+        return self::normalize($raw, $technicians, $company, $text);
     }
 
     /**
@@ -83,7 +84,9 @@ class BookingEditor
             - date: YYYY-MM-DD when sure, otherwise the words said ("tomorrow", "thursday"). Today is {$today}
               (time zone {$company->timezone}).
             - arrival: "arrival" in changed_fields with arrival_start/arrival_end (HH:MM, 24 h) for a new time or window;
-              the company's windows are {$windows}; arrival_now = true for "now / right away".
+              the company's windows are {$windows}; an exact time said ("7:45", "8 PM", "at 3") is kept exactly, never moved to
+              a window; arrival_end "" when no end is said; without AM/PM an hour of 1-6 is the afternoon;
+              arrival_now = true for "now / right away".
             - technician: one of these names exactly: {$people}.
             - address: the full new street address as said.
             - problem: appliance and what is wrong ("Dryer not heating").
@@ -97,9 +100,14 @@ class BookingEditor
      * @param  list<array{id: int, name: string}>  $technicians
      * @return array<string, mixed>
      */
-    private static function normalize(array $raw, array $technicians, Company $company): array
+    private static function normalize(array $raw, array $technicians, Company $company, string $text = ''): array
     {
         $fields = array_values(array_intersect(self::FIELDS, array_filter((array) ($raw['changed_fields'] ?? []), 'is_string')));
+        // An exact time said ("at 7:45", "8 PM") is kept as said, never moved to a window.
+        $spoken = SpokenTime::find($text);
+        if ($spoken !== null && ! in_array('arrival', $fields, true)) {
+            $fields[] = 'arrival';
+        }
         $string = fn (string $key, int $max = 255) => is_string($raw[$key] ?? null) && trim($raw[$key]) !== '' ? mb_substr(trim($raw[$key]), 0, $max) : null;
         $time = fn (string $key) => is_string($raw[$key] ?? null) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $raw[$key]) === 1 ? $raw[$key] : null;
         $changes = [];
@@ -116,10 +124,14 @@ class BookingEditor
                         $now = CarbonImmutable::now($company->timezone);
                         $start = $now->setTime($now->hour, intdiv($now->minute, 15) * 15)->addMinutes(15);
                         $changes += ['date' => $now->toDateString(), 'start_time' => $start->format('H:i'), 'end_time' => $start->addHours(2)->format('H:i'), 'now' => true];
+                    } elseif ($spoken !== null) {
+                        $end = $time('arrival_end');
+                        $changes['start_time'] = $spoken['start'];
+                        $changes['end_time'] = $time('arrival_start') === $spoken['start'] && $end !== null && $end > $spoken['start'] ? $end : $spoken['end'];
                     } elseif (($start = $time('arrival_start')) !== null) {
                         $end = $time('arrival_end');
                         $changes['start_time'] = $start;
-                        $changes['end_time'] = $end !== null && $end > $start ? $end : CarbonImmutable::createFromFormat('H:i', $start)->addHours(2)->format('H:i');
+                        $changes['end_time'] = $end !== null && $end > $start ? $end : SpokenTime::plus($start);
                     }
                     break;
                 case 'technician':

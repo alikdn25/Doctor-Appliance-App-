@@ -11,6 +11,7 @@ use App\Messaging\SmsInbox;
 use App\Messaging\SmsThreads;
 use App\Models\Customer;
 use App\Models\Message;
+use App\Models\ServiceJob;
 use App\Services\AI\AiUnavailable;
 use App\Services\AI\Sms\Translator;
 use Illuminate\Http\JsonResponse;
@@ -133,9 +134,14 @@ class SmsInboxController extends Controller
             && ($recipient === null || ! Customer::query()->whereKey($recipient->customer_id)->ownedBySales($request->user())->exists())) {
             abort(403);
         }
+        $tenant = $recipient === null ? SmsInbox::tenantOf($data['phone']) : null;
         if ($recipient !== null) {
             $message = $messenger->sms(MessageKind::General, $recipient->customer,
                 $inbox->job($request->user(), $data['phone'], $recipient), $body, $request->user(), recipient: $recipient);
+        } elseif ($tenant !== null) {
+            // The tenant of a customer's address: on the landlord and the job, marked as the tenant's.
+            $job = $tenant['job'] !== null && ServiceJob::query()->visibleTo($request->user())->whereKey($tenant['job']->id)->exists() ? $tenant['job'] : null;
+            $message = $messenger->smsToTenant(MessageKind::General, $tenant['customer'], $job, $data['phone'], $body, $request->user());
         } elseif ($inbox->unlinked($request->user(), $data['phone'])) {
             $message = $messenger->smsToNumber($data['phone'], $body, $request->user());
         } else {

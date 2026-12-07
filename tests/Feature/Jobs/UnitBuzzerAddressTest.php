@@ -28,7 +28,9 @@ beforeEach(function () {
 test('Navigate gets only the house number, street, city and region: no unit or buzzer', function () {
     inCompany($this->company, function () {
         expect($this->property->navAddress())->toBe('123 Main St, Surrey, BC')
-            ->and($this->property->accessLine())->toBe('Unit 204 · Buzzer 7788')
+            // In Canada the unit is written into the address ("204-123 Main St"): only the buzzer beside it.
+            ->and($this->property->accessLine())->toBe('Buzzer 7788')
+            ->and($this->property->fullAddress())->toBe('204-123 Main St, Surrey, BC V3T 1A1')
             ->and($this->property->streetAddress())->not->toContain('204');
     });
 
@@ -38,7 +40,7 @@ test('Navigate gets only the house number, street, city and region: no unit or b
         ->where('job.property.unit', '204'));
 });
 
-test('My Jobs and Today show "Unit · Buzzer" next to an address without the unit, and map links without them', function () {
+test('My Jobs and Today show the address as "204-123 Main St" with the buzzer next to it, and map links without the unit', function () {
     $start = CarbonImmutable::now('America/Vancouver')->setTime(10, 0);
     inCompany($this->company, function () use ($start) {
         $visit = JobVisit::factory()->for($this->job, 'job')->create([
@@ -48,11 +50,11 @@ test('My Jobs and Today show "Unit · Buzzer" next to an address without the uni
     });
 
     $this->get(route('jobs.mine'))->assertInertia(fn (Assert $page) => $page
-        ->where('visits.0.job.access', 'Unit 204 · Buzzer 7788')
+        ->where('visits.0.job.access', 'Buzzer 7788')
         ->where('visits.0.job.nav_address', '123 Main St, Surrey, BC')
-        ->where('visits.0.job.address', fn (string $a) => ! str_contains($a, '204') && str_contains($a, '123 Main St')));
+        ->where('visits.0.job.address', '204-123 Main St, Surrey, BC V3T 1A1'));
 
     $this->get(route('today'))->assertInertia(fn (Assert $page) => $page
-        ->where('summary.jobs.0.access', 'Unit 204 · Buzzer 7788')
+        ->where('summary.jobs.0.access', 'Buzzer 7788')
         ->where('summary.jobs.0.nav_address', '123 Main St, Surrey, BC'));
 });

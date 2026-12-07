@@ -53,6 +53,86 @@ class Messenger
     }
 
     /**
+     * The tenant's phone at the job's address (E.164), or null when the address has no tenant phone.
+     */
+    public static function tenantPhone(?ServiceJob $job): ?string
+    {
+        $job?->loadMissing('property');
+        $phone = $job?->property?->site_contact_phone;
+
+        return filled($phone) ? (string) $phone : null;
+    }
+
+    /**
+     * On my way and the visit reminder (December 7 task): to the tenant of the job's address by SMS when there is
+     * one (by email when the tenant has only an email, or the SMS cannot go and the tenant has one); without a tenant
+     * to the customer, as before.
+     */
+    public function sendToSite(MessageKind $kind, ServiceJob $job, string $body, ?User $user = null, ?string $emailSubject = null): Message
+    {
+        $job->loadMissing(['customer', 'property']);
+        $phone = self::tenantPhone($job);
+        $email = filled($job->property?->site_contact_email) ? (string) $job->property->site_contact_email : null;
+
+        if ($phone === null && $email === null) {
+            return $this->send($kind, $job->customer, $job, $body, $user, $emailSubject);
+        }
+
+        if ($phone !== null && currentCompany()->sms_mode === SmsMode::Automatic) {
+            $sms = $this->smsToTenant($kind, $job->customer, $job, $phone, $body, $user);
+            if ($sms->status !== 'blocked' || $email === null) {
+                return $sms;
+            }
+        }
+
+        if ($email !== null) {
+            $message = $this->emailToAddress($kind, $job->customer, $job, $email, $body, $user, $emailSubject);
+            $message->forceFill(['to_tenant' => true])->save();
+
+            return $message;
+        }
+
+        // A tenant with a phone only, and SMS not automatic: the customer gets it by email, as before.
+        return $this->send($kind, $job->customer, $job, $body, $user, $emailSubject);
+    }
+
+    /**
+     * An SMS to the tenant of the job's address. The message stays on the customer (the landlord who pays) and the
+     * job, marked as the tenant's; the number's own STOP / START decides the opt-out.
+     */
+    public function smsToTenant(MessageKind $kind, Customer $customer, ?ServiceJob $job, string $phone, string $body, ?User $user = null, bool $afterCommit = false): Message
+    {
+        $company = currentCompany();
+        $account = SmsAccount::query()->first();
+        $reason = $this->numberBlockedReason($phone);
+
+        $message = Message::query()->create([
+            'customer_id' => $customer->id,
+            'service_job_id' => $job?->id,
+            'direction' => Message::OUTBOUND,
+            'channel' => Message::SMS,
+            'kind' => $kind,
+            'to' => $phone,
+            'from' => $account?->phone_number,
+            'body' => $body,
+            'status' => $reason === null ? 'scheduled' : 'blocked',
+            'status_reason' => $reason,
+            'send_after' => $reason === null ? QuietHours::nextAllowed($company) : null,
+            'user_id' => $user?->id,
+            'to_tenant' => true,
+        ]);
+
+        if ($reason === null) {
+            $dispatch = DeliverSmsMessage::dispatch($message->id, $company->id)->delay($message->send_after);
+            if ($afterCommit) {
+                $dispatch->afterCommit();
+            }
+        }
+
+        return $message;
+    }
+
+    /**
      * An SMS through the platform provider, or a "not sent" record saying why.
      */
     public function sms(MessageKind $kind, Customer $customer, ?ServiceJob $job, string $body, ?User $user = null, bool $afterCommit = false, ?CustomerPhone $recipient = null): Message

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\MessageKind;
 use App\Jobs\TriageIncomingSms;
+use App\Messaging\SmsInbox;
 use App\Messaging\SmsThreads;
 use App\Models\Company;
 use App\Models\CustomerPhone;
@@ -59,10 +60,14 @@ class SmsWebhookController extends Controller
                 ? (SmsTriage::openJobs($phone->customer_id)->first()?->id
                     ?? Message::query()->where('customer_id', $phone->customer_id)->whereNotNull('service_job_id')->latest('id')->value('service_job_id'))
                 : null;
+            // A number that is no customer's but a tenant's (December 7 task): the text goes to the job where they
+            // are the tenant, on the landlord (shown "Tenant of {landlord}" in the chat).
+            $tenant = $phone === null ? SmsInbox::tenantOf($from) : null;
 
             $message = Message::query()->create([
-                'customer_id' => $phone?->customer_id,
-                'service_job_id' => $job,
+                'customer_id' => $phone?->customer_id ?? $tenant['customer']?->id,
+                'service_job_id' => $job ?? $tenant['job']?->id,
+                'to_tenant' => $tenant !== null,
                 'direction' => Message::INBOUND,
                 'channel' => Message::SMS,
                 'kind' => MessageKind::Reply,

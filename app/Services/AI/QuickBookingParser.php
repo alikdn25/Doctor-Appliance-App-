@@ -5,6 +5,8 @@ namespace App\Services\AI;
 use App\Enums\ApplianceType;
 use App\Models\Company;
 use App\Models\User;
+use App\Support\Jobs\SpokenTime;
+use App\Support\Locale\UnitAddress;
 use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 
@@ -22,7 +24,7 @@ class QuickBookingParser
     /** Field names the AI may list in uncertain_fields. */
     public const FIELDS = [
         'first_name', 'last_name', 'phone', 'email', 'address', 'unit', 'buzzer', 'appliance_type', 'brand', 'model',
-        'serial_number', 'problem', 'date', 'arrival', 'notes',
+        'serial_number', 'problem', 'date', 'arrival', 'notes', 'tenant',
     ];
 
     public function __construct(private readonly AiService $ai) {}
@@ -52,7 +54,7 @@ class QuickBookingParser
             effort: 'low',
         )->json();
 
-        return $this->normalize($raw, $company);
+        return $this->normalize($raw, $company, $text);
     }
 
     /**
@@ -86,6 +88,10 @@ class QuickBookingParser
             'arrival_start' => ['type' => 'string', 'description' => 'HH:MM, 24-hour, or "" when not given'],
             'arrival_end' => ['type' => 'string', 'description' => 'HH:MM, 24-hour, or "" when not given'],
             'notes' => $text,
+            // The tenant (renter, occupant) living at the job address when someone else (the landlord) pays.
+            'tenant_name' => $text,
+            'tenant_phone' => $text,
+            'tenant_email' => $text,
             // "+ Add part" (December 3 task): parts named for the job.
             'parts' => [
                 'type' => 'array',
@@ -145,10 +151,18 @@ class QuickBookingParser
             - Use "" (an empty string) for anything that is not in the text. Never guess or invent a value.
             - Ignore filler and command words addressed to you, such as "смотри", "значит", "так", "запиши", "забронируй",
               "пиши на английском", "только на английском", "okay", "book": they never go into any field.
+            - The customer is the one who calls or writes and pays (often a landlord or property manager). A tenant is someone
+              else who lives at the job address: words like tenant, renter, occupant, resident, "my tenant", жилец, арендатор,
+              квартирант mark the tenant. The tenant's name, phone and email go into tenant_name, tenant_phone and tenant_email,
+              never into the customer's fields; "" when no tenant is named. "My tenant Anna 604 555 1234" -> tenant_name "Anna",
+              tenant_phone "6045551234".
             - phone: the customer's phone as digits only (no spaces or dashes), with the country code if given (the company is
               in country {$company->country}); the app formats it.
             - address: the street address of the job (line1 = house number and street, without the unit). unit = apartment, suite
               or unit number. buzzer = buzzer, entry or gate code. When there is no address, all address fields are "".
+              North American addresses are written UNIT-HOUSE STREET: the unit comes first. "67-9715 161 St, Surrey" -> unit "67",
+              line1 "9715 161 St" (9715 is the house number, 161 St the street), city "Surrey". The same for "#67 9715 161 St",
+              "Unit 67, 9715 161 St", "Apt 67 9715 161 St", "Suite 67 - 9715 161 St", "TH 67 9715 161 St", "9715 161 St #67".
             - appliance_type: one of the listed values. Russian words: духовка/духовой шкаф -> oven, плита -> range,
               холодильник -> refrigerator, посудомойка/посудомоечная машина -> dishwasher, стиралка/стиральная машина -> washer,
               сушилка/сушильная машина -> dryer, варочная панель -> cooktop, микроволновка/микроволновая печь -> microwave,
@@ -168,8 +182,11 @@ class QuickBookingParser
             - Dates: today is {$today}, the time now is {$time} (company time zone {$company->timezone}). Turn "today",
               "tomorrow", "on Monday", "next Friday" into a date (YYYY-MM-DD); a weekday means the next such day after today.
             - Arrival: the company's arrival windows are {$windows}. When the customer's wish fits one window ("morning",
-              "after 1"), give that window's start and end; when they name other times, give those times (24-hour HH:MM).
-              arrival_now = true only when they want someone right away / as soon as possible today.
+              "after 1"), give that window's start and end. When they name an exact time ("7:45", "13:15", "8 PM", "at 3",
+              "between 4 and 6"), give exactly that time, never the nearest window: arrival_start is the time named,
+              arrival_end the end named or "" (24-hour HH:MM). Without AM/PM an hour of 1-6 means the afternoon ("at 3" ->
+              15:00, "5:30" -> 17:30), 7-11 the morning. When no time is named, arrival_start and arrival_end are "" (never
+              guess a time). arrival_now = true only when they want someone right away / as soon as possible today.
             - parts: every part the text names for this job (a part to order or bring), each with name (in English, e.g.
               "drain pump", "door gasket"), part_number (as one word in capitals, "" when not given) and supplier (the store or
               supplier named, "" when not given). [] when no part is named. A part never goes into notes or problem as well.
@@ -199,13 +216,15 @@ class QuickBookingParser
      * @param  array<string, mixed>  $raw
      * @return array<string, mixed>
      */
-    private function normalize(array $raw, Company $company): array
+    private function normalize(array $raw, Company $company, string $text = ''): array
     {
         $string = fn ($value, int $max = 255) => is_string($value) && trim($value) !== '' ? mb_substr(trim($value), 0, $max) : null;
         $phone = $string($raw['phone'] ?? null, 32);
         $email = $string($raw['email'] ?? null);
-        $address = is_array($raw['address'] ?? null) && $string($raw['address']['line1'] ?? null) !== null ? [
-            'line1' => $string($raw['address']['line1']),
+        // "67-9715 161 St": the number before the dash is always the unit (an answer that says otherwise is corrected).
+        $fixed = UnitAddress::correct($string($raw['address']['line1'] ?? null), $string($raw['unit'] ?? null, 50), $text);
+        $address = is_array($raw['address'] ?? null) && $fixed['line1'] !== null ? [
+            'line1' => $fixed['line1'],
             'city' => $string($raw['address']['city'] ?? null, 100),
             'region' => $string($raw['address']['region'] ?? null, 50),
             'postal_code' => $string($raw['address']['postal_code'] ?? null, 20),
@@ -221,8 +240,16 @@ class QuickBookingParser
             $date = null;
         }
 
-        if ($start === null || $end === null || $end <= $start) {
-            $start = $end = null;
+        // The exact time named in the text wins (never the nearest window); a start without an end is a two-hour
+        // window; no time named = no time ("No time"), never a guess.
+        $spoken = SpokenTime::find($text);
+        if ($spoken !== null) {
+            $end = $start === $spoken['start'] && $end !== null && $end > $start ? $end : $spoken['end'];
+            $start = $spoken['start'];
+        } elseif ($start !== null && ($end === null || $end <= $start)) {
+            $end = SpokenTime::plus($start);
+        } elseif ($start === null) {
+            $end = null;
         }
 
         return [
@@ -231,7 +258,7 @@ class QuickBookingParser
             'phone' => $phone !== null && PhoneNumber::isPossible($phone, $company->country) ? PhoneNumber::normalize($phone, $company->country) : null,
             'email' => $email !== null && filter_var($email, FILTER_VALIDATE_EMAIL) ? mb_strtolower($email) : null,
             'address' => $address,
-            'unit' => $string($raw['unit'] ?? null, 50),
+            'unit' => $fixed['unit'],
             'buzzer' => $string($raw['buzzer'] ?? null, 100),
             'appliance_type' => ApplianceType::tryFrom((string) ($raw['appliance_type'] ?? ''))?->value,
             'brand' => $string($raw['brand'] ?? null, 100),
@@ -244,6 +271,10 @@ class QuickBookingParser
             'arrival_start' => $start,
             'arrival_end' => $end,
             'notes' => $string($raw['notes'] ?? null, 5000),
+            'tenant_name' => $string($raw['tenant_name'] ?? null),
+            'tenant_phone' => ($tenantPhone = $string($raw['tenant_phone'] ?? null, 32)) !== null && PhoneNumber::isPossible($tenantPhone, $company->country)
+                ? PhoneNumber::normalize($tenantPhone, $company->country) : null,
+            'tenant_email' => ($tenantEmail = $string($raw['tenant_email'] ?? null)) !== null && filter_var($tenantEmail, FILTER_VALIDATE_EMAIL) ? mb_strtolower($tenantEmail) : null,
             'parts' => collect(is_array($raw['parts'] ?? null) ? $raw['parts'] : [])
                 ->filter(fn ($part) => is_array($part) && $string($part['name'] ?? null) !== null)
                 ->take(10)

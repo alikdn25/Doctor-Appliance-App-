@@ -68,13 +68,14 @@ class SaveVisit
      * on another person's lane, that person instead of the one it was dragged from.
      * $from / $to null means the "unassigned" lane.
      */
-    public function move(JobVisit $visit, CarbonImmutable $start, ?int $from, ?int $to, ?User $user): JobVisit
+    public function move(JobVisit $visit, CarbonImmutable $start, ?int $from, ?int $to, ?User $user, ?int $minutes = null): JobVisit
     {
         if ($visit->status !== VisitStatus::Scheduled || ! $visit->job->status->allowsVisitWork()) {
             throw ValidationException::withMessages(['visit' => __('calendar.errors.not_movable')]);
         }
 
-        $length = (int) $visit->scheduled_start->diffInMinutes($visit->scheduled_end);
+        // Dragging keeps the visit's length; a new time asked for (the assistant) is a window of the given length.
+        $length = $minutes ?? (int) $visit->scheduled_start->diffInMinutes($visit->scheduled_end);
         $ids = $visit->assignees()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
 
         if ($from !== $to) {

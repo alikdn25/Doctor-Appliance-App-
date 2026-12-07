@@ -41,6 +41,40 @@ class BookingConfirmation
     }
 
     /**
+     * The tenant's SMS (December 7 task): the date, window, address and appliance, without the cancellation policy
+     * (the landlord pays and gets the policy), with the tenant's own name.
+     */
+    public function tenantBody(ServiceJob $job): string
+    {
+        $company = currentCompany();
+        $settings = BookingConfirmationTexts::settings($company);
+        $variables = BookingConfirmationTexts::variables($company, $job);
+        $name = trim((string) $job->property?->site_contact_name);
+        $variables['first_name'] = $name === '' ? null : (string) strtok($name, ' ');
+        $template = str_replace('{cancellation_policy}', '', $settings['sms_text']);
+
+        return (string) preg_replace('/^Hi\s*,\s*/u', 'Hi, ', BookingConfirmationTexts::render($company, $template, $variables, $settings));
+    }
+
+    /**
+     * Texts the tenant of the job's address, when there is one and the company texts automatically.
+     *
+     * @return string|null "sent", "failed" (with the reason in the message), or null when no tenant SMS goes
+     */
+    private function sendToTenant(ServiceJob $job, ?User $user, array $settings): ?string
+    {
+        $phone = Messenger::tenantPhone($job);
+
+        if ($phone === null || ! $settings['by_sms'] || currentCompany()->sms_mode !== SmsMode::Automatic) {
+            return null;
+        }
+
+        $sms = $this->messenger->smsToTenant(MessageKind::BookingConfirmation, $job->customer, $job, $phone, $this->tenantBody($job), $user);
+
+        return $sms->status === 'blocked' ? 'failed' : 'sent';
+    }
+
+    /**
      * How the SMS would go now: the channel (null = no SMS), where to and, when it does not go, why.
      *
      * @return array{channel: string|null, to: string|null, reason: string|null}
@@ -84,7 +118,7 @@ class BookingConfirmation
     /**
      * Sends it now: the SMS and the email, each when switched on. The result is saved on the job.
      *
-     * @return array{channel: string|null, to: string|null, reason: string|null, body: string, status: string|null, send_after: string|null, sms: string|null, email: string|null, email_to: string|null}
+     * @return array{channel: string|null, to: string|null, reason: string|null, body: string, status: string|null, send_after: string|null, sms: string|null, email: string|null, email_to: string|null, tenant_sms?: string|null}
      */
     public function send(ServiceJob $job, ?User $user): array
     {
@@ -99,7 +133,7 @@ class BookingConfirmation
             $reason = (string) __('booking_confirmation.status.off');
             $this->remember($job, 'off', 'off', $reason);
 
-            return ['channel' => null, 'to' => null, 'reason' => $reason, 'body' => $body, 'status' => null, 'send_after' => null, 'sms' => 'off', 'email' => 'off', 'email_to' => null];
+            return ['channel' => null, 'to' => null, 'reason' => $reason, 'body' => $body, 'status' => null, 'send_after' => null, 'sms' => 'off', 'email' => 'off', 'email_to' => null, 'tenant_sms' => null];
         }
 
         $reasons = [];
@@ -181,6 +215,9 @@ class BookingConfirmation
             }
         }
 
+        // The tenant gets their own SMS (no cancellation policy); invoices, receipts and reports never go to them.
+        $tenantStatus = $this->sendToTenant($job, $user, $settings);
+
         $reason = $reasons === [] ? null : implode('; ', $reasons);
         $this->remember($job, $smsStatus, $emailStatus, $channel === null ? $reason : ($smsStatus === 'failed' || $emailStatus === 'failed' ? $reason : null));
 
@@ -196,6 +233,7 @@ class BookingConfirmation
             'sms' => $smsStatus,
             'email' => $emailStatus,
             'email_to' => $emailStatus === 'sent' ? $emailTo : null,
+            'tenant_sms' => $tenantStatus,
         ];
     }
 

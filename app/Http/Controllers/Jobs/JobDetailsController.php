@@ -53,7 +53,18 @@ class JobDetailsController extends Controller
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'notify' => ['boolean'],
-        ], [], VisitRequest::visitAttributes());
+            // Tenant / On-site contact of the job's address (December 7 task): absent = unchanged.
+            'occupant' => ['sometimes', 'nullable', 'array'],
+            'occupant.enabled' => ['boolean'],
+            'occupant.name' => ['nullable', 'string', 'max:255'],
+            'occupant.phone' => ['nullable', 'string', 'max:32'],
+            'occupant.email' => ['nullable', 'email', 'max:255'],
+            'occupant.access_notes' => ['nullable', 'string', 'max:2000'],
+        ], [], [...VisitRequest::visitAttributes(), 'occupant.phone' => __('properties.fields.occupant_phone'), 'occupant.email' => __('properties.fields.occupant_email')]);
+        if (filled($data['occupant']['phone'] ?? null) && ($data['occupant']['enabled'] ?? false)
+            && ! PhoneNumber::isPossible($data['occupant']['phone'], currentCompany()->country)) {
+            throw ValidationException::withMessages(['occupant.phone' => __('customers.invalid_phone')]);
+        }
 
         $renaming = $request->hasAny(['first_name', 'last_name', 'company_name', 'phone', 'email']);
         if ($request->filled('phone') && ! PhoneNumber::isPossible($data['phone'], currentCompany()->country)) {
@@ -91,6 +102,18 @@ class JobDetailsController extends Controller
                 JobAddressController::change($job, ['property_id' => $data['property_id']], $saveProperty);
             } elseif (($data['address'] ?? null) === 'new') {
                 JobAddressController::change($job, $request->except(['property_id']), $saveProperty);
+            }
+
+            // The tenant is kept with the address (after an address change: the new one).
+            if (is_array($data['occupant'] ?? null)) {
+                $tenant = $data['occupant'];
+                $clean = fn ($value) => filled($value) ? trim((string) $value) : null;
+                $job->refresh()->property?->fill(($tenant['enabled'] ?? false) ? [
+                    'site_contact_name' => $clean($tenant['name'] ?? null),
+                    'site_contact_phone' => $clean($tenant['phone'] ?? null),
+                    'site_contact_email' => $clean($tenant['email'] ?? null),
+                    'access_notes' => $clean($tenant['access_notes'] ?? null),
+                ] : ['site_contact_name' => null, 'site_contact_phone' => null, 'site_contact_email' => null])->save();
             }
 
             // A day without a time on a job with no visit: it shows under No time that day.

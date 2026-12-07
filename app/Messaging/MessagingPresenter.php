@@ -42,8 +42,11 @@ class MessagingPresenter
             'sms_blocked' => $company->sms_mode === SmsMode::Automatic ? $this->messenger->smsBlockedReason($customer) : null,
             'texts' => [
                 'general' => MessageTemplates::render($company, MessageKind::General, $context),
-                'on_my_way' => MessageTemplates::render($company, MessageKind::OnMyWay, $context),
+                // On my way goes to the tenant of the address when there is one (December 7 task).
+                'on_my_way' => MessageTemplates::render($company, MessageKind::OnMyWay,
+                    MessageContext::forSite($job, $myVisit ?? $job->visits->sortBy('scheduled_start')->last(), $user)),
             ],
+            'on_my_way_to' => Messenger::tenantPhone($job) ?? $phone?->number,
             'messages' => $this->history(Message::query()->where('service_job_id', $job->id)),
             'chat_url' => $this->chatUrl($user, $phone?->number),
         ];
@@ -68,15 +71,17 @@ class MessagingPresenter
     public function onMyWayOnPhone(ServiceJob $job, User $user, JobVisit $visit): ?array
     {
         $company = currentCompany();
+        $tenant = Messenger::tenantPhone($job);
         $phone = $this->messenger->mobile($job->customer);
 
-        if ($company->sms_mode !== SmsMode::TechnicianPhone || $phone === null || $phone->sms_opted_out_at !== null) {
+        if ($company->sms_mode !== SmsMode::TechnicianPhone || ($tenant === null && ($phone === null || $phone->sms_opted_out_at !== null))) {
             return null;
         }
 
         return [
-            'to' => $phone->number,
-            'body' => MessageTemplates::render($company, MessageKind::OnMyWay, MessageContext::for($job->customer, $job, $visit, $user)),
+            // The tenant of the address when there is one (December 7 task), else the customer.
+            'to' => $tenant ?? $phone->number,
+            'body' => MessageTemplates::render($company, MessageKind::OnMyWay, MessageContext::forSite($job, $visit, $user)),
         ];
     }
 
@@ -170,6 +175,8 @@ class MessagingPresenter
             'user' => $m->user?->name,
             'at' => JobPresenter::iso($m->sent_at ?? $m->send_after ?? $m->created_at),
             'job_id' => $m->job?->trashed() ? null : $m->service_job_id,
+            // A text to or from the tenant of the job's address (the customer is the landlord).
+            'to_tenant' => $m->to_tenant,
         ];
     }
 }

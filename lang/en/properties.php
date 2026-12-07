@@ -23,8 +23,8 @@ return [
     'unit_prefix' => 'Unit :unit',
     'buzzer_prefix' => 'Buzzer :buzzer',
     'gate_code' => 'Gate / buzzer: :code',
-    'site_contact' => 'Occupant',
-    'call_site_contact' => 'Call the occupant',
+    'site_contact' => 'Tenant',
+    'call_site_contact' => 'Call the tenant',
 
     'fields' => [
         'label' => 'Label (e.g. Home, Rental)',
@@ -38,9 +38,10 @@ return [
         'country' => 'Country',
         'access_notes' => 'Access notes',
         'gate_code' => 'Gate / buzzer code',
-        'site_contact_name' => 'Occupant name',
-        'site_contact_phone' => 'Occupant phone',
-        'occupant_phone' => 'Occupant phone',
+        'site_contact_name' => 'Tenant name',
+        'site_contact_phone' => 'Tenant phone',
+        'occupant_phone' => 'Tenant phone',
+        'occupant_email' => 'Tenant email',
     ],
 
     // Labels of the region and postal code fields per country (config/countries.php).

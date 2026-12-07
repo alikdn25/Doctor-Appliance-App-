@@ -22,17 +22,19 @@ return [
             'postal' => 'postal_code',
             'postal_pattern' => null,
             'order' => 'city_region_postal',
+            // How a unit is written with the street: "Unit 67, 9715 161 St" (prefix) or "67-9715 161 St" (dash).
+            'unit' => 'prefix',
         ],
     ],
 
     'presets' => [
         'US' => [
             'timezone' => 'America/New_York',
-            'address' => ['region' => 'state', 'postal' => 'zip_code', 'postal_pattern' => '/^\d{5}(-\d{4})?$/', 'order' => 'city_region_postal'],
+            'address' => ['region' => 'state', 'postal' => 'zip_code', 'postal_pattern' => '/^\d{5}(-\d{4})?$/', 'order' => 'city_region_postal', 'unit' => 'dash'],
         ],
         'CA' => [
             'timezone' => 'America/Toronto',
-            'address' => ['region' => 'province', 'postal' => 'postal_code', 'postal_pattern' => '/^[A-Za-z]\d[A-Za-z] ?\d[A-Za-z]\d$/', 'order' => 'city_region_postal'],
+            'address' => ['region' => 'province', 'postal' => 'postal_code', 'postal_pattern' => '/^[A-Za-z]\d[A-Za-z] ?\d[A-Za-z]\d$/', 'order' => 'city_region_postal', 'unit' => 'dash'],
         ],
         'GB' => [
             'timezone' => 'Europe/London',
