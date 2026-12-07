@@ -65,8 +65,8 @@ class SmsWebhookController extends Controller
             $tenant = $phone === null ? SmsInbox::tenantOf($from) : null;
 
             $message = Message::query()->create([
-                'customer_id' => $phone?->customer_id ?? $tenant['customer']?->id,
-                'service_job_id' => $job ?? $tenant['job']?->id,
+                'customer_id' => $phone?->customer_id ?? ($tenant['customer'] ?? null)?->id,
+                'service_job_id' => $job ?? ($tenant['job'] ?? null)?->id,
                 'to_tenant' => $tenant !== null,
                 'direction' => Message::INBOUND,
                 'channel' => Message::SMS,

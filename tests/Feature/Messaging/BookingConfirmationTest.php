@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * Send Booking Confirmation: by email or SMS, always to the customer (the one who pays), never to the occupant.
+ * Send Booking Confirmation: by email or SMS to the customer (the one who pays); the tenant gets their own SMS without the policy.
  */
 beforeEach(function () {
     config(['services.twilio' => [
@@ -57,15 +57,15 @@ test('the preview names the day, window and address and says how it goes', funct
             && str_contains($body, '500 Rental Ave'))->etc());
 });
 
-test('Resend goes by SMS to the customer\'s phone, not the occupant\'s', function () {
+test('Resend goes by SMS to the customer\'s phone; the tenant gets their own text (December 7 task)', function () {
     $this->post(route('jobs.booking-confirmation.send', $this->job))->assertSessionHasNoErrors();
 
-    $message = inCompany($this->company, fn () => Message::query()->where('channel', Message::SMS)->sole());
+    $message = inCompany($this->company, fn () => Message::query()->where('channel', Message::SMS)->where('to_tenant', false)->sole());
     expect($message->kind->value)->toBe('booking_confirmation')
         ->and($message->to)->toBe('+16045550142')
         ->and($message->channel)->toBe(Message::SMS);
     Http::assertSent(fn (Request $request) => $request['To'] === '+16045550142');
-    Http::assertNotSent(fn (Request $request) => ($request['To'] ?? null) === '+16045550177');
+    Http::assertSent(fn (Request $request) => ($request['To'] ?? null) === '+16045550177');
 });
 
 test('when a text cannot go it is emailed instead', function () {
@@ -76,7 +76,7 @@ test('when a text cannot go it is emailed instead', function () {
         ->assertJsonPath('reason', __('messages.blocked.opted_out'));
     $this->post(route('jobs.booking-confirmation.send', $this->job))->assertSessionHasNoErrors();
 
-    $message = inCompany($this->company, fn () => Message::query()->sole());
+    $message = inCompany($this->company, fn () => Message::query()->where('to_tenant', false)->sole());
     expect($message->channel)->toBe(Message::EMAIL)->and($message->to)->toBe('payer@example.com');
     Mail::assertQueued(BookingConfirmationMail::class, fn (BookingConfirmationMail $mail) => $mail->hasTo('payer@example.com'));
 });
@@ -90,7 +90,8 @@ test('without a phone that can be texted or an email nothing goes and the reason
     $this->getJson(route('jobs.booking-confirmation.show', $this->job))->assertJsonPath('channel', null);
     $this->post(route('jobs.booking-confirmation.send', $this->job));
 
-    expect(inCompany($this->company, fn () => Message::query()->count()))->toBe(0);
+    // Only the tenant's own text goes; nothing to the customer.
+    expect(inCompany($this->company, fn () => Message::query()->where('to_tenant', false)->count()))->toBe(0);
     expect(session('inertia.flash_data.toast.type'))->toBe('error');
     Mail::assertNothingQueued();
 });
