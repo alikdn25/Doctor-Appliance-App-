@@ -17,6 +17,7 @@ import { InboxHeaderButton } from '@/components/inbox-header-button';
 import { cardButton, JobCard } from '@/components/jobs/job-card';
 import type { JobCardData } from '@/components/jobs/job-card';
 import { JobAddressSheet } from '@/components/jobs/job-address-sheet';
+import { JobSearchResults } from '@/components/jobs/job-search-results';
 import { StrictBadge } from '@/components/jobs/job-outcome';
 import { TechnicianPicker } from '@/components/jobs/technician-picker';
 import { TodoCard } from '@/components/tasks/todo-card';
@@ -24,7 +25,7 @@ import { TaskSheet } from '@/components/tasks/task-sheet';
 import type { TaskDraft, TaskItem } from '@/components/tasks/types';
 import { MicButton } from '@/components/ui/mic-button';
 import { xsrfToken } from '@/lib/http';
-import type { Visit } from '@/components/jobs/types';
+import type { JobRow, Visit } from '@/components/jobs/types';
 import { openSmsApp } from '@/components/messaging/job-messaging';
 import { headerButtonClass, ScreenHeader } from '@/components/screen-header';
 import { Button } from '@/components/ui/button';
@@ -110,8 +111,13 @@ export default function MyJobs({
     canTasks = false,
     noTime = [],
     noDate = [],
+    searchResults = null,
+    searchTasks = [],
 }: {
     tab: Tab;
+    /** A search (December 8 task): every job of the company on any date, and the matching to-dos. */
+    searchResults?: { data: JobRow[]; total: number } | null;
+    searchTasks?: TaskItem[];
     /** Jobs of the day without a time (first, marked No time). */
     noTime?: UntimedJob[];
     /** Jobs with no day yet (today only, marked No date). */
@@ -521,244 +527,313 @@ export default function MyJobs({
                     />
                 )}
 
-                {/* One row: [Day | Completed] and right next to it ‹ day › (plain text) and Today; no calendar icon. */}
-                <div
-                    className="flex items-center gap-1"
-                    data-test="mine-top-row"
-                >
-                    <SegmentedControl
-                        label={t('jobs.my_jobs')}
-                        value={tab}
-                        onChange={(next) => goTo({ tab: next, date })}
-                        options={[
-                            { value: 'day', label: t('jobs.tabs.day') },
-                            {
-                                value: 'completed',
-                                label: t('jobs.tabs.completed'),
-                            },
-                        ]}
-                    />
-                    {tab === 'day' && (
-                        <DayNav
-                            date={date}
-                            label={dayLabel}
-                            isToday={date === today}
-                            onPrevious={() =>
-                                goTo({ tab: 'day', date: shiftDay(date, -1) })
-                            }
-                            onNext={() =>
-                                goTo({ tab: 'day', date: shiftDay(date, 1) })
-                            }
-                            onToday={() => goTo({ tab: 'day', date: today })}
-                            className="flex-1 justify-between"
-                            labels={{
-                                previous: t('jobs.tabs.previous_day'),
-                                next: t('jobs.tabs.next_day'),
-                                today: t('jobs.tabs.today'),
-                            }}
+                {/* A search looks at every job on any date (December 8 task): the day, the tabs and the feed filters
+                    step aside until the field is cleared. */}
+                {searchResults && (
+                    <section className="space-y-3" data-test="mine-search">
+                        <JobSearchResults
+                            jobs={searchResults.data}
+                            total={searchResults.total}
                         />
-                    )}
-                </div>
-
-                {/* All / Jobs / To Do over one feed (owner's task of November 25); All every time the screen opens. */}
-                {tab === 'day' && canTasks && (
-                    <SegmentedControl
-                        label={t('tasks.feed.label')}
-                        value={feed}
-                        onChange={setFeed}
-                        options={[
-                            { value: 'all', label: t('tasks.feed.all') },
-                            { value: 'jobs', label: t('tasks.feed.jobs') },
-                            { value: 'todo', label: t('tasks.feed.todo') },
-                        ]}
-                    />
+                        {searchTasks.length > 0 && (
+                            <div
+                                className="space-y-2"
+                                data-test="mine-search-tasks"
+                            >
+                                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                    {t('jobs.search_tasks')}
+                                </p>
+                                <ul className="space-y-2">
+                                    {searchTasks.map((task) => (
+                                        <TodoCard key={task.id} task={task} />
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                    </section>
                 )}
 
-                <section
-                    className="min-w-0 space-y-3"
-                    data-test="today-feed"
-                    {...daySwipe}
-                >
-                    {showJobs && (
-                        <p
-                            className="text-sm text-muted-foreground"
-                            data-test="day-summary"
+                {!searchResults && (
+                    <>
+                        {/* One row: [Day | Completed] and right next to it ‹ day › (plain text) and Today; no calendar icon. */}
+                        <div
+                            className="flex items-center gap-1"
+                            data-test="mine-top-row"
                         >
-                            {summary}
-                        </p>
-                    )}
-
-                    {showJobs && showChips && (
-                        <FilterChips
-                            label={t('jobs.filters')}
-                            selected={status === '' ? [''] : [status]}
-                            onChange={(value) =>
-                                setStatus(value === status ? '' : value)
-                            }
-                            chips={[
-                                {
-                                    value: '',
-                                    label: t('jobs.all_statuses'),
-                                    count: chips.total,
-                                },
-                                ...Object.keys(chips.counts).map((value) => ({
-                                    value,
-                                    label: chips.labels[value],
-                                    count: chips.counts[value],
-                                })),
-                            ]}
-                        />
-                    )}
-
-                    {feed === 'todo' && (
-                        <>
-                            <form
-                                className="flex items-center gap-2"
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    void readQuickTask();
-                                }}
-                            >
-                                <Input
-                                    value={quickTask}
-                                    maxLength={1000}
-                                    placeholder={t('tasks.quick_placeholder')}
-                                    aria-label={t('tasks.quick_placeholder')}
-                                    onChange={(e) =>
-                                        setQuickTask(e.target.value)
+                            <SegmentedControl
+                                label={t('jobs.my_jobs')}
+                                value={tab}
+                                onChange={(next) => goTo({ tab: next, date })}
+                                options={[
+                                    { value: 'day', label: t('jobs.tabs.day') },
+                                    {
+                                        value: 'completed',
+                                        label: t('jobs.tabs.completed'),
+                                    },
+                                ]}
+                            />
+                            {tab === 'day' && (
+                                <DayNav
+                                    date={date}
+                                    label={dayLabel}
+                                    isToday={date === today}
+                                    onPrevious={() =>
+                                        goTo({
+                                            tab: 'day',
+                                            date: shiftDay(date, -1),
+                                        })
                                     }
-                                    data-test="todo-quick"
+                                    onNext={() =>
+                                        goTo({
+                                            tab: 'day',
+                                            date: shiftDay(date, 1),
+                                        })
+                                    }
+                                    onToday={() =>
+                                        goTo({ tab: 'day', date: today })
+                                    }
+                                    className="flex-1 justify-between"
+                                    labels={{
+                                        previous: t('jobs.tabs.previous_day'),
+                                        next: t('jobs.tabs.next_day'),
+                                        today: t('jobs.tabs.today'),
+                                    }}
                                 />
-                                <MicButton
-                                    value={quickTask}
-                                    onChange={setQuickTask}
-                                />
-                                {quickTask.trim() !== '' ? (
-                                    <Button
-                                        type="submit"
-                                        size="sm"
-                                        loading={quickBusy}
-                                        data-test="todo-quick-fill"
-                                    >
-                                        {t('tasks.quick_fill')}
-                                    </Button>
-                                ) : (
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        onClick={() =>
-                                            setNewTask({ draft: null })
-                                        }
-                                        aria-label={t('tasks.add')}
-                                        data-test="todo-add"
-                                    >
-                                        <Plus />
-                                    </Button>
-                                )}
-                            </form>
-                            {quickNote && (
-                                <p className="text-xs text-muted-foreground">
-                                    {quickNote}
+                            )}
+                        </div>
+
+                        {/* All / Jobs / To Do over one feed (owner's task of November 25); All every time the screen opens. */}
+                        {tab === 'day' && canTasks && (
+                            <SegmentedControl
+                                label={t('tasks.feed.label')}
+                                value={feed}
+                                onChange={setFeed}
+                                options={[
+                                    {
+                                        value: 'all',
+                                        label: t('tasks.feed.all'),
+                                    },
+                                    {
+                                        value: 'jobs',
+                                        label: t('tasks.feed.jobs'),
+                                    },
+                                    {
+                                        value: 'todo',
+                                        label: t('tasks.feed.todo'),
+                                    },
+                                ]}
+                            />
+                        )}
+
+                        <section
+                            className="min-w-0 space-y-3"
+                            data-test="today-feed"
+                            {...daySwipe}
+                        >
+                            {showJobs && (
+                                <p
+                                    className="text-sm text-muted-foreground"
+                                    data-test="day-summary"
+                                >
+                                    {summary}
                                 </p>
                             )}
-                        </>
-                    )}
 
-                    {/* To-dos without a time: their own block at the very top of the day. */}
-                    {anytimeTasks.length > 0 && (
-                        <div className="space-y-2" data-test="todo-anytime">
-                            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                                {t('tasks.feed.anytime')}
-                            </p>
-                            <ul className="space-y-2">
-                                {anytimeTasks.map((task) => (
-                                    <TodoCard key={task.id} task={task} />
-                                ))}
-                            </ul>
-                        </div>
-                    )}
-
-                    {/* Jobs with no day yet, then the day's jobs without a time: first, before the timed ones. */}
-                    {showJobs &&
-                        (shownNoDate.length > 0 || shownNoTime.length > 0) && (
-                            <ul className="space-y-3" data-test="untimed-jobs">
-                                {[
-                                    ...shownNoDate.map((job) => ({
-                                        job,
-                                        label: t('automation.today.no_date'),
-                                    })),
-                                    ...shownNoTime.map((job) => ({
-                                        job,
-                                        label: t('automation.today.no_time'),
-                                    })),
-                                ].map(({ job, label }) => (
-                                    <JobCard
-                                        stripe
-                                        key={`untimed-${job.id}`}
-                                        job={job}
-                                        href={show(job.id)}
-                                        time={label}
-                                        assignees={job.assignees}
-                                    />
-                                ))}
-                            </ul>
-                        )}
-
-                    {feedItems.length === 0 &&
-                        anytimeTasks.length === 0 &&
-                        shownNoDate.length === 0 &&
-                        shownNoTime.length === 0 && (
-                            <p className="da-card p-10 text-center text-sm text-muted-foreground">
-                                {feed === 'todo'
-                                    ? t('tasks.feed.empty_todo')
-                                    : term
-                                      ? t('jobs.search_empty', {
-                                            search: term,
-                                        })
-                                      : tab === 'completed'
-                                        ? t('jobs.mine_empty.completed')
-                                        : date === today
-                                          ? t('jobs.mine_empty.today')
-                                          : t('jobs.mine_empty.day', {
-                                                date: time.dateOnly(date),
-                                            })}
-                            </p>
-                        )}
-
-                    <ul className="space-y-3" data-test="feed-list">
-                        {feedItems.map((item) =>
-                            item.kind === 'task' ? (
-                                <TodoCard
-                                    key={`task-${item.task.id}`}
-                                    task={item.task}
+                            {showJobs && showChips && (
+                                <FilterChips
+                                    label={t('jobs.filters')}
+                                    selected={status === '' ? [''] : [status]}
+                                    onChange={(value) =>
+                                        setStatus(value === status ? '' : value)
+                                    }
+                                    chips={[
+                                        {
+                                            value: '',
+                                            label: t('jobs.all_statuses'),
+                                            count: chips.total,
+                                        },
+                                        ...Object.keys(chips.counts).map(
+                                            (value) => ({
+                                                value,
+                                                label: chips.labels[value],
+                                                count: chips.counts[value],
+                                            }),
+                                        ),
+                                    ]}
                                 />
-                            ) : (
-                                jobCard(item.visit)
-                            ),
-                        )}
-                    </ul>
+                            )}
 
-                    {showJobs && othersOnDay > 0 && (
-                        <div className="da-card overflow-hidden">
-                            <ListRow
-                                href={calendar({
-                                    query: { view: 'day', date },
-                                })}
-                                leading={
-                                    <span className="da-soft inline-flex size-10 items-center justify-center rounded-[12px]">
-                                        <CalendarDays className="size-5" />
-                                    </span>
-                                }
-                                title={t('jobs.others_on_day', {
-                                    count: othersOnDay,
-                                })}
-                                subtitle={t('nav.calendar')}
-                                chevron
-                            />
-                        </div>
-                    )}
-                </section>
+                            {feed === 'todo' && (
+                                <>
+                                    <form
+                                        className="flex items-center gap-2"
+                                        onSubmit={(e) => {
+                                            e.preventDefault();
+                                            void readQuickTask();
+                                        }}
+                                    >
+                                        <Input
+                                            value={quickTask}
+                                            maxLength={1000}
+                                            placeholder={t(
+                                                'tasks.quick_placeholder',
+                                            )}
+                                            aria-label={t(
+                                                'tasks.quick_placeholder',
+                                            )}
+                                            onChange={(e) =>
+                                                setQuickTask(e.target.value)
+                                            }
+                                            data-test="todo-quick"
+                                        />
+                                        <MicButton
+                                            value={quickTask}
+                                            onChange={setQuickTask}
+                                        />
+                                        {quickTask.trim() !== '' ? (
+                                            <Button
+                                                type="submit"
+                                                size="sm"
+                                                loading={quickBusy}
+                                                data-test="todo-quick-fill"
+                                            >
+                                                {t('tasks.quick_fill')}
+                                            </Button>
+                                        ) : (
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() =>
+                                                    setNewTask({ draft: null })
+                                                }
+                                                aria-label={t('tasks.add')}
+                                                data-test="todo-add"
+                                            >
+                                                <Plus />
+                                            </Button>
+                                        )}
+                                    </form>
+                                    {quickNote && (
+                                        <p className="text-xs text-muted-foreground">
+                                            {quickNote}
+                                        </p>
+                                    )}
+                                </>
+                            )}
+
+                            {/* To-dos without a time: their own block at the very top of the day. */}
+                            {anytimeTasks.length > 0 && (
+                                <div
+                                    className="space-y-2"
+                                    data-test="todo-anytime"
+                                >
+                                    <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                        {t('tasks.feed.anytime')}
+                                    </p>
+                                    <ul className="space-y-2">
+                                        {anytimeTasks.map((task) => (
+                                            <TodoCard
+                                                key={task.id}
+                                                task={task}
+                                            />
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+
+                            {/* Jobs with no day yet, then the day's jobs without a time: first, before the timed ones. */}
+                            {showJobs &&
+                                (shownNoDate.length > 0 ||
+                                    shownNoTime.length > 0) && (
+                                    <ul
+                                        className="space-y-3"
+                                        data-test="untimed-jobs"
+                                    >
+                                        {[
+                                            ...shownNoDate.map((job) => ({
+                                                job,
+                                                label: t(
+                                                    'automation.today.no_date',
+                                                ),
+                                            })),
+                                            ...shownNoTime.map((job) => ({
+                                                job,
+                                                label: t(
+                                                    'automation.today.no_time',
+                                                ),
+                                            })),
+                                        ].map(({ job, label }) => (
+                                            <JobCard
+                                                stripe
+                                                key={`untimed-${job.id}`}
+                                                job={job}
+                                                href={show(job.id)}
+                                                time={label}
+                                                assignees={job.assignees}
+                                            />
+                                        ))}
+                                    </ul>
+                                )}
+
+                            {feedItems.length === 0 &&
+                                anytimeTasks.length === 0 &&
+                                shownNoDate.length === 0 &&
+                                shownNoTime.length === 0 && (
+                                    <p className="da-card p-10 text-center text-sm text-muted-foreground">
+                                        {feed === 'todo'
+                                            ? t('tasks.feed.empty_todo')
+                                            : term
+                                              ? t('jobs.search_empty', {
+                                                    search: term,
+                                                })
+                                              : tab === 'completed'
+                                                ? t('jobs.mine_empty.completed')
+                                                : date === today
+                                                  ? t('jobs.mine_empty.today')
+                                                  : t('jobs.mine_empty.day', {
+                                                        date: time.dateOnly(
+                                                            date,
+                                                        ),
+                                                    })}
+                                    </p>
+                                )}
+
+                            <ul className="space-y-3" data-test="feed-list">
+                                {feedItems.map((item) =>
+                                    item.kind === 'task' ? (
+                                        <TodoCard
+                                            key={`task-${item.task.id}`}
+                                            task={item.task}
+                                        />
+                                    ) : (
+                                        jobCard(item.visit)
+                                    ),
+                                )}
+                            </ul>
+
+                            {showJobs && othersOnDay > 0 && (
+                                <div className="da-card overflow-hidden">
+                                    <ListRow
+                                        href={calendar({
+                                            query: { view: 'day', date },
+                                        })}
+                                        leading={
+                                            <span className="da-soft inline-flex size-10 items-center justify-center rounded-[12px]">
+                                                <CalendarDays className="size-5" />
+                                            </span>
+                                        }
+                                        title={t('jobs.others_on_day', {
+                                            count: othersOnDay,
+                                        })}
+                                        subtitle={t('nav.calendar')}
+                                        chevron
+                                    />
+                                </div>
+                            )}
+                        </section>
+                    </>
+                )}
             </div>
 
             <TaskSheet

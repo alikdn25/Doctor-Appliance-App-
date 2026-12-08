@@ -1,8 +1,8 @@
 <?php
 
 use App\Enums\UserRole;
-use App\Mail\CustomerMessageMail;
 use App\Mail\DocumentMail;
+use App\Mail\ReviewRequestMail;
 use App\Models\Brand;
 use App\Models\Company;
 use App\Models\Customer;
@@ -75,8 +75,9 @@ test('without a click the one reminder goes 24 hours after payment, by email, wi
         ->and($reminder->id)->not->toBe($first->id)
         ->and($reminder)->to->toBe('jane@example.com')->channel->toBe('email')->service_job_id->toBe($this->job->id)
         ->and($reminder->body)->toBe($first->body)
-        ->and($reminder->body)->toContain(route('reviews.go', ['token' => lastReviewToken(), 'profile' => $this->profile->id]));
-    Mail::assertQueued(CustomerMessageMail::class, 2);
+        // The Google review link itself (December 8 task: no tracked link in the email).
+        ->and($reminder->body)->toContain('https://g.page/r/surrey/review')->not->toContain('/r/'.lastReviewToken());
+    Mail::assertQueued(ReviewRequestMail::class, 2);
 
     // Only once.
     $this->travel(3)->days();

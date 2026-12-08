@@ -1,7 +1,7 @@
 <?php
 
 use App\Enums\UserRole;
-use App\Mail\CustomerMessageMail;
+use App\Mail\ReviewRequestMail;
 use App\Models\Brand;
 use App\Models\Company;
 use App\Models\Customer;
@@ -10,7 +10,6 @@ use App\Models\Invoice;
 use App\Models\Message;
 use App\Models\Property;
 use App\Models\ReviewRequest;
-use App\Models\ReviewRequestSend;
 use App\Models\ServiceJob;
 use App\Models\SmsAccount;
 use Carbon\CarbonImmutable;
@@ -81,7 +80,7 @@ test('the invoice page offers the review prompt with the locations and the custo
         ->missing('messaging.texts.review_request'));
 });
 
-test('"Send" emails the chosen location\'s link with the review picture; never an SMS (owner\'s task of November 22)', function () {
+test('"Send" emails the chosen location\'s link as a personal note; never an SMS (owner\'s task of November 22)', function () {
     automaticSms();
     $burnaby = inCompany($this->company, fn () => GoogleProfile::create(['label' => 'Burnaby', 'review_url' => 'https://g.page/r/burnaby/review']));
     $invoice = invoiceForJob('invoiced');
@@ -92,22 +91,22 @@ test('"Send" emails the chosen location\'s link with the review picture; never a
     $message = inCompany($this->company, fn () => Message::sole());
     expect($message)->kind->value->toBe('review_request')->channel->toBe('email')->status->toBe('sent')
         ->to->toBe('jane@example.com')->customer_id->toBe($this->customer->id)->service_job_id->toBe($invoice->service_job_id)
-        // The link goes through our address (a click is seen on the job), then to the location's page.
-        ->and($message->body)->toBe('<b>Hey Jane, would you take 30 seconds</b> to help me grow my small business by leaving a Google review? '.trackedReview($invoice, $burnaby)."\n— Alex, Doctor Appliance");
+        // The Google review link itself, no tracked link (December 8 task); signed like a person.
+        ->and($message->body)->toBe("<b>Hey Jane, would you take 30 seconds</b> to help me grow my small business by leaving a Google review? https://g.page/r/burnaby/review\nAlex, Doctor Appliance");
     Http::assertNothingSent();
-    Mail::assertQueued(CustomerMessageMail::class, fn (CustomerMessageMail $mail) => $mail->hasTo('jane@example.com') && $mail->reviewUrl === trackedReview($invoice, $burnaby));
+    Mail::assertQueued(ReviewRequestMail::class, fn (ReviewRequestMail $mail) => $mail->hasTo('jane@example.com') && $mail->firstName === 'Jane');
 
     expect(inCompany($this->company, fn () => ReviewRequest::sole()))
         ->status->toBe('sent')->channel->toBe('email')->google_profile_id->toBe($burnaby->id)->message_id->toBe($message->id);
 });
 
-test('the review email shows the review block with the picture', function () {
+test('the review email has the link and no review block or picture (December 8 task)', function () {
     $invoice = invoiceForJob();
     $this->post(route('invoices.review-request', $invoice), ['google_profile_id' => $this->profile->id, 'email' => 'jane@example.com'])->assertSessionHasNoErrors();
     $message = inCompany($this->company, fn () => Message::sole());
 
-    $html = (new CustomerMessageMail($message->id, $this->company->id, 'Review', 'https://g.page/r/surrey/review'))->render();
-    expect($html)->toContain('https://g.page/r/surrey/review')->toContain(__('documents.mail.review.cta'));
+    $html = (new ReviewRequestMail($message->id, $this->company->id, 'Jane'))->render();
+    expect($html)->toContain('https://g.page/r/surrey/review')->not->toContain(__('documents.mail.review.cta'))->not->toContain('<img');
 });
 
 test('a later send replaces the job\'s request; an email typed for a customer without one is kept', function () {
@@ -215,7 +214,7 @@ test('the review text can be changed for this customer; the link goes back at th
     ])->assertSessionHasNoErrors();
 
     $message = inCompany($this->company, fn () => Message::query()->sole());
-    expect($message->body)->toBe("Jane, thanks for having us over today!\n".trackedReview($invoice, $this->profile))
+    expect($message->body)->toBe("Jane, thanks for having us over today!\nhttps://g.page/r/surrey/review")
         ->and($message->service_job_id)->toBe($invoice->service_job_id);
 
     // Kept as written when the link is still in the text.
@@ -225,7 +224,7 @@ test('the review text can be changed for this customer; the link goes back at th
         'text' => 'Review us: https://g.page/r/surrey/review please',
     ])->assertSessionHasNoErrors();
     expect(inCompany($this->company, fn () => Message::query()->latest('id')->first()->body))
-        ->toBe('Review us: '.trackedReview($invoice, $this->profile).' please');
+        ->toBe('Review us: https://g.page/r/surrey/review please');
 
     // The next customer gets the template text again.
     $this->get(route('invoices.show', $invoice))->assertInertia(fn (Assert $page) => $page
@@ -239,21 +238,21 @@ test('with a usable first name the request says "Hey <name>"; without one "Thank
     $this->get(route('invoices.show', $invoice))->assertInertia(fn (Assert $page) => $page
         ->where('reviewPrompt.profiles.0.text', $expected));
 })->with([
-    'first word, capitalised' => [['first_name' => 'JOSH miller'], "<b>Hey Josh, would you take 30 seconds</b> to help me grow my small business by leaving a Google review? https://g.page/r/surrey/review\n— Alex, Doctor Appliance"],
-    'no name' => [['first_name' => null, 'last_name' => null, 'company_name' => 'Maple Strata'], "Thanks for choosing Doctor Appliance! <b>Would you take 30 seconds</b> to help me grow my small business by leaving a Google review? https://g.page/r/surrey/review\n— Alex"],
-    'a test name' => [['first_name' => 'test'], "Thanks for choosing Doctor Appliance! <b>Would you take 30 seconds</b> to help me grow my small business by leaving a Google review? https://g.page/r/surrey/review\n— Alex"],
-    'digits' => [['first_name' => '123'], "Thanks for choosing Doctor Appliance! <b>Would you take 30 seconds</b> to help me grow my small business by leaving a Google review? https://g.page/r/surrey/review\n— Alex"],
-    'one letter' => [['first_name' => 'J'], "Thanks for choosing Doctor Appliance! <b>Would you take 30 seconds</b> to help me grow my small business by leaving a Google review? https://g.page/r/surrey/review\n— Alex"],
+    'first word, capitalised' => [['first_name' => 'JOSH miller'], "<b>Hey Josh, would you take 30 seconds</b> to help me grow my small business by leaving a Google review? https://g.page/r/surrey/review\nAlex, Doctor Appliance"],
+    'no name' => [['first_name' => null, 'last_name' => null, 'company_name' => 'Maple Strata'], "Thanks for choosing Doctor Appliance! <b>Would you take 30 seconds</b> to help me grow my small business by leaving a Google review? https://g.page/r/surrey/review\nAlex, Doctor Appliance"],
+    'a test name' => [['first_name' => 'test'], "Thanks for choosing Doctor Appliance! <b>Would you take 30 seconds</b> to help me grow my small business by leaving a Google review? https://g.page/r/surrey/review\nAlex, Doctor Appliance"],
+    'digits' => [['first_name' => '123'], "Thanks for choosing Doctor Appliance! <b>Would you take 30 seconds</b> to help me grow my small business by leaving a Google review? https://g.page/r/surrey/review\nAlex, Doctor Appliance"],
+    'one letter' => [['first_name' => 'J'], "Thanks for choosing Doctor Appliance! <b>Would you take 30 seconds</b> to help me grow my small business by leaving a Google review? https://g.page/r/surrey/review\nAlex, Doctor Appliance"],
 ]);
 
-test('the review email shows the request text with only the <b> words bold, inside the review block', function () {
+test('the review email shows the request text with only the <b> words bold', function () {
     $invoice = invoiceForJob();
     $this->post(route('invoices.review-request', $invoice), ['google_profile_id' => $this->profile->id, 'email' => 'jane@example.com'])->assertSessionHasNoErrors();
     $message = inCompany($this->company, fn () => Message::sole());
 
-    $html = (new CustomerMessageMail($message->id, $this->company->id, 'Review', 'https://g.page/r/surrey/review'))->render();
+    $html = (new ReviewRequestMail($message->id, $this->company->id, 'Jane'))->render();
     expect($html)->toContain('<b>Hey Jane, would you take 30 seconds</b> to help me grow my small business')
-        ->toContain('— Alex, Doctor Appliance')
+        ->toContain('Alex, Doctor Appliance')
         ->not->toContain('&lt;b&gt;')
         ->not->toContain(__('documents.mail.review.title'));
 });
@@ -262,11 +261,3 @@ test('only the review request SMS text is in the messaging settings (the email t
     $this->get(route('company.messaging.edit'))->assertInertia(fn (Assert $page) => $page
         ->where('templates', fn ($templates) => collect($templates)->where('kind', 'review_request')->sole()['label'] === 'Review request (SMS)'));
 });
-
-/** The tracked review link of the latest request sent for the job (/r/{token}/{location}; one token per send). */
-function trackedReview(Invoice $invoice, GoogleProfile $profile): string
-{
-    $token = inCompany(test()->company, fn () => ReviewRequestSend::query()->where('service_job_id', $invoice->service_job_id)->latest('id')->value('token'));
-
-    return route('reviews.go', ['token' => $token, 'profile' => $profile->id]);
-}

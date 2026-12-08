@@ -31,17 +31,17 @@ beforeEach(function () {
     $this->actingAs($this->tech);
 });
 
-test('a search applies to the chosen day', function (string $term) {
+test('a search finds the job on any day, whatever day is chosen', function (string $term) {
     $day = $this->upcoming->scheduled_start->timezone('America/Vancouver')->toDateString();
 
-    $this->get(route('jobs.mine', ['search' => $term]))->assertInertia(fn (Assert $page) => $page
-        ->where('search', $term)
-        ->has('visits', 0));
-
-    $this->get(route('jobs.mine', ['date' => $day, 'search' => $term]))->assertInertia(fn (Assert $page) => $page
-        ->where('date', $day)
-        ->where('visits.0.id', $this->upcoming->id));
-})->with(['778-300-2070', '(778) 300 2070', 'Blomberg', 'dishwasher', 'Sasha']);
+    foreach ([[], ['date' => $day], ['tab' => 'completed']] as $query) {
+        $this->get(route('jobs.mine', [...$query, 'search' => $term]))->assertInertia(fn (Assert $page) => $page
+            ->where('search', $term)
+            ->has('visits', 0)
+            ->where('searchResults.total', 1)
+            ->where('searchResults.data.0.id', $this->job->id));
+    }
+})->with(['778-300-2070', '(778) 300 2070', '2070', 'Blomberg', 'dishwasher', 'Sasha', 'sas']);
 
 test('without a search the day shows its own jobs', function () {
     $this->get(route('jobs.mine'))->assertInertia(fn (Assert $page) => $page

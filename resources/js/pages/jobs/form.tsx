@@ -131,6 +131,8 @@ type FormData = {
     previous_job_id: number | null;
     bring_items: BringItem[];
     parts: BookingPart[];
+    /** "Part needed" (December 8 task): a new job is saved as Need to order parts. */
+    need_parts: boolean;
     lead_source: string;
     description: string;
     notes: string;
@@ -246,6 +248,7 @@ export default function JobForm({
         previous_job_id: job?.previous_job_id ?? null,
         bring_items: job?.bring_items ?? [],
         parts: job?.parts ?? [],
+        need_parts: false,
         lead_source: job?.lead_source ?? initialCustomer?.lead_source ?? '',
         description: job?.description ?? '',
         notes: job?.notes ?? '',
@@ -1697,6 +1700,13 @@ export default function JobForm({
                     <BookingParts
                         value={data.parts}
                         onChange={(parts) => form.setData('parts', parts)}
+                        {...(editing
+                            ? {}
+                            : {
+                                  needParts: data.need_parts,
+                                  onNeedPartsChange: (value: boolean) =>
+                                      form.setData('need_parts', value),
+                              })}
                     />
                     {errors.parts && <InputError message={errors.parts} />}
                 </section>

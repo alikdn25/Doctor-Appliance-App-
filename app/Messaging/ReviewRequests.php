@@ -3,6 +3,7 @@
 namespace App\Messaging;
 
 use App\Enums\MessageKind;
+use App\Mail\ReviewRequestMail;
 use App\Models\Customer;
 use App\Models\CustomerEmail;
 use App\Models\GoogleProfile;
@@ -12,9 +13,11 @@ use App\Models\ReviewRequest;
 use App\Models\ReviewRequestSend;
 use App\Models\ServiceJob;
 use App\Models\User;
+use App\Support\Mail\MailThread;
 use App\Support\Messaging\SendTargets;
 use App\Support\Reviews\ReviewText;
 use App\Support\Reviews\ReviewTracking;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 /**
@@ -129,8 +132,9 @@ class ReviewRequests
         $body = self::personal($text, $profile) ?? self::text($customer, $job->brand?->name, $profile);
         self::keepEmail($customer, $email);
 
-        // Every send is kept with its own tracked link (December 3 task: history of sends and clicks).
-        $send = ReviewRequestSend::query()->create([
+        // Every send is kept in the history (December 3 task). The email has the Google review link itself, not one
+        // through our address: no click counting in the email (December 8 task).
+        ReviewRequestSend::query()->create([
             'service_job_id' => $job->id,
             'invoice_id' => $invoice?->id,
             'google_profile_id' => $profile->id,
@@ -139,12 +143,8 @@ class ReviewRequests
             'sent_at' => now(),
             'created_by' => $user?->id,
         ]);
-        $tracked = blank($profile->review_url) ? null : route('reviews.go', ['token' => $send->token, 'profile' => $profile->id]);
-        $text = $tracked === null ? $body : str_replace($profile->review_url, $tracked, $body);
 
-        // The links go through our address, so a click is seen on the job (no reminder after it).
-        $message = $this->messenger->emailToAddress(MessageKind::ReviewRequest, $customer, $job, $email,
-            $text, $user, reviewUrl: $tracked);
+        $message = self::mail($customer, $job, $email, $body, $user);
 
         ReviewRequest::query()->updateOrCreate(['service_job_id' => $job->id], [
             'customer_id' => $customer->id,
@@ -208,6 +208,35 @@ class ReviewRequests
         ]);
 
         return $sms;
+    }
+
+    /**
+     * The review request email itself (December 8 task): a personal note (ReviewRequestMail) — a reply in the
+     * conversation of the receipt sent to this address, when there was one. Also used by the one reminder.
+     */
+    public static function mail(Customer $customer, ServiceJob $job, string $email, string $body, ?User $user): Message
+    {
+        $message = Message::query()->create([
+            'customer_id' => $customer->id,
+            'service_job_id' => $job->id,
+            'direction' => Message::OUTBOUND,
+            'channel' => Message::EMAIL,
+            'kind' => MessageKind::ReviewRequest,
+            'to' => $email,
+            'body' => $body,
+            'status' => 'sent',
+            'sent_at' => now(),
+            'user_id' => $user?->id,
+        ]);
+
+        Mail::to($email)->queue(new ReviewRequestMail(
+            $message->id,
+            currentCompany()->id,
+            ReviewText::customerFirstName($customer),
+            MailThread::receipt($job, $email),
+        ));
+
+        return $message;
     }
 
     /** ReviewRequest::channel when the request went by email and SMS. */

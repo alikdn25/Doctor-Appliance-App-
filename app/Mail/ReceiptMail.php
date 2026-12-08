@@ -13,6 +13,7 @@ use App\Support\Billing\DocumentPrint;
 use App\Support\Billing\Money;
 use App\Support\Billing\PublicDocument;
 use App\Support\Mail\MailSender;
+use App\Support\Mail\MailThread;
 use App\Support\Payments\PaymentReceipt;
 use App\Support\Reviews\ReviewImage;
 use App\Support\Reviews\ReviewText;
@@ -24,6 +25,7 @@ use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Mail\Mailables\Headers;
 
 /**
  * Receipt after payment, in the style of a card-terminal receipt (UX-REDESIGN §19): the brand banner, the amount
@@ -41,10 +43,28 @@ class ReceiptMail extends Mailable implements ShouldQueue
     /**
      * Only ids are queued: tenant-scoped models cannot be restored outside their company.
      */
+    /**
+     * The receipt's own Message-ID (without < >), kept in the history: a later review request to the same address
+     * goes as a reply in this conversation (December 8 task).
+     */
+    public string $threadId;
+
     public function __construct(Invoice $invoice, public ?int $reviewProfileId = null, public ?string $reviewText = null)
     {
         $this->invoiceId = $invoice->id;
         $this->companyId = $invoice->company_id;
+        $this->threadId = MailThread::newMessageId();
+    }
+
+    /** The subject of the receipt of this invoice. */
+    public static function subjectFor(Invoice $invoice, string $brandName): string
+    {
+        return __('documents.receipt.subject', ['brand' => $brandName, 'number' => $invoice->number]);
+    }
+
+    public function headers(): Headers
+    {
+        return new Headers(messageId: $this->threadId);
     }
 
     public function invoice(): Invoice
@@ -62,7 +82,7 @@ class ReceiptMail extends Mailable implements ShouldQueue
             return new Envelope(
                 from: MailSender::from($brand, $this->company()),
                 replyTo: MailSender::replyTo($brand, $this->company()),
-                subject: __('documents.receipt.subject', ['brand' => $brandName, 'number' => $invoice->number]),
+                subject: self::subjectFor($invoice, $brandName),
             );
         });
     }

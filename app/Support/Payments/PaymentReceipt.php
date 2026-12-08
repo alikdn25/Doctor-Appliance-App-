@@ -67,7 +67,8 @@ class PaymentReceipt
      */
     public function deliver(Invoice $invoice, string $email, ?GoogleProfile $profile, ?string $reviewText, ?User $user): void
     {
-        Mail::to($email)->queue(new ReceiptMail($invoice, $profile?->id, $reviewText));
+        $mail = new ReceiptMail($invoice, $profile?->id, $reviewText);
+        Mail::to($email)->queue($mail);
 
         if ($profile !== null) {
             ReviewRequest::query()->updateOrCreate(['service_job_id' => $invoice->service_job_id], [
@@ -84,7 +85,7 @@ class PaymentReceipt
             $invoice->forceFill(['review_offered_at' => $invoice->review_offered_at ?? now()])->saveQuietly();
         }
 
-        $this->audit->record('invoice.receipt_sent', $invoice, ['number' => $invoice->number, 'to' => $email, 'review' => $profile !== null]);
+        $this->audit->record('invoice.receipt_sent', $invoice, ['number' => $invoice->number, 'to' => $email, 'review' => $profile !== null, ...ReceiptSender::thread($invoice, $mail)]);
     }
 
     public static function methodLabel(Payment $payment): string

@@ -209,6 +209,35 @@ class TaskController extends Controller
     }
 
     /**
+     * To-dos matching a search on My Jobs (December 8 task): any day, title, note or address; open ones first (by
+     * day), then done ones (newest first).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function search(User $user, string $term): array
+    {
+        $term = trim($term);
+        if ($term === '' || ! $user->can('viewAny', Task::class)) {
+            return [];
+        }
+
+        $like = '%'.addcslashes($term, '%_\\').'%';
+
+        return Task::query()
+            ->with(['user', 'creator', 'job.customer'])
+            ->visibleTo($user)
+            ->where(fn ($q) => $q->where('title', 'ilike', $like)->orWhere('note', 'ilike', $like)->orWhere('address', 'ilike', $like))
+            ->orderByRaw('completed_at is not null')
+            ->orderByRaw('case when completed_at is null then task_date end asc nulls last')
+            ->orderByDesc('task_date')
+            ->orderBy('id')
+            ->limit(50)
+            ->get()
+            ->map(fn (Task $task) => self::present($task, $user))
+            ->all();
+    }
+
+    /**
      * "On the way: near the job at {time}, {N} km": for each task with a position, the nearest open job of its day
      * within ON_THE_WAY_KM (straight line).
      *

@@ -1,3 +1,28 @@
+# December 8 — Owner's task: PR #114 merged, search over every date, "Part needed" at booking, review email in the inbox (done)
+
+0. **PR #114** (tenant, unit-dash addresses, exact time) merged into `main`.
+1. **Search over every date** (`JobController::searchJobs`, `jobs/mine.tsx`, `job-search-results.tsx`): with text in
+   the field My Jobs shows every matching job of the company on any date (past, future, no date, closed, trash) and the
+   matching to-dos (`TaskController::search`); the day, tabs and filters do not narrow it; cleared → back to the day.
+   Order: open (nearest date first, no date last), closed (newest first), trash. "N jobs found — all dates" over the
+   results on My Jobs, Jobs and the calendar; card shows the visit date or "No date". Assistant tool `find_jobs`
+   (tools version 4). Map and the customer card have no job search field (unchanged).
+2. **"Part needed" at booking** (`Support/Parts/PartNeeded`, `JobParts::booked`): `need_parts` in the job form
+   (Quick booking / Book customer / New job; assistant, photo and SMS bookings open the same form), set by "+ Add
+   part" or by the AI / phrase reader ("need a part", "нужна запчасть"…); the chip "Need to order parts" can be taken
+   off. Edit by voice returns `need_parts` + the part named; the edit sheet saves it (`JobDetailsController`). The job
+   keeps its visit, day and time.
+3. **Review request email** (`Mail/ReviewRequestMail`, `Support/Mail/MailThread`): personal note — From
+   "{owner}, {brand}", Reply-To the same address, subject "{first_name}, quick favor", text/plain + plain HTML, one link
+   (the Google review link itself; no tracked link in the email), no bulk headers; a reply ("Re: …", In-Reply-To /
+   References) to the receipt emailed to the same address (receipts now carry their own Message-ID, kept in the receipt
+   history). The one reminder uses the same email. Signature "Alex, Doctor Appliance" (no dash).
+
+- Tests: `Jobs/December8Test` (Pest), `Feedback/MyJobsSearchTest` updated, `zz-search-all-dates.spec.ts` (browser).
+- No migration.
+- Next: deploy; owner checks the review email lands in Primary; SPF / DKIM / DMARC of the sending domain checked by
+  Grok.
+
 # December 7 — Owner's task: tenant on the booking, unit-dash addresses, exact time in Quick booking (done)
 
 1. **Tenant** (`components/jobs/tenant-fields.tsx`): "+ Add tenant" under the job address in Quick booking / Book

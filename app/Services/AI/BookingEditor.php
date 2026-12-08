@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\User;
 use App\Support\Jobs\SpokenTime;
 use App\Support\Locale\RelativeDate;
+use App\Support\Parts\PartNeeded;
 use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 
@@ -63,6 +64,10 @@ class BookingEditor
             'address' => $text,
             'problem' => $text,
             'notes' => $text,
+            // "Part needed" said (December 8 task): the job goes to Need to order parts; the part named, if any.
+            'need_parts' => ['type' => 'boolean'],
+            'part_name' => $text,
+            'part_number' => $text,
         ];
 
         return ['type' => 'object', 'properties' => $properties, 'required' => array_keys($properties), 'additionalProperties' => false];
@@ -91,6 +96,9 @@ class BookingEditor
             - address: the full new street address as said.
             - problem: appliance and what is wrong ("Dryer not heating").
             - notes: the full new note text.
+            - need_parts: true when they say a part is needed or must be ordered ("need a part", "order the drain pump",
+              "нужна запчасть", "заказать деталь"); part_name (in English) and part_number of the part named, "" when none.
+              need_parts is reported on its own, not in changed_fields.
             If you cannot tell what to change, return changed_fields [].
             TEXT;
     }
@@ -159,6 +167,16 @@ class BookingEditor
                     if ($value !== null) {
                         $changes[$field] = $value;
                     }
+            }
+        }
+
+        // "Part needed" (December 8 task): Need to order parts, with the part named (if any) for Parts → To order.
+        if (($raw['need_parts'] ?? false) === true || PartNeeded::said($text)) {
+            $changes['need_parts'] = true;
+            $name = is_string($raw['part_name'] ?? null) && trim($raw['part_name']) !== '' ? mb_substr(trim($raw['part_name']), 0, 255) : null;
+            $number = is_string($raw['part_number'] ?? null) && trim($raw['part_number']) !== '' ? (string) preg_replace('/\s+/u', '', mb_strtoupper(mb_substr(trim($raw['part_number']), 0, 100))) : null;
+            if ($name !== null) {
+                $changes['parts'] = [['name' => $name, 'part_number' => $number, 'supplier' => null]];
             }
         }
 

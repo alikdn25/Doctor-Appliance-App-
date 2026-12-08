@@ -32,9 +32,9 @@ class JobParts
     /**
      * @param  array{name: string, part_number?: string|null, quantity?: int|null, supplier_id?: int|null, supplier_name?: string|null}  $data
      */
-    public static function add(ServiceJob $job, array $data, ?User $user): JobPart
+    public static function add(ServiceJob $job, array $data, ?User $user, bool $syncStatus = true): JobPart
     {
-        $part = DB::transaction(function () use ($job, $data, $user) {
+        $part = DB::transaction(function () use ($job, $data, $user, $syncStatus) {
             $part = new JobPart([
                 'service_job_id' => $job->id,
                 'name' => trim($data['name']),
@@ -48,7 +48,11 @@ class JobParts
             $part->created_by = $user?->id;
             $part->save();
 
-            self::changed($job, $user);
+            if ($syncStatus) {
+                self::changed($job, $user);
+            } else {
+                SupplierTasks::sync();
+            }
 
             return $part;
         });
@@ -58,6 +62,37 @@ class JobParts
         }
 
         return $part;
+    }
+
+    /**
+     * "Part needed" at booking (December 8 task): the parts named in the form go to Parts → To order, and the job is
+     * saved as Need to order parts — unless the person took the status off in the form ($needParts false: the parts
+     * are kept, the status is not touched). $needParts null: the form did not say; the parts set the status.
+     *
+     * @param  list<array<string, mixed>>  $parts
+     */
+    public static function booked(ServiceJob $job, array $parts, ?bool $needParts, ?User $user): void
+    {
+        foreach ($parts as $part) {
+            self::add($job, $part, $user, syncStatus: $needParts !== false);
+        }
+
+        if ($needParts === true) {
+            self::markNeeded($job->refresh(), $user);
+        }
+    }
+
+    /**
+     * Need to order parts on a job not yet on site or closed (its visit stays on its day and time). A Parts row is
+     * added by the status change when no part is listed yet.
+     */
+    public static function markNeeded(ServiceJob $job, ?User $user): void
+    {
+        if ($job->status === JobStatus::NeedToOrderParts || $job->outcome !== null || ! in_array($job->status, self::NEEDS_PART_FROM, true)) {
+            return;
+        }
+
+        app(ChangeJobStatus::class)->handle($job, JobStatus::NeedToOrderParts, $user);
     }
 
     /**

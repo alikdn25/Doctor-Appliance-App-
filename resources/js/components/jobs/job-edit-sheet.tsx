@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { Check, Sparkles, Trash2 } from 'lucide-react';
+import { Check, Package, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
@@ -146,6 +146,10 @@ export function JobEditSheet({
     const [quickNote, setQuickNote] = useState<string | null>(null);
     // Fields Quick edit filled in: highlighted until the person saves.
     const [changed, setChanged] = useState<string[]>([]);
+    // Edit by voice "need a part" (December 8 task): Need to order parts on Save, the part named to Parts → To order.
+    const [needParts, setNeedParts] = useState<{
+        parts: { name: string; part_number: string | null }[];
+    } | null>(null);
     const quickRef = useRef<HTMLTextAreaElement>(null);
     const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
     const mark = (field: string) =>
@@ -163,6 +167,7 @@ export function JobEditSheet({
             setQuick('');
             setQuickNote(null);
             setChanged([]);
+            setNeedParts(null);
             if (focusQuickEdit) {
                 window.setTimeout(() => quickRef.current?.focus(), 150);
             }
@@ -200,7 +205,7 @@ export function JobEditSheet({
                 },
             });
             const body = (await response.json()) as {
-                changes?: Record<string, string | boolean>;
+                changes?: Record<string, unknown>;
                 message?: string;
             };
             const changes = body.changes ?? {};
@@ -236,6 +241,17 @@ export function JobEditSheet({
                 patch.address = 'new';
                 setAddress((a) => ({ ...a, line1: changes.address as string }));
                 touched.push('address');
+            }
+            if (changes.need_parts === true) {
+                setNeedParts({
+                    parts: Array.isArray(changes.parts)
+                        ? (changes.parts as {
+                              name: string;
+                              part_number: string | null;
+                          }[])
+                        : [],
+                });
+                touched.push('need_parts');
             }
             set(patch);
             setChanged(touched);
@@ -292,6 +308,10 @@ export function JobEditSheet({
         }
         // The tenant goes only when changed here (kept with the address).
         if (occupantChanged) data.occupant = occupant;
+        if (needParts) {
+            data.need_parts = true;
+            data.new_parts = needParts.parts;
+        }
         if (technicians !== null) {
             data.technician_id =
                 form.technician_id === '' ? null : Number(form.technician_id);
@@ -366,6 +386,35 @@ export function JobEditSheet({
                             >
                                 {quickNote}
                             </p>
+                        )}
+                        {needParts && (
+                            <div
+                                className="flex min-h-11 items-center gap-2 rounded-2xl bg-amber-100 px-3 text-sm font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
+                                data-test="edit-need-parts"
+                            >
+                                <Package className="size-5 shrink-0" />
+                                <span className="flex-1">
+                                    {t('jobs.parts_booking.status')}
+                                    {needParts.parts.length > 0 &&
+                                        ` · ${needParts.parts
+                                            .map((p) =>
+                                                [p.name, p.part_number]
+                                                    .filter(Boolean)
+                                                    .join(' '),
+                                            )
+                                            .join(', ')}`}
+                                </span>
+                                <button
+                                    type="button"
+                                    className="flex size-11 shrink-0 items-center justify-center rounded-full"
+                                    aria-label={t(
+                                        'jobs.parts_booking.status_remove',
+                                    )}
+                                    onClick={() => setNeedParts(null)}
+                                >
+                                    <X className="size-5" />
+                                </button>
+                            </div>
                         )}
                     </div>
                     {canRename &&

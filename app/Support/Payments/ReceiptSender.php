@@ -139,16 +139,33 @@ class ReceiptSender
         }
 
         PublicDocument::token($invoice);
-        Mail::to($email)->queue(new ReceiptMail($invoice));
-        $this->record($invoice, $email);
+        $mail = new ReceiptMail($invoice);
+        Mail::to($email)->queue($mail);
+        $this->record($invoice, $email, self::thread($invoice, $mail));
     }
 
     /**
-     * "Receipt sent to {to}" in the history (an email, or "SMS +16045551234").
+     * "Receipt sent to {to}" in the history (an email, or "SMS +16045551234"). An email keeps its Message-ID and
+     * subject: a review request later goes as a reply to it (December 8 task).
+     *
+     * @param  array{message_id: string, subject: string}|array{}  $thread
      */
-    public function record(Invoice $invoice, string $to): void
+    public function record(Invoice $invoice, string $to, array $thread = []): void
     {
-        $this->audit->record(self::ACTION, $invoice, ['number' => $invoice->number, 'to' => $to]);
+        $this->audit->record(self::ACTION, $invoice, ['number' => $invoice->number, 'to' => $to, ...$thread]);
+    }
+
+    /**
+     * @return array{message_id: string, subject: string}
+     */
+    public static function thread(Invoice $invoice, ReceiptMail $mail): array
+    {
+        $invoice->loadMissing('brand');
+
+        return [
+            'message_id' => $mail->threadId,
+            'subject' => ReceiptMail::subjectFor($invoice, $invoice->brand?->name ?? currentCompany()->name),
+        ];
     }
 
     /**
