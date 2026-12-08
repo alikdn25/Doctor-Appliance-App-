@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\AI\AiFeature;
 use App\Services\AI\AiService;
 use App\Services\AI\AiUnavailable;
+use App\Support\Locale\UnitAddress;
 use App\Support\PhoneNumber;
 use Illuminate\Support\Facades\Log;
 
@@ -19,7 +20,10 @@ use Illuminate\Support\Facades\Log;
 class BookingTextParser
 {
     /** Words that mark the occupant (someone else living at the job address). */
-    private const OCCUPANT_WORDS = '/\b(tenant|occupant|resident|renter|lives there|on site|onsite|homeowner|owner of the unit)\b/i';
+    private const OCCUPANT_WORDS = '/\b(my tenant|tenant|occupant|resident|renter|lives there|on site|onsite|homeowner|owner of the unit|жилец|жильца|жилица|арендатор|арендатора|квартирант|квартиранта)\b/iu';
+
+    /** A street line, with or without its unit ("9715 161 St", "67-9715 161 St", "#67 9715 161 St"). */
+    private const STREET_LINE = '/^(?:(?:unit|apt\.?|suite|th|#)\s*#?\s*\w+[\s,-]*|[A-Z]?\d+[A-Z]?\s*-\s*)?\d+[A-Z]?\s+.+?\b(st|street|ave|avenue|rd|road|dr|drive|blvd|boulevard|way|cres|crescent|pl|place|ct|court|lane|ln|hwy|highway|terrace|trail|close|gate|row)\b/i';
 
     public function __construct(private readonly AiService $ai) {}
 
@@ -43,13 +47,13 @@ class BookingTextParser
                     effort: 'low',
                 )->json();
 
-                return ['source' => 'ai', 'fields' => $this->normalize($answer, $company)];
+                return ['source' => 'ai', 'fields' => $this->normalize($answer, $company, $text)];
             } catch (AiUnavailable $e) {
                 Log::warning('AI booking parser unavailable, using the basic parser', ['company' => $company->id, 'error' => $e->getMessage()]);
             }
         }
 
-        return ['source' => 'basic', 'fields' => $this->normalize($this->basic($text), $company)];
+        return ['source' => 'basic', 'fields' => $this->normalize($this->basic($text), $company, $text)];
     }
 
     /**
@@ -78,6 +82,7 @@ class BookingTextParser
             'billing_address' => $address,
             'occupant_name' => $text,
             'occupant_phone' => $text,
+            'occupant_email' => $text,
             'access_notes' => $text,
             'appliance_type' => ['type' => 'string', 'enum' => [...array_map(fn (ApplianceType $t) => $t->value, ApplianceType::cases()), 'unknown']],
             'appliance_brand' => $text,
@@ -96,9 +101,13 @@ class BookingTextParser
     {
         return <<<TEXT
             You fill in a booking form of an appliance repair company from a message the office pasted (an SMS, an email or call notes).
-            The customer is the person or company who pays (for example a landlord or property manager). The occupant is someone else
-            who lives at the job address (a tenant); leave occupant fields "" when nobody else is mentioned. The job address is where
-            the work is done; billing_address only when the payer's own address is given and differs from it (otherwise all its fields
+            The customer is the person or company who calls or writes and pays (for example a landlord or property manager). The
+            occupant is the tenant: someone else who lives at the job address. Words like tenant, renter, occupant, resident,
+            "my tenant", жилец, арендатор mark the tenant; the tenant's name, phone and email go into occupant_name, occupant_phone
+            and occupant_email, never into the customer's fields. Leave occupant fields "" when nobody else is mentioned. The job
+            address is where the work is done. North American addresses are written UNIT-HOUSE STREET, the unit first:
+            "67-9715 161 St, Surrey" -> unit "67", line1 "9715 161 St", city "Surrey" (also "#67 9715 161 St", "Unit 67, 9715 161 St",
+            "Apt 67 9715 161 St", "Suite 67 - 9715 161 St", "TH 67 9715 161 St", "9715 161 St #67"); billing_address only when the payer's own address is given and differs from it (otherwise all its fields
             are ""). Phone numbers as written, with the country code when known (the company is in country {$company->country}).
             appliance_type is one of the listed values. If the appliance is not stated, return "unknown". problem is a short
             description of what is wrong, in the message's words. Use "" (an empty string) for anything not in the message; never
@@ -149,11 +158,13 @@ class BookingTextParser
         // The address: a line starting with a house number and a street word, or one labelled "Address".
         foreach ($fields['job_address'] === null ? $lines : [] as $i => $line) {
             $value = preg_replace('/^(job\s+)?address\s*[:\-]\s*/i', '', $line, 1, $labelled);
-            if ($labelled || preg_match('/^\d+[A-Z]?\s+\D+\b(st|street|ave|avenue|rd|road|dr|drive|blvd|boulevard|way|cres|crescent|pl|place|ct|court|lane|ln|hwy|highway|terrace|trail|close|gate|row)\b/i', $line)) {
-                $parts = array_map('trim', explode(',', (string) $value));
+            if ($labelled || preg_match(self::STREET_LINE, $line)) {
+                // "Unit 67, 9715 161 St, Surrey": the unit is read first, the rest is street, city, region.
+                $split = UnitAddress::split((string) $value);
+                $parts = array_map('trim', explode(',', $split['street']));
                 $fields['job_address'] = [
                     'line1' => $parts[0],
-                    'unit' => null,
+                    'unit' => $split['unit'],
                     'city' => $parts[1] ?? null,
                     'region' => null,
                     'postal_code' => null,
@@ -235,12 +246,13 @@ class BookingTextParser
             $leftBefore = '';
         }
 
-        if (preg_match('/^\d+[A-Z]?\s+\D/u', $after)) {
+        if (preg_match('/^(?:[A-Z]?\d+[A-Z]?\s*-\s*)?\d+[A-Z]?\s+\D/u', $after)) {
             $end = preg_match('/\.(\s|$)/u', $after, $m, PREG_OFFSET_CAPTURE) ? $m[0][1] : strlen($after);
             $address = trim(substr($after, 0, $end), " \t,");
             $after = trim(substr($after, $end + 1));
-            $parts = array_values(array_filter(array_map('trim', explode(',', $address)), fn ($p) => $p !== ''));
-            $fields['job_address'] = ['line1' => $parts[0], 'unit' => null, 'city' => $parts[1] ?? null, 'region' => null, 'postal_code' => null];
+            $split = UnitAddress::split($address);
+            $parts = array_values(array_filter(array_map('trim', explode(',', $split['street'])), fn ($p) => $p !== ''));
+            $fields['job_address'] = ['line1' => $parts[0], 'unit' => $split['unit'], 'city' => $parts[1] ?? null, 'region' => null, 'postal_code' => null];
             if (isset($parts[2]) && preg_match('/^([A-Za-z]{2})\s*(.*)$/', $parts[2], $rest)) {
                 $fields['job_address']['region'] = strtoupper($rest[1]);
                 $fields['job_address']['postal_code'] = trim($rest[2]) ?: null;
@@ -262,18 +274,20 @@ class BookingTextParser
      * @param  array<string, mixed>  $raw
      * @return array<string, mixed>
      */
-    private function normalize(array $raw, Company $company): array
+    private function normalize(array $raw, Company $company, string $text = ''): array
     {
         $string = fn ($value, int $max = 255) => is_string($value) && trim($value) !== '' ? mb_substr(trim($value), 0, $max) : null;
         $phone = fn ($value) => ($v = $string($value, 32)) !== null && PhoneNumber::isPossible($v, $company->country) ? PhoneNumber::normalize($v, $company->country) : null;
-        $address = function ($value) use ($string) {
+        $address = function ($value) use ($string, $text) {
             if (! is_array($value) || $string($value['line1'] ?? null) === null) {
                 return null;
             }
+            // "67-9715 161 St": the number before the dash is always the unit (an answer that says otherwise is corrected).
+            $fixed = UnitAddress::correct($string($value['line1']), $string($value['unit'] ?? null, 50), $text);
 
             return [
-                'line1' => $string($value['line1']),
-                'unit' => $string($value['unit'] ?? null, 50),
+                'line1' => $fixed['line1'],
+                'unit' => $fixed['unit'],
                 'city' => $string($value['city'] ?? null, 100),
                 'region' => $string($value['region'] ?? null, 50),
                 'postal_code' => $string($value['postal_code'] ?? null, 20),
@@ -291,6 +305,7 @@ class BookingTextParser
             'billing_address' => $address($raw['billing_address'] ?? null),
             'occupant_name' => $string($raw['occupant_name'] ?? null),
             'occupant_phone' => $phone($raw['occupant_phone'] ?? null),
+            'occupant_email' => ($occupantEmail = $string($raw['occupant_email'] ?? null)) !== null && filter_var($occupantEmail, FILTER_VALIDATE_EMAIL) ? mb_strtolower($occupantEmail) : null,
             'access_notes' => $string($raw['access_notes'] ?? null, 2000),
             'appliance_type' => ApplianceType::tryFrom((string) ($raw['appliance_type'] ?? ''))?->value,
             'appliance_brand' => $string($raw['appliance_brand'] ?? null, 100),

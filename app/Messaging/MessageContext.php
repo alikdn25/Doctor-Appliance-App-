@@ -36,6 +36,27 @@ class MessageContext
         ];
     }
 
+    /**
+     * The values for a text to the place of the job: to its tenant (their name, when the address has a tenant phone or
+     * email), otherwise to the customer.
+     *
+     * @return array<string, string|null>
+     */
+    public static function forSite(ServiceJob $job, ?JobVisit $visit = null, ?User $tech = null): array
+    {
+        $job->loadMissing(['customer', 'property']);
+        $context = self::for($job->customer, $job, $visit, $tech);
+        $property = $job->property;
+
+        if ($property !== null && (filled($property->site_contact_phone) || filled($property->site_contact_email))) {
+            $name = trim((string) $property->site_contact_name);
+            $context['customer_name'] = $name;
+            $context['customer_first_name'] = $name === '' ? '' : (string) strtok($name, ' ');
+        }
+
+        return $context;
+    }
+
     public static function date(?CarbonInterface $at): ?string
     {
         if ($at === null) {

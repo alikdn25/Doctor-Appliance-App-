@@ -507,7 +507,10 @@ class ServiceJob extends Model
                     ->orWhere('postal_code', 'ilike', $like)
                     ->orWhereRaw("concat_ws(' ', line1, city) ilike ?", [$like])
                     ->orWhereRaw("concat_ws(' ', unit, line1) ilike ?", [$like])
-                    ->orWhereRaw("concat_ws('-', unit, line1) ilike ?", [$like])))
+                    ->orWhereRaw("concat_ws('-', unit, line1) ilike ?", [$like])
+                    // The tenant of the address (December 7 task).
+                    ->orWhere('site_contact_name', 'ilike', $like)
+                    ->orWhere('site_contact_email', 'ilike', $like)))
                 ->orWhere('service_jobs.description', 'ilike', $like)
                 ->orWhere('service_jobs.notes', 'ilike', $like)
                 ->orWhere('service_jobs.tech_notes', 'ilike', $like)

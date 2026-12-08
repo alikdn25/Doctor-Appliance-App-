@@ -7,6 +7,7 @@ import type { AvatarIcon } from '@/components/customers/customer-avatar';
 import { mapsUrl, telUrl } from '@/components/customers/types';
 import { NewMessagesBadge } from '@/components/jobs/new-messages-badge';
 import { NoAddressBadge } from '@/components/jobs/no-address-badge';
+import { TenantLine } from '@/components/jobs/tenant-fields';
 import { StatusBadge } from '@/components/jobs/status-badge';
 import { isFinishedJob } from '@/components/jobs/types';
 import { Button } from '@/components/ui/button';
@@ -35,6 +36,8 @@ export type JobCardData = {
     access?: string | null;
     /** What Navigate opens: only the street, city and region. */
     nav_address?: string | null;
+    /** The tenant of the address (December 7 task): Call goes to them, the customer is the landlord. */
+    tenant?: { name: string | null; phone: string | null } | null;
     job_type_label: string;
     appliance_types: string[];
     problem: string | null;
@@ -83,7 +86,11 @@ export function JobCard({
     stripe?: boolean;
 }) {
     const t = useTrans();
-    const worksAlone = usePage().props.auth.company?.works_alone ?? false;
+    const { auth } = usePage().props;
+    const worksAlone = auth.company?.works_alone ?? false;
+    // With a tenant phone, Call rings the tenant; "Call landlord" rings the customer.
+    const callPhone = job.tenant?.phone || job.phone;
+    const landlordPhone = job.tenant?.phone && job.phone ? job.phone : null;
     const types = job.appliance_types.join(', ');
     const several = job.appliance_types.length > 1;
     const installation = job.picture === 'installation';
@@ -99,7 +106,7 @@ export function JobCard({
         .join(' · ');
     const buttons = office
         ? 0
-        : [job.address || onAddAddress, job.phone, action].filter(Boolean)
+        : [job.address || onAddAddress, callPhone, action].filter(Boolean)
               .length;
     const initials = (name: string) =>
         name
@@ -172,6 +179,11 @@ export function JobCard({
                             )}
                         </div>
                     )}
+                    <TenantLine
+                        tenant={job.tenant}
+                        country={auth.company?.country ?? 'US'}
+                        className="text-sm"
+                    />
                     {line !== '' && (
                         <div className="truncate text-muted-foreground">
                             {line}
@@ -215,9 +227,9 @@ export function JobCard({
                 )}
             </Link>
             {below}
-            {office && job.phone && (
+            {office && callPhone && (
                 <IconButton label={t('jobs.call')} asChild>
-                    <a href={telUrl(job.phone)}>
+                    <a href={telUrl(callPhone)}>
                         <Phone />
                     </a>
                 </IconButton>
@@ -260,19 +272,32 @@ export function JobCard({
                                 </a>
                             </Button>
                         )}
-                        {job.phone && (
+                        {callPhone && (
                             <Button
                                 asChild
                                 variant="success"
                                 className={cardButton}
                             >
-                                <a href={telUrl(job.phone)}>
+                                <a
+                                    href={telUrl(callPhone)}
+                                    data-test="card-call"
+                                >
                                     <Phone /> {t('jobs.call')}
                                 </a>
                             </Button>
                         )}
                         {action}
                     </div>
+                    {landlordPhone && (
+                        <a
+                            href={telUrl(landlordPhone)}
+                            className="mt-1 flex min-h-11 items-center gap-1.5 text-sm font-medium text-link"
+                            data-test="card-call-landlord"
+                        >
+                            <Phone className="size-4" />
+                            {t('jobs.call_landlord')}
+                        </a>
+                    )}
                 </div>
             )}
         </li>

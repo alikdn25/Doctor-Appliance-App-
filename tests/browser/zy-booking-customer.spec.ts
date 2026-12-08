@@ -102,9 +102,10 @@ test('Paste from message fills the form; a booking with an occupant asks to send
     await expect(page.locator('#booking-problem')).toHaveValue(
         'Dryer not heating',
     );
+    // The tenant block opens by itself when the message names a tenant (Dec 7).
     await expect(
-        page.locator('[data-test="booking-occupant-toggle"]'),
-    ).toHaveAttribute('aria-checked', 'true');
+        page.locator('[data-test="booking-occupant-block"]'),
+    ).toBeVisible();
     await expect(page.locator('#booking-occupant-name')).toHaveValue('Tina');
     await expect(page.locator('#booking-billing')).toBeVisible();
     await noSideScroll(page);
@@ -144,9 +145,10 @@ test('an existing customer picks one of their addresses or a new one, with its o
     ).toBeVisible();
     await page.locator('[data-test="booking-new-address"]').click();
     await expect(page.locator('#booking-address')).toBeVisible();
+    // "+ Add tenant" under the address opens the tenant block (Dec 7).
     await expect(
         page.locator('[data-test="booking-occupant-toggle"]'),
-    ).toHaveAttribute('aria-checked', 'false');
+    ).toHaveText('+ Add tenant');
     await page.locator('[data-test="booking-occupant-toggle"]').click();
     await expect(page.locator('#booking-occupant-phone')).toBeVisible();
     await noSideScroll(page);

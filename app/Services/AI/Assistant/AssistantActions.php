@@ -25,6 +25,7 @@ use App\Support\Audit\ActionSource;
 use App\Support\Billing\Money;
 use App\Support\Customers\CustomerFinder;
 use App\Support\Jobs\BookingPhotos;
+use App\Support\Jobs\SpokenTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -135,7 +136,8 @@ class AssistantActions
         }
 
         $start = $this->start((string) ($input['date'] ?? ''), (string) ($input['start_time'] ?? ''));
-        $length = (int) $visit->scheduled_start->diffInMinutes($visit->scheduled_end);
+        // The exact time asked, a two-hour window (December 7 task).
+        $length = SpokenTime::WINDOW_MINUTES;
         $from = CarbonImmutable::instance($visit->scheduled_start)->setTimezone(currentCompany()->timezone);
 
         return [
@@ -310,8 +312,8 @@ class AssistantActions
         Gate::forUser($user)->authorize('update', $visit);
         $start = $this->start($action->params['date'], $action->params['start_time']);
 
-        // Moving never texts the customer (like dragging on the calendar).
-        app(SaveVisit::class)->move($visit, $start, null, null, $user);
+        // Moving never texts the customer (like dragging on the calendar). The exact time asked, a two-hour window.
+        app(SaveVisit::class)->move($visit, $start, null, null, $user, SpokenTime::WINDOW_MINUTES);
 
         return ['message' => __('assistant.actions.rescheduled', ['number' => $visit->job->number, 'when' => $start->format('Y-m-d H:i')])];
     }

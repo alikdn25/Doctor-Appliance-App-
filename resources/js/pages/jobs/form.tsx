@@ -26,6 +26,12 @@ import { applianceTitle } from '@/components/jobs/types';
 import { BookingParts } from '@/components/jobs/booking-parts';
 import type { BookingPart } from '@/components/jobs/booking-parts';
 import { VisitFields } from '@/components/jobs/visit-fields';
+import {
+    noTenant,
+    TenantFields,
+    tenantOf,
+} from '@/components/jobs/tenant-fields';
+import type { SavedTenant, TenantValue } from '@/components/jobs/tenant-fields';
 import { CustomerAvatar } from '@/components/customers/customer-avatar';
 import type { AvatarIcon } from '@/components/customers/customer-avatar';
 import { CustomerNotes } from '@/components/customers/customer-notes';
@@ -65,6 +71,8 @@ type CustomerOption = {
         full_address: string;
         is_primary: boolean;
         address?: AddressParts;
+        /** The tenant saved at this address (December 7 task). */
+        occupant?: SavedTenant;
         appliances: ApplianceItem[];
     }[];
     /** Earlier jobs, for a return visit or warranty callback. */
@@ -128,6 +136,8 @@ type FormData = {
     notes: string;
     customer_id: number | null;
     property_id: number | null;
+    /** Tenant / On-site contact of the job's address (December 7 task). */
+    occupant: TenantValue;
     appliance_ids: number[];
     new_appliances: NewAppliance[];
     new_customer_mode: boolean;
@@ -241,6 +251,14 @@ export default function JobForm({
         notes: job?.notes ?? '',
         customer_id: initialCustomer?.id ?? null,
         property_id: job?.property_id ?? primaryPropertyId(initialCustomer),
+        occupant: tenantOf(
+            initialCustomer?.properties.find(
+                (p) =>
+                    p.id ===
+                    (job?.property_id ?? primaryPropertyId(initialCustomer)),
+            )?.occupant,
+            auth.company?.country ?? 'US',
+        ),
         appliance_ids: job?.appliance_ids ?? [],
         new_appliances: [],
         new_customer_mode: false,
@@ -511,6 +529,11 @@ export default function JobForm({
             ...d,
             customer_id: c.id,
             property_id: primaryPropertyId(c),
+            occupant: tenantOf(
+                c.properties.find((p) => p.id === primaryPropertyId(c))
+                    ?.occupant,
+                auth.company?.country ?? 'US',
+            ),
             appliance_ids: [],
             lead_source: d.lead_source || c.lead_source || '',
             new_customer_mode: false,
@@ -523,6 +546,7 @@ export default function JobForm({
             ...d,
             customer_id: null,
             property_id: null,
+            occupant: noTenant,
             appliance_ids: [],
         }));
     };
@@ -1077,6 +1101,15 @@ export default function JobForm({
                                     form.setData((d) => ({
                                         ...d,
                                         property_id: Number(e.target.value),
+                                        // Another address: its own tenant.
+                                        occupant: tenantOf(
+                                            customer.properties.find(
+                                                (p) =>
+                                                    p.id ===
+                                                    Number(e.target.value),
+                                            )?.occupant,
+                                            auth.company?.country ?? 'US',
+                                        ),
                                         appliance_ids: [],
                                         address_edit: editing
                                             ? (customer.properties.find(
@@ -1105,6 +1138,22 @@ export default function JobForm({
                             </NativeSelect>
                         </FormField>
                     )}
+
+                    {/* Tenant / On-site contact under the address: the address's tenant, filled in by itself. */}
+                    <div className="flex flex-col" data-test="job-form-tenant">
+                        <TenantFields
+                            id="job-tenant"
+                            value={data.occupant}
+                            onChange={(patch) =>
+                                form.setData('occupant', {
+                                    ...data.occupant,
+                                    ...patch,
+                                })
+                            }
+                            errors={errors}
+                            country={auth.company?.country ?? 'US'}
+                        />
+                    </div>
 
                     {/* The address can be added or corrected here (e.g. a booking taken without one). */}
                     {customer &&

@@ -49,6 +49,7 @@ import type {
 } from '@/components/customers/customer-avatar';
 import { CustomerNotes } from '@/components/customers/customer-notes';
 import { mapsUrl, telUrl } from '@/components/customers/types';
+import { TenantLine } from '@/components/jobs/tenant-fields';
 import type { PropertyData } from '@/components/customers/types';
 import InputError from '@/components/input-error';
 import {
@@ -220,7 +221,11 @@ type Job = {
             contact_name: string | null;
         }[];
     };
-    property: PropertyData & { full_address: string; nav_address?: string };
+    property: PropertyData & {
+        full_address: string;
+        nav_address?: string;
+        site_contact_email?: string | null;
+    };
     appliances: (ApplianceItem & { rating_plate_url: string | null })[];
     visits: Visit[];
     photos: JobPhotoData[];
@@ -658,9 +663,12 @@ export default function JobShow({
     const onMyWayNow = (visit: Visit) => {
         // From the technician's phone: the messages app opens with the text ready; the status change records
         // the text in one request.
-        const sms = textFromPhone
-            ? { to: messaging.phone!, body: messaging.texts.on_my_way }
-            : null;
+        // To the tenant of the address when there is one (December 7 task).
+        const to = messaging.on_my_way_to ?? messaging.phone;
+        const sms =
+            textFromPhone && to
+                ? { to, body: messaging.texts.on_my_way }
+                : null;
         if (sms) {
             act(onMyWay(visit.id).url, { phone_sms: sms });
             openSmsApp(sms.to, sms.body);
@@ -1232,6 +1240,14 @@ export default function JobShow({
                             ) : (
                                 <NoAddressBadge className="mt-1" />
                             )}
+                            {/* "Tenant: Anna · (604) 555-1234" under the address (December 7 task). */}
+                            <TenantLine
+                                tenant={{
+                                    name: property.site_contact_name ?? null,
+                                    phone: property.site_contact_phone ?? null,
+                                }}
+                                country={auth.company?.country ?? 'US'}
+                            />
                             <p
                                 className="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold"
                                 data-test="job-when"
@@ -1349,15 +1365,8 @@ export default function JobShow({
                             </span>
                         </div>
                     )}
-                    {(property.access_notes || property.site_contact_name) && (
+                    {property.access_notes && (
                         <div className="space-y-1 text-sm">
-                            {property.site_contact_name && (
-                                <div className="flex items-center gap-2">
-                                    <User className="size-4" />
-                                    {t('properties.site_contact')}:{' '}
-                                    {property.site_contact_name}
-                                </div>
-                            )}
                             {property.access_notes && (
                                 <p className="whitespace-pre-line">
                                     {property.access_notes}
@@ -1462,17 +1471,15 @@ export default function JobShow({
                             </Button>
                         </div>
                     )}
-                    {/* With an occupant, Call goes to them; the customer is one small tap away. */}
+                    {/* With a tenant, Call goes to them; the landlord (the customer) is one small tap away. */}
                     {occupantPhone && phone && (
                         <a
                             href={telUrl(phone)}
-                            className="flex min-h-11 items-center gap-1.5 text-sm font-medium text-link"
+                            className="flex min-h-11 items-center gap-1.5 self-start text-sm font-medium text-link"
                             data-test="job-call-customer"
                         >
                             <Phone className="size-4" />
-                            {t('jobs.call_customer', {
-                                name: job.customer.display_name,
-                            })}
+                            {t('jobs.call_landlord')}
                         </a>
                     )}
 
@@ -2245,6 +2252,12 @@ export default function JobShow({
                         notes: job.notes ?? '',
                     }}
                     focusQuickEdit={voiceEdit}
+                    tenant={{
+                        name: property.site_contact_name,
+                        phone: property.site_contact_phone,
+                        email: property.site_contact_email,
+                        access_notes: property.access_notes,
+                    }}
                     removableVisitId={
                         current?.status === 'scheduled' ? current.id : null
                     }

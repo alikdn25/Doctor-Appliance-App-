@@ -2,12 +2,14 @@
 
 namespace App\Messaging;
 
+use App\Enums\JobStatus;
 use App\Enums\MessageKind;
 use App\Enums\SmsMode;
 use App\Models\Customer;
 use App\Models\CustomerPhone;
 use App\Models\Message;
 use App\Models\MessageRead;
+use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\SmsThread;
 use App\Models\User;
@@ -95,13 +97,46 @@ class SmsInbox
 
             return [
                 'phone' => $thread->phone,
-                'customer_name' => $message->customer?->display_name,
+                // A tenant's chat says whose tenant it is.
+                'customer_name' => $message->to_tenant && $message->customer !== null
+                    ? __('messages.tenant_of', ['name' => $message->customer->display_name])
+                    : $message->customer?->display_name,
                 'preview' => mb_substr($message->body, 0, 160),
                 'unread_count' => (int) $thread->unread_count,
                 'urgent' => (bool) $thread->urgent,
                 'latest' => MessagingPresenter::item($message),
             ];
         });
+    }
+
+    /**
+     * The tenant behind a number that is no customer's (December 7 task): the address where it is the tenant phone,
+     * its landlord (the customer) and the job there — the open one first, else the latest. Null when it is nobody's
+     * tenant phone.
+     *
+     * @return array{property: Property, customer: Customer|null, job: ServiceJob|null, name: string|null}|null
+     */
+    public static function tenantOf(string $phone): ?array
+    {
+        $property = Property::query()->with('customer')->where('site_contact_phone', $phone)->latest('id')->first();
+
+        if ($property === null || $property->customer === null) {
+            return null;
+        }
+
+        $jobs = ServiceJob::query()->where('property_id', $property->id)->latest('id');
+        $job = (clone $jobs)->whereNotIn('status', [JobStatus::Paid->value, JobStatus::Cancelled->value, JobStatus::Completed->value])->first()
+            ?? $jobs->first();
+
+        return ['property' => $property, 'customer' => $property->customer, 'job' => $job, 'name' => $property->site_contact_name];
+    }
+
+    /** "Tenant of {landlord}" for a tenant's number, null for anyone else. */
+    public static function tenantLabel(string $phone): ?string
+    {
+        $tenant = self::tenantOf($phone);
+
+        return $tenant === null ? null : (string) __('messages.tenant_of', ['name' => $tenant['customer']->display_name]);
     }
 
     /** Never guess between customers sharing a phone, or switch to their primary number. */
@@ -132,18 +167,23 @@ class SmsInbox
         // A number without texts yet opens as a new, empty conversation.
         abort_if(self::hiddenFrom($user, $phone), 404);
         $recipient = $this->recipient($user, $phone);
-        $unlinked = $recipient === null && $this->unlinked($user, $phone);
+        // The tenant of a customer's address: texted as the tenant, on the landlord's job.
+        $tenant = $recipient === null ? self::tenantOf($phone) : null;
+        $unlinked = $recipient === null && $tenant === null && $this->unlinked($user, $phone);
         $messages = self::forPhone($user, $phone)->with(['user', 'job'])->latest('id')
             ->paginate(50, ['*'], 'message_page')->withQueryString();
         $unreadIds = self::unread($user)->whereIn('id', $messages->getCollection()->pluck('id'))->pluck('id')->all();
         $blocked = match (true) {
             currentCompany()->sms_mode !== SmsMode::Automatic => __('messages.inbox.automatic_required'),
-            $unlinked => $this->messenger->numberBlockedReason($phone),
+            $unlinked, $tenant !== null => $this->messenger->numberBlockedReason($phone),
             $recipient === null => __('messages.inbox.link_customer'),
             default => $this->messenger->smsBlockedReason($recipient->customer, $recipient),
         };
 
-        $job = $recipient ? $this->job($user, $phone, $recipient) : null;
+        $job = $recipient ? $this->job($user, $phone, $recipient) : ($tenant !== null ? $tenant['job'] : null);
+        if ($tenant !== null && $job !== null && ! ServiceJob::query()->visibleTo($user)->whereKey($job->id)->exists()) {
+            $job = null;
+        }
         $thread = SmsThread::query()->where('phone', $phone)->first();
         $awaiting = $thread?->awaiting_since !== null;
         $lastInbound = self::forPhone($user, $phone)->where('direction', Message::INBOUND)->latest('id')->first();
@@ -151,7 +191,11 @@ class SmsInbox
         return [
             'phone' => $phone,
             'sms_mode' => currentCompany()->sms_mode->value,
-            'customer' => $recipient ? $recipient->customer->only(['id', 'display_name']) : null,
+            'customer' => $recipient ? $recipient->customer->only(['id', 'display_name'])
+                : ($tenant !== null ? $tenant['customer']->only(['id', 'display_name']) : null),
+            // "Tenant of {landlord}" (December 7 task): the number is the tenant's at the landlord's address.
+            'tenant_of' => $tenant !== null ? __('messages.tenant_of', ['name' => $tenant['customer']->display_name]) : null,
+            'tenant_name' => $tenant !== null ? $tenant['name'] : null,
             'job' => $job ? ['id' => $job->id, 'number' => $job->number] : null,
             'templates' => $recipient ? $this->templates($recipient->customer, $job, $user) : [],
             'blocked' => $blocked,

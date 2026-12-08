@@ -311,7 +311,7 @@ StickyActionBar над нижней панелью, кнопки по стату
 
 1. **Name:** First / Last; для Commercial, Property manager, Strata первым идёт Company name.
 2. **Phones & emails:** PhoneInput с автоформатом. Основной контакт — звёздочка с подписью «Primary» вместо безымянной радиокнопки; ✕ удаляет. «Add phone», «Add email», «Add second person» — Link-кнопки. Select «Persona…» обрезан — дать ширину или иконку.
-3. **Service address:** AddressInput одной строкой (Places); под ним раскрываются Unit, Gate / buzzer, Access notes, On-site contact. Country — select с названиями стран, по умолчанию страна компании (сейчас текстовое поле «CA»). Label (Home, Rental) — чипы-подсказки.
+3. **Service address:** AddressInput одной строкой (Places); под ним раскрываются Unit, Gate / buzzer, Access notes. Под адресом — кнопка «+ Add tenant» (блок Tenant: Name, Phone, Email, Access note; открыт сразу, если у адреса есть жилец; ✕ убирает). Адрес показывается «67-9715 161 St, Surrey» (Unit через дефис, US/CA); Navigate — без Unit. На карточке работы под адресом строка «Tenant: name · phone», Call звонит жильцу, рядом маленькая «Call landlord». Country — select с названиями стран, по умолчанию страна компании (сейчас текстовое поле «CA»). Label (Home, Rental) — чипы-подсказки.
 4. **About the customer** и **Tags** (TagInput с чипами вместо «через запятую»).
 5. **More** (свёрнуто): Customer type, Lead source, Payment terms (с подсказкой «Net 30 for stratas and property managers»), Customer icon.
 

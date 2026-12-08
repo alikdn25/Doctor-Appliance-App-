@@ -85,6 +85,9 @@ type Conversation = {
     phone: string;
     sms_mode: SmsMode;
     customer: { id: number; display_name: string } | null;
+    /** "Tenant of {landlord}": the number is the tenant's at the customer's address (December 7 task). */
+    tenant_of?: string | null;
+    tenant_name?: string | null;
     job: { id: number; number: string } | null;
     templates: Template[];
     blocked: string | null;
@@ -386,8 +389,11 @@ function Chat({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [hasMore, oldestId]);
 
-    const name =
-        conversation.customer?.display_name ?? t('messages.inbox.unknown');
+    const name = conversation.tenant_of
+        ? [conversation.tenant_name, conversation.tenant_of]
+              .filter(Boolean)
+              .join(' · ')
+        : (conversation.customer?.display_name ?? t('messages.inbox.unknown'));
 
     return (
         <>
@@ -482,6 +488,14 @@ function Chat({
                 aria-label={t('messages.inbox.conversation')}
                 className="mx-auto flex min-h-[calc(var(--app-vvh,100dvh)-9rem)] w-full max-w-3xl flex-col px-4 pt-3 sm:px-6"
             >
+                {conversation.tenant_of && (
+                    <p
+                        className="mb-2 self-start rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-900"
+                        data-test="chat-tenant-of"
+                    >
+                        {conversation.tenant_of}
+                    </p>
+                )}
                 {conversation.urgent && (
                     <p
                         className="mb-2 rounded-xl bg-red-600 px-3 py-2 text-sm font-semibold text-white"

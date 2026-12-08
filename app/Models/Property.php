@@ -6,6 +6,7 @@ use App\Jobs\GeocodeProperty;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\RecordsChanges;
 use App\Support\Locale\AddressFormatter;
+use App\Support\Locale\UnitAddress;
 use App\Support\Maps\Geocoder;
 use App\Support\PhoneNumber;
 use Database\Factories\PropertyFactory;
@@ -37,6 +38,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $gate_code
  * @property string|null $site_contact_name
  * @property string|null $site_contact_phone
+ * @property string|null $site_contact_email
  * @property bool $is_primary
  * @property-read string $full_address
  */
@@ -66,6 +68,7 @@ class Property extends Model
         'gate_code',
         'site_contact_name',
         'site_contact_phone',
+        'site_contact_email',
         'is_primary',
         'google_place_id',
         'latitude',
@@ -94,6 +97,20 @@ class Property extends Model
 
             if (filled($property->site_contact_phone)) {
                 $property->site_contact_phone = PhoneNumber::normalize($property->site_contact_phone, $property->country);
+            }
+
+            if (filled($property->site_contact_email)) {
+                $property->site_contact_email = mb_strtolower(trim($property->site_contact_email));
+            }
+
+            // A street line typed with its unit ("67-9715 161 St", "9715 161 St #67") keeps the unit in its own field
+            // (December 7 task). Only a line typed now: saved addresses are left as they are.
+            if (($property->isDirty('line1') || ! $property->exists) && filled($property->line1)) {
+                $split = UnitAddress::split($property->line1);
+                if ($split['unit'] !== null) {
+                    $property->unit = $split['unit'];
+                    $property->line1 = $split['street'];
+                }
             }
         });
 
@@ -158,11 +175,40 @@ class Property extends Model
             return '';
         }
 
-        $street = collect([$this->unit ? __('properties.unit_prefix', ['unit' => $this->unit]) : null, $this->line1, $this->line2])
-            ->filter()
-            ->implode(', ');
+        // "67-9715 161 St" in the US and Canada (unit first, with a dash), "Unit 67, 9715 161 St" elsewhere.
+        $street = UnitAddress::join($this->unit, collect([$this->line1, $this->line2])->filter()->implode(', '), $this->country);
 
         return AddressFormatter::oneLine($street, $this->city, $this->region, $this->postal_code, $this->country);
+    }
+
+    /**
+     * Whether the unit is written into the street line ("67-9715 161 St") rather than shown beside the address.
+     */
+    public function unitInStreet(): bool
+    {
+        return $this->hasAddress() && UnitAddress::dashed($this->unit, (string) $this->line1, $this->country);
+    }
+
+    /**
+     * Whether a tenant (on-site contact) is saved at this address.
+     */
+    public function hasTenant(): bool
+    {
+        return filled($this->site_contact_name) || filled($this->site_contact_phone) || filled($this->site_contact_email);
+    }
+
+    /**
+     * The tenant of the address for job cards: name and phone (null when there is none).
+     *
+     * @return array{name: string|null, phone: string|null}|null
+     */
+    public function tenantCard(): ?array
+    {
+        if (! filled($this->site_contact_name) && ! filled($this->site_contact_phone)) {
+            return null;
+        }
+
+        return ['name' => $this->site_contact_name, 'phone' => $this->site_contact_phone];
     }
 
     /**
@@ -198,7 +244,8 @@ class Property extends Model
     public function accessLine(): ?string
     {
         $parts = array_filter([
-            filled($this->unit) ? __('properties.unit_prefix', ['unit' => $this->unit]) : null,
+            // Written into the address itself where units go first ("67-9715 161 St"): only the buzzer here.
+            filled($this->unit) && ! $this->unitInStreet() ? __('properties.unit_prefix', ['unit' => $this->unit]) : null,
             // The buzzer is the property's gate / buzzer code.
             filled($this->gate_code) ? __('properties.buzzer_prefix', ['buzzer' => $this->gate_code]) : null,
         ]);
@@ -207,16 +254,18 @@ class Property extends Model
     }
 
     /**
-     * The address fields every card gets: shown address (no unit), the unit and buzzer line, and the map address.
+     * The address fields every card gets: the shown address ("67-9715 161 St, Surrey" where units go first, else
+     * without the unit), the unit and buzzer line, the map address (never the unit) and the tenant.
      *
-     * @return array{address: string|null, access: string|null, nav_address: string|null}
+     * @return array{address: string|null, access: string|null, nav_address: string|null, tenant: array{name: string|null, phone: string|null}|null}
      */
     public static function cardFields(?Property $property): array
     {
         return [
-            'address' => $property?->streetAddress(),
+            'address' => $property === null ? null : ($property->unitInStreet() ? $property->fullAddress() : $property->streetAddress()),
             'access' => $property?->accessLine(),
             'nav_address' => $property?->hasAddress() ? $property->navAddress() : null,
+            'tenant' => $property?->tenantCard(),
         ];
     }
 

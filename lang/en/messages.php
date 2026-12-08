@@ -1,6 +1,9 @@
 <?php
 
 return [
+    // A text to or from the tenant of a customer's address (December 7 task).
+    'tenant_of' => 'Tenant of :name',
+    'tenant' => 'Tenant',
     'inbox' => [
         'title' => 'SMS Inbox',
         'description' => 'Customer replies and company texts in one place.',

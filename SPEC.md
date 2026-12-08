@@ -96,8 +96,16 @@ Permissions are configurable per role later; v1 uses fixed roles above.
   tags, lead source, payment terms (empty = the company default; see §7.6). The customer is the one who pays and has a
   **billing address** (empty = the primary property's address).
 - **Property:** address in the format of its country (Google Places autocomplete, geocoded), access notes, gate/buzzer code. A customer can have many properties. A strata building can have many **units**.
-  The first property is primary; an empty address is never saved. A property may have an **occupant** (name, phone),
-  e.g. a tenant when a landlord or property manager pays; the occupant stays with the address for later bookings.
+  The first property is primary; an empty address is never saved. A property may have a **tenant** (on-site contact:
+  name, phone, email, access note) when a landlord or property manager pays. The customer stays the landlord (payer,
+  booking owner, billing address); the tenant stays with the address and is filled in on the next booking there (it
+  can be changed or removed). Job cards show "Tenant: name · phone"; Call rings the tenant, "Call landlord" the
+  customer. The booking confirmation SMS (without the cancellation policy), On my way and visit reminders go to the
+  tenant; estimates, invoices, receipts, reports and review requests go only to the landlord. Job search covers the
+  tenant's name and phone; an SMS from the tenant's number joins the job, shown "Tenant of {landlord}".
+  In the US and Canada a unit is written first with a dash: "67-9715 161 St" is unit 67, house 9715, street "161 St"
+  (also read: "#67 …", "Unit 67, …", "Apt / Suite / TH 67 …", "… #67", "… Unit 67"); code checks the AI's answer.
+  A time named in a booking is kept exactly (window end = start + 2 h unless named); no time named = "No time".
 - **Appliance** (appliance repair vertical): property, type (washer, dryer, fridge, range, dishwasher, etc.), brand, model number, serial number, photo of the rating plate, install/purchase date, warranty info, full repair history.
 - **Job:** brand, customer, property, appliance(s), job type (per vertical — appliance repair: repair / warranty /
   maintenance / inspection; handyman: repair / installation / assembly / mounting /

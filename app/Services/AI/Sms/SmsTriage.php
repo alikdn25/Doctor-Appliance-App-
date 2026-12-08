@@ -14,6 +14,7 @@ use App\Services\AI\AiService;
 use App\Services\AI\AiUnavailable;
 use App\Support\Billing\PaymentReminders;
 use App\Support\Jobs\NearbyWindows;
+use App\Support\Jobs\SpokenTime;
 use App\Support\Locale\RelativeDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
@@ -201,6 +202,8 @@ class SmsTriage
     {
         $time = fn ($value) => is_string($value) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $value) === 1 ? $value : null;
         $actions = [];
+        // An exact time in the text ("at 7:45", "8 PM") is kept as written, never moved to a window.
+        $spoken = SpokenTime::find($message->body);
 
         foreach (array_slice((array) ($raw['actions'] ?? []), 0, 3) as $action) {
             $type = is_array($action) ? ($action['type'] ?? null) : null;
@@ -213,8 +216,13 @@ class SmsTriage
             $start = $time($action['arrival_start'] ?? null);
             $end = $time($action['arrival_end'] ?? null);
             $now = ($action['arrival_now'] ?? false) === true;
+            if ($spoken !== null && ($start !== null || $type !== 'cancel')) {
+                $end = $start === $spoken['start'] && $end !== null && $end > $start ? $end : $spoken['end'];
+                $start = $spoken['start'];
+                $now = false;
+            }
             if ($start !== null && ($end === null || $end <= $start)) {
-                $end = null;
+                $end = SpokenTime::plus($start);
             }
 
             if ($type === 'book') {

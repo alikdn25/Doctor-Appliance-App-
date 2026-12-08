@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $ai_triage What the AI read from an incoming text (SmsTriage)
  * @property list<array{path: string, media_type: string}>|null $media MMS photos (private files)
  * @property bool $no_reply_expected "Not waiting for a reply" on one of our texts
+ * @property bool $to_tenant A text to or from the tenant of the job's address (the customer is the landlord)
  * @property Carbon|null $created_at
  * @property-read Customer|null $customer
  * @property-read ServiceJob|null $job
@@ -56,7 +57,7 @@ class Message extends Model
     protected $fillable = [
         'customer_id', 'service_job_id', 'direction', 'channel', 'kind', 'to', 'from', 'body',
         'status', 'status_reason', 'provider_message_id', 'send_after', 'sent_at', 'user_id', 'ai_triage', 'media',
-        'no_reply_expected',
+        'no_reply_expected', 'to_tenant',
     ];
 
     /**
@@ -71,6 +72,7 @@ class Message extends Model
             'ai_triage' => 'array',
             'media' => 'array',
             'no_reply_expected' => 'boolean',
+            'to_tenant' => 'boolean',
         ];
     }
 

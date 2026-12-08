@@ -24,6 +24,11 @@ import { BookingParts } from '@/components/jobs/booking-parts';
 import { TimeSelect, windowEnd } from '@/components/ui/time-select';
 import type { BookingPart } from '@/components/jobs/booking-parts';
 import { TechnicianCards } from '@/components/jobs/technician-cards';
+import {
+    noTenant,
+    TenantFields,
+    tenantOf,
+} from '@/components/jobs/tenant-fields';
 import type { TechnicianCard } from '@/components/jobs/technician-cards';
 import { ScreenHeader } from '@/components/screen-header';
 import { ActionSheet } from '@/components/ui/action-sheet';
@@ -64,6 +69,7 @@ import type { Option } from '@/types';
 type Occupant = {
     name: string | null;
     phone: string | null;
+    email?: string | null;
     access_notes: string | null;
 };
 
@@ -117,6 +123,7 @@ type Parsed = {
         billing_address: ParsedAddress | null;
         occupant_name: string | null;
         occupant_phone: string | null;
+        occupant_email?: string | null;
         access_notes: string | null;
         appliance_type: string | null;
         appliance_brand: string | null;
@@ -151,6 +158,10 @@ type QuickResult = {
         arrival_start: string | null;
         arrival_end: string | null;
         notes: string | null;
+        /** The tenant living at the job address (the customer is the landlord who pays). */
+        tenant_name?: string | null;
+        tenant_phone?: string | null;
+        tenant_email?: string | null;
         /** Parts named in the text ("+ Add part"). */
         parts?: {
             name: string;
@@ -189,6 +200,7 @@ const UNSURE_KEYS: Record<string, string> = {
     date: 'when',
     arrival: 'when',
     notes: 'notes',
+    tenant: 'tenant',
 };
 
 const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -202,46 +214,6 @@ const takeQuickResult = (): QuickResult | null => {
 
     return takeHandedResult<QuickResult>();
 };
-
-/** An on/off switch as a whole raised row (one tap). */
-function SwitchRow({
-    label,
-    checked,
-    onChange,
-    testId,
-}: {
-    label: string;
-    checked: boolean;
-    onChange: (checked: boolean) => void;
-    testId?: string;
-}) {
-    return (
-        <button
-            type="button"
-            role="switch"
-            aria-checked={checked}
-            onClick={() => onChange(!checked)}
-            data-test={testId}
-            className="da-card da-press flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-sm font-semibold"
-        >
-            <span className="min-w-0 flex-1">{label}</span>
-            <span
-                aria-hidden="true"
-                className={cn(
-                    'relative h-7 w-12 shrink-0 rounded-full transition-colors',
-                    checked ? 'bg-[#1e8cfd]' : 'da-track',
-                )}
-            >
-                <span
-                    className={cn(
-                        'da-raised absolute top-0.5 size-6 rounded-full bg-white transition-all',
-                        checked ? 'left-[22px]' : 'left-0.5',
-                    )}
-                />
-            </span>
-        </button>
-    );
-}
 
 type Window = { start: string; end: string };
 type Busy = { date: string; start: string; end: string };
@@ -276,18 +248,6 @@ const initialPrimary = (customer: CustomerChoice | null) => {
     );
 
     return usable.find((p) => p.is_primary) ?? usable[0];
-};
-
-/** The occupant saved at an address: the switch is on when there is one. */
-const occupantOf = (property: PropertyChoice | undefined) => {
-    const o = property?.occupant;
-
-    return {
-        enabled: !!(o?.name || o?.phone),
-        name: o?.name ?? '',
-        phone: o?.phone ?? '',
-        access_notes: o?.access_notes ?? '',
-    };
 };
 
 /** The customer's own billing address, or empty (= the same as the primary address). */
@@ -430,6 +390,9 @@ export default function QuickBook({
     const phoneText = usePhone();
     const { auth } = usePage().props;
     const country = auth.company?.country ?? 'US';
+    // The tenant saved at an address: the tenant block opens by itself when there is one (December 7 task).
+    const occupantOf = (property: PropertyChoice | undefined) =>
+        tenantOf(property?.occupant, country);
     const locale = auth.company?.locale ?? 'en-US';
     const tracksAppliances = auth.company?.tracks_appliances ?? true;
     const [customer, setCustomer] = useState(initialCustomer);
@@ -486,7 +449,7 @@ export default function QuickBook({
             notes: '',
             property: emptyAddress(country),
         },
-        // Someone else lives at the job address (a tenant): saved with the address and offered next time.
+        // The tenant of the job address: saved with the address and filled in next time.
         occupant: occupantOf(initialPrimary(initialCustomer)),
         // The payer's billing address (empty = the same as the job / primary address).
         billing: billingOf(initialCustomer, country),
@@ -659,11 +622,12 @@ export default function QuickBook({
         const jobAddress = address(f.job_address);
         const billing = address(f.billing_address);
         const occupant =
-            f.occupant_name || f.occupant_phone
+            f.occupant_name || f.occupant_phone || f.occupant_email
                 ? {
                       enabled: true,
                       name: f.occupant_name ?? '',
                       phone: phoneText(f.occupant_phone),
+                      email: f.occupant_email ?? '',
                       access_notes: f.access_notes ?? '',
                   }
                 : null;
@@ -825,6 +789,18 @@ export default function QuickBook({
             .join('\n');
         mark('problem', description);
         mark('notes', notes);
+        // The tenant named in the text ("my tenant Anna …"): the customer is the landlord who pays.
+        const tenant =
+            f.tenant_name || f.tenant_phone || f.tenant_email
+                ? {
+                      enabled: true,
+                      name: f.tenant_name ?? '',
+                      phone: phoneText(f.tenant_phone),
+                      email: f.tenant_email ?? '',
+                      access_notes: '',
+                  }
+                : null;
+        if (tenant) filled.add('tenant');
         if (f.parts && f.parts.length > 0) {
             setParts(
                 f.parts.map((p) => ({
@@ -878,7 +854,7 @@ export default function QuickBook({
                     !property && jobAddress ? jobAddress : d.new_property,
                 description: description || d.description,
                 notes: notes || d.notes,
-                occupant: occupantOf(property),
+                occupant: tenant ?? occupantOf(property),
                 billing: billingOf(choice, country),
             }));
         } else {
@@ -902,6 +878,7 @@ export default function QuickBook({
                 },
                 description: description || d.description,
                 notes: notes || d.notes,
+                occupant: tenant ?? d.occupant,
             }));
         }
 
@@ -927,23 +904,30 @@ export default function QuickBook({
             } else if (window) {
                 setSlot({ kind: 'window', ...window });
                 form.setData((d) => ({ ...d, visit: { ...d.visit, date } }));
-            } else if (f.arrival_start && f.arrival_end) {
+            } else if (f.arrival_start) {
+                // A time that is none of the windows is kept exactly; without an end, two hours (December 7 task).
+                const start = f.arrival_start;
                 setSlot({ kind: 'custom' });
                 form.setData((d) => ({
                     ...d,
                     visit: {
                         ...d.visit,
                         date,
-                        start_time: f.arrival_start ?? d.visit.start_time,
-                        end_time: f.arrival_end ?? d.visit.end_time,
+                        start_time: start,
+                        end_time:
+                            f.arrival_end && f.arrival_end > start
+                                ? f.arrival_end
+                                : windowEnd(start),
                     },
                 }));
             } else {
-                const first =
-                    date === today ? upcomingToday[0] : arrivalWindows[0];
-                setSlot(first ? { kind: 'window', ...first } : { kind: 'now' });
+                // No time named: "No time" on that day, never a window picked for the customer.
+                setSlot({ kind: 'none' });
                 form.setData((d) => ({ ...d, visit: { ...d.visit, date } }));
             }
+        } else {
+            // Neither a day nor a time: "No time" until the person picks one (free windows are offered).
+            setSlot({ kind: 'none' });
         }
 
         setAiFilled(filled);
@@ -1563,12 +1547,7 @@ export default function QuickBook({
                                         aria-checked={newAddress}
                                         onClick={() => {
                                             setNewAddress(true);
-                                            setOccupant({
-                                                enabled: false,
-                                                name: '',
-                                                phone: '',
-                                                access_notes: '',
-                                            });
+                                            setOccupant(noTenant);
                                         }}
                                         className="da-chip da-press flex min-h-12 w-full items-center rounded-2xl px-4 text-left text-sm font-semibold"
                                         data-test="booking-new-address"
@@ -1750,82 +1729,30 @@ export default function QuickBook({
                     </>
                 )}
 
-                {/* Not at the customer's address / someone else lives there: the occupant of this address and the
-                    payer's own billing address. */}
-                <section className="space-y-3" data-test="booking-occupant">
-                    <SwitchRow
-                        label={t('jobs.quick.occupant_toggle')}
-                        checked={occupantOn}
-                        onChange={(enabled) => setOccupant({ enabled })}
-                        testId="booking-occupant-toggle"
-                    />
-                    {occupantOn && (
-                        <div className="space-y-3">
-                            <div className="grid grid-cols-2 gap-3">
-                                <FormField
-                                    id="booking-occupant-name"
-                                    label={t('jobs.quick.occupant_name')}
-                                    error={errors['occupant.name']}
-                                >
-                                    <Input
-                                        id="booking-occupant-name"
-                                        autoComplete="off"
-                                        maxLength={255}
-                                        value={data.occupant.name}
-                                        onChange={(event) =>
-                                            setOccupant({
-                                                name: event.target.value,
-                                            })
-                                        }
-                                    />
-                                </FormField>
-                                <FormField
-                                    id="booking-occupant-phone"
-                                    label={t('jobs.quick.occupant_phone')}
-                                    error={errors['occupant.phone']}
-                                >
-                                    <PhoneInput
-                                        id="booking-occupant-phone"
-                                        maxLength={32}
-                                        country={country}
-                                        value={data.occupant.phone}
-                                        onChange={(phone) =>
-                                            setOccupant({ phone })
-                                        }
-                                    />
-                                </FormField>
-                            </div>
-                            <FormField
-                                id="booking-access"
-                                label={t('jobs.quick.access_notes')}
-                                error={errors['occupant.access_notes']}
-                            >
-                                <Input
-                                    id="booking-access"
-                                    maxLength={2000}
-                                    placeholder={t('jobs.quick.access_hint')}
-                                    value={data.occupant.access_notes}
-                                    onChange={(event) =>
-                                        setOccupant({
-                                            access_notes: event.target.value,
-                                        })
-                                    }
-                                />
-                            </FormField>
-                            <AddressEntry
-                                id="booking-billing"
-                                label={t('jobs.quick.billing_address')}
-                                value={data.billing}
-                                errors={errors}
-                                errorPrefix="billing."
-                                optional
-                                onChange={setBilling}
-                            />
-                            <p className="-mt-1 text-xs text-muted-foreground">
-                                {t('jobs.quick.billing_hint')}
-                            </p>
-                        </div>
-                    )}
+                {/* Tenant / On-site contact (December 7 task): under the job address, "+ Add tenant" opens it; open by
+                    itself when the address has a tenant. The customer above is the landlord: their billing address. */}
+                <section className="flex flex-col" data-test="booking-occupant">
+                    <TenantFields
+                        id="booking-occupant"
+                        value={data.occupant}
+                        onChange={setOccupant}
+                        errors={errors}
+                        country={country}
+                        highlight={hl('tenant')}
+                    >
+                        <AddressEntry
+                            id="booking-billing"
+                            label={t('jobs.quick.billing_address')}
+                            value={data.billing}
+                            errors={errors}
+                            errorPrefix="billing."
+                            optional
+                            onChange={setBilling}
+                        />
+                        <p className="-mt-1 text-xs text-muted-foreground">
+                            {t('jobs.quick.billing_hint')}
+                        </p>
+                    </TenantFields>
                 </section>
 
                 {tracksAppliances && (

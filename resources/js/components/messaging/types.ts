@@ -58,6 +58,8 @@ export type JobMessaging = {
     opted_out: boolean;
     sms_blocked: string | null;
     texts: { general: string; on_my_way: string };
+    /** Where On my way goes: the tenant of the address when there is one, else the customer. */
+    on_my_way_to?: string | null;
     messages: MessageItem[];
     /** "Open chat" in the SMS Inbox (office). */
     chat_url: string | null;

@@ -25,6 +25,7 @@ use App\Services\AI\QuickBookingParser;
 use App\Services\AuditLogger;
 use App\Support\Audit\ActionSource;
 use App\Support\Customers\CustomerFinder;
+use App\Support\Jobs\SpokenTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -128,9 +129,10 @@ class SmsActions
         $date = $action['date'] ?? $current->toDateString();
         $time = $action['start'] ?? $current->format('H:i');
         $start = CarbonImmutable::createFromFormat('Y-m-d H:i', "{$date} {$time}", $tz) ?? $current;
-        if (! empty($action['start']) && ! empty($action['end'])) {
-            $end = CarbonImmutable::createFromFormat('Y-m-d H:i', "{$date} {$action['end']}", $tz);
-            $length = $end && $end->greaterThan($start) ? (int) $start->diffInMinutes($end) : $length;
+        if (! empty($action['start'])) {
+            // A new time without an end: a two-hour window (December 7 task).
+            $end = empty($action['end']) ? null : CarbonImmutable::createFromFormat('Y-m-d H:i', "{$date} {$action['end']}", $tz);
+            $length = $end && $end->greaterThan($start) ? (int) $start->diffInMinutes($end) : SpokenTime::WINDOW_MINUTES;
         }
 
         return [$start, $start->addMinutes($length)];

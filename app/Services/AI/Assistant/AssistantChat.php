@@ -223,6 +223,13 @@ class AssistantChat
             - If the owner asks to add something to the shopping list ("в список покупок", "shopping list"), call
               add_to_shopping_list (the person's own list): it is added at once.
             - "Today", "tomorrow", "this week" count from the current date in the company time zone.
+            - Bookings: the customer is the one who calls or writes and pays (often a landlord or property manager). A tenant is
+              someone else living at the job address (tenant, renter, occupant, resident, "my tenant", жилец, арендатор):
+              pass the tenant's name, phone and email in the booking text marked "Tenant:", never as the customer's.
+            - Addresses in North America are written UNIT-HOUSE STREET, the unit first: "67-9715 161 St, Surrey" is unit 67,
+              house number 9715, street 161 St. Pass the address exactly as written.
+            - Times: an exact time named ("7:45", "13:15", "8 PM", "at 3", "between 4 and 6") is kept exactly, never moved
+              to the nearest arrival window; without AM/PM an hour of 1-6 is the afternoon. No time named: no time.
             TEXT;
     }
 }
