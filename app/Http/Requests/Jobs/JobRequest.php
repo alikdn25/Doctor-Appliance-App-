@@ -66,6 +66,12 @@ class JobRequest extends FormRequest
             })->values()->all();
     }
 
+    /** "Need to order parts" in the booking form: true, false (taken off) or null (not sent). */
+    public function needParts(): ?bool
+    {
+        return $this->has('need_parts') && $this->input('need_parts') !== null ? $this->boolean('need_parts') : null;
+    }
+
     /** The edit form sent its parts list (an older form without it leaves the parts as they are). */
     public function sendsParts(): bool
     {
@@ -196,6 +202,8 @@ class JobRequest extends FormRequest
             // "+ Add part" on the job form and Book customer (December 3 task): straight to Parts → To order; on an
             // edit, a row with an id is a part already on the job.
             'parts' => ['nullable', 'array', 'max:20'],
+            // "Part needed" chip of the booking forms (December 8 task): true = Need to order parts, false = taken off.
+            'need_parts' => ['nullable', 'boolean'],
             'parts.*.id' => ['nullable', 'integer'],
             'parts.*.name' => ['nullable', 'string', 'max:255'],
             'parts.*.part_number' => ['nullable', 'string', 'max:100'],

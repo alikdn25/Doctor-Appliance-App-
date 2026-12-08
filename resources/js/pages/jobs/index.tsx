@@ -488,7 +488,7 @@ export default function JobsIndex({
                     </>
                 ) : jobs && filters.search ? (
                     <>
-                        <JobSearchResults jobs={jobs.data} />
+                        <JobSearchResults jobs={jobs.data} total={jobs.total} />
                         <PaginationLinks links={jobs.links} />
                     </>
                 ) : (

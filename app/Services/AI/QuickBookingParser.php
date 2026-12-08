@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\User;
 use App\Support\Jobs\SpokenTime;
 use App\Support\Locale\UnitAddress;
+use App\Support\Parts\PartNeeded;
 use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 
@@ -103,6 +104,8 @@ class QuickBookingParser
                 ],
                 'description' => 'Parts named for the job; [] when none',
             ],
+            // "Part needed" (December 8 task): the job is saved as Need to order parts.
+            'need_parts' => ['type' => 'boolean', 'description' => 'true when the text says a part is needed or must be ordered'],
             'uncertain_fields' => [
                 'type' => 'array',
                 'items' => ['type' => 'string', 'enum' => self::FIELDS],
@@ -190,6 +193,8 @@ class QuickBookingParser
             - parts: every part the text names for this job (a part to order or bring), each with name (in English, e.g.
               "drain pump", "door gasket"), part_number (as one word in capitals, "" when not given) and supplier (the store or
               supplier named, "" when not given). [] when no part is named. A part never goes into notes or problem as well.
+            - need_parts: true when a part is named in parts, or the text says a part is needed or must be ordered ("need a
+              part", "part needed", "order a part", "нужна запчасть", "заказать деталь"); false otherwise.
             - notes: anything else useful for the visit (parking, pets, best time to call) in English; "" when nothing.
             - uncertain_fields: the names of the fields whose value you are not sure about (an unclear name spelling, a phone
               with a wrong number of digits, a letter of the model number that could be heard two ways, a guessed appliance
@@ -221,6 +226,7 @@ class QuickBookingParser
         $string = fn ($value, int $max = 255) => is_string($value) && trim($value) !== '' ? mb_substr(trim($value), 0, $max) : null;
         $phone = $string($raw['phone'] ?? null, 32);
         $email = $string($raw['email'] ?? null);
+        $hasParts = collect(is_array($raw['parts'] ?? null) ? $raw['parts'] : [])->contains(fn ($part) => is_array($part) && $string($part['name'] ?? null) !== null);
         // "67-9715 161 St": the number before the dash is always the unit (an answer that says otherwise is corrected).
         $fixed = UnitAddress::correct($string($raw['address']['line1'] ?? null), $string($raw['unit'] ?? null, 50), $text);
         $address = is_array($raw['address'] ?? null) && $fixed['line1'] !== null ? [
@@ -283,6 +289,7 @@ class QuickBookingParser
                     'part_number' => ($number = $string($part['part_number'] ?? null, 100)) === null ? null : (string) preg_replace('/\s+/u', '', mb_strtoupper($number)),
                     'supplier' => $string($part['supplier'] ?? null, 255),
                 ])->values()->all(),
+            'need_parts' => ($raw['need_parts'] ?? false) === true || $hasParts || PartNeeded::said($text),
             'uncertain_fields' => is_array($raw['uncertain_fields'] ?? null)
                 ? array_values(array_unique(array_intersect(array_filter($raw['uncertain_fields'], 'is_string'), self::FIELDS)))
                 : [],

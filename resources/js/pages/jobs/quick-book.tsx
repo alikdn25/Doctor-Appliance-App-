@@ -162,6 +162,8 @@ type QuickResult = {
         tenant_name?: string | null;
         tenant_phone?: string | null;
         tenant_email?: string | null;
+        /** The text says a part is needed: saved as Need to order parts. */
+        need_parts?: boolean;
         /** Parts named in the text ("+ Add part"). */
         parts?: {
             name: string;
@@ -398,6 +400,8 @@ export default function QuickBook({
     const [customer, setCustomer] = useState(initialCustomer);
     const [applianceType, setApplianceType] = useState('');
     const [parts, setParts] = useState<BookingPart[]>([]);
+    // "Part needed" (December 8 task): Need to order parts, shown before saving; can be taken off.
+    const [needParts, setNeedParts] = useState(false);
     const [nameSearch, setNameSearch] = useState(false);
     const [matches, setMatches] = useState<CustomerChoice[]>([]);
     // Where the matches came from: shown under the phone, or under the name fields.
@@ -811,6 +815,10 @@ export default function QuickBook({
             );
             filled.add('parts');
         }
+        if (f.need_parts || (f.parts && f.parts.length > 0)) {
+            setNeedParts(true);
+            filled.add('parts');
+        }
         if (f.appliance_type) {
             setApplianceType(f.appliance_type);
             filled.add('appliance');
@@ -1170,6 +1178,7 @@ export default function QuickBook({
                       },
             booking_photos: bookingPhotos.map((photo) => photo.id),
             parts: parts.filter((p) => p.name.trim() !== ''),
+            need_parts: needParts,
             ...(applianceType === ''
                 ? {}
                 : known
@@ -2119,6 +2128,8 @@ export default function QuickBook({
                     value={parts}
                     onChange={setParts}
                     highlighted={aiFilled.has('parts')}
+                    needParts={needParts}
+                    onNeedPartsChange={setNeedParts}
                 />
 
                 <details

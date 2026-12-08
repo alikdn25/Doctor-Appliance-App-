@@ -8,8 +8,8 @@ use App\Enums\JobStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\UserRole;
 use App\Enums\VisitStatus;
-use App\Mail\CustomerMessageMail;
 use App\Mail\ReceiptMail;
+use App\Mail\ReviewRequestMail;
 use App\Models\AuditLog;
 use App\Models\Brand;
 use App\Models\Company;
@@ -182,7 +182,7 @@ test('No charge closes without payment; Request review sends the review email on
 
     expect($this->job->fresh())->outcome->toBe(JobOutcome::NoCharge)->closed_at->not->toBeNull();
     expect(inCompany($this->company, fn () => Invoice::count()))->toBe(0);
-    Mail::assertQueued(CustomerMessageMail::class, 1);
+    Mail::assertQueued(ReviewRequestMail::class, 1);
     Mail::assertNotQueued(ReceiptMail::class);
     expect(inCompany($this->company, fn () => ReviewRequest::sole())->service_job_id)->toBe($this->job->id);
 });
@@ -195,15 +195,15 @@ test('Send receipt and Request review: the four combinations', function (bool $r
         'both' => (function () {
             // One email: the receipt with the review block.
             Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $m) => $m->reviewProfileId === $this->profile->id && str_contains((string) $m->reviewText, 'g.page'));
-            Mail::assertNotQueued(CustomerMessageMail::class);
+            Mail::assertNotQueued(ReviewRequestMail::class);
         })(),
         'receipt' => (function () {
             Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $m) => $m->reviewProfileId === null);
-            Mail::assertNotQueued(CustomerMessageMail::class);
+            Mail::assertNotQueued(ReviewRequestMail::class);
         })(),
         'review' => (function () {
             Mail::assertNotQueued(ReceiptMail::class);
-            Mail::assertQueued(CustomerMessageMail::class, 1);
+            Mail::assertQueued(ReviewRequestMail::class, 1);
         })(),
         'none' => Mail::assertNothingQueued(),
     };
@@ -229,7 +229,7 @@ test('a customer without email: the email typed is saved and used; without one n
     closeOut(['token' => 'tap-2', 'request_review' => true, 'google_profile_id' => $this->profile->id, 'email' => 'Jane.New@Example.com'])->assertRedirect('/today');
 
     expect(inCompany($this->company, fn () => $this->customer->emails()->pluck('email')->all()))->toBe(['jane.new@example.com']);
-    Mail::assertQueued(CustomerMessageMail::class, fn ($m) => $m->hasTo('jane.new@example.com'));
+    Mail::assertQueued(ReviewRequestMail::class, fn ($m) => $m->hasTo('jane.new@example.com'));
 });
 
 test('Done pressed twice: one payment, one invoice, one email', function () {

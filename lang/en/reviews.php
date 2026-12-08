@@ -40,9 +40,16 @@ return [
     'request' => [
         'named' => '<b>Hey {first_name}, would you take 30 seconds</b> to help me grow my small business by leaving a Google review? {link}',
         'unnamed' => 'Thanks for choosing {brand}! <b>Would you take 30 seconds</b> to help me grow my small business by leaving a Google review? {link}',
-        'sign_named' => '— {signer}, {brand}',
-        'sign_unnamed' => '— {signer}',
-        'sign_brand' => '— {brand}',
+        // Signed like a person (December 8 task): "Alex, Doctor Appliance".
+        'sign_named' => '{signer}, {brand}',
+        'sign_unnamed' => '{signer}, {brand}',
+        'sign_brand' => '{brand}',
+    ],
+
+    // The review request email: a personal subject, no exclamation marks or mailing words (December 8 task).
+    'email' => [
+        'subject_named' => ':first_name, quick favor',
+        'subject_unnamed' => 'Quick favor from :brand',
     ],
 
     'prompt' => [

@@ -93,6 +93,9 @@ class JobController extends Controller
     /** Columns the desktop table of the All tab sorts by (UX-REDESIGN §13). */
     private const TABLE_SORTS = ['visit', 'number', 'status', 'customer', 'total'];
 
+    /** Closed jobs in a search: after the open ones (December 8 task). */
+    private const SEARCH_CLOSED = [JobStatus::Completed, JobStatus::Invoiced, JobStatus::AwaitingPayment, JobStatus::Paid, JobStatus::Cancelled];
+
     public function index(Request $request): Response|RedirectResponse
     {
         $user = $request->user();
@@ -269,13 +272,15 @@ class JobController extends Controller
     }
 
     /**
-     * Any job the search matches (owner's tasks of November 25 and 26): every status, open and closed, with or
-     * without a date or a time, and deleted ones (marked Deleted, at the bottom) for people who see the trash. Open
-     * jobs first, then closed ones; newest (by the last visit, else the booking) first in each.
+     * Any job the search matches (owner's tasks of November 25 and 26, December 8): every date, past and future, with
+     * or without a date or a time, open and closed, and deleted ones (marked Deleted, at the bottom) for people who see
+     * the trash. The same search on every job search field (Jobs, My Jobs, the calendar, the assistant). Open jobs
+     * first, nearest date on top and those without a date last; then closed jobs, newest first; then the trash.
      */
-    public static function searchJobs(User $user, string $search): LengthAwarePaginator
+    public static function searchJobs(User $user, string $search, int $perPage = 50): LengthAwarePaginator
     {
-        $closed = "'".implode("','", [JobStatus::Completed->value, JobStatus::Invoiced->value, JobStatus::AwaitingPayment->value, JobStatus::Paid->value, JobStatus::Cancelled->value])."'";
+        $closed = "'".implode("','", array_map(fn (JobStatus $s) => $s->value, self::SEARCH_CLOSED))."'";
+        $visitDay = "(select max(v.scheduled_start) from job_visits v where v.service_job_id = service_jobs.id and v.status != '".VisitStatus::Cancelled->value."')";
 
         return ServiceJob::query()
             ->visibleTo($user)
@@ -285,9 +290,10 @@ class JobController extends Controller
             ->when(Gate::forUser($user)->allows('viewAny', Invoice::class), fn ($q) => $q->with('invoices'))
             ->orderByRaw('service_jobs.deleted_at is not null')
             ->orderByRaw("case when service_jobs.status in ({$closed}) then 1 else 0 end")
-            ->orderByRaw('coalesce((select max(v.scheduled_start) from job_visits v where v.service_job_id = service_jobs.id), service_jobs.planned_date, service_jobs.created_at) desc')
+            ->orderByRaw("case when service_jobs.status in ({$closed}) then null else coalesce({$visitDay}, service_jobs.planned_date) end asc nulls last")
+            ->orderByRaw("coalesce({$visitDay}, service_jobs.planned_date, service_jobs.created_at) desc")
             ->orderByDesc('service_jobs.id')
-            ->paginate(25)
+            ->paginate($perPage)
             ->withQueryString()
             ->through(fn (ServiceJob $job) => [...JobPresenter::row($job), ...JobPresenter::searchFields($job)]);
     }
@@ -315,6 +321,27 @@ class JobController extends Controller
         $dayStart = $date->utc();
         $dayEnd = $date->endOfDay()->utc();
         $search = trim((string) $request->query('search', ''));
+
+        // A search finds any job of the company on any date (December 8 task): past and future, without a date or a
+        // time, open, closed and in the trash, and the to-dos too. The day, the tabs and the feed filters do not
+        // narrow it; clearing the field brings the chosen day back.
+        if ($search !== '') {
+            return Inertia::render('jobs/mine', [
+                'tab' => $tab,
+                'canTasks' => Gate::allows('viewAny', Task::class),
+                'othersOnDay' => 0,
+                'date' => $date->toDateString(),
+                'today' => $today->toDateString(),
+                'search' => $search,
+                'searchResults' => self::searchJobs($user, $search),
+                'searchTasks' => TaskController::search($user, $search),
+                'tasks' => [],
+                'noTime' => [],
+                'noDate' => [],
+                'visits' => [],
+            ]);
+        }
+
         $active = [VisitStatus::OnTheWay->value, VisitStatus::InProgress->value];
         $finished = [JobStatus::Completed->value, JobStatus::Invoiced->value, JobStatus::AwaitingPayment->value, JobStatus::Paid->value];
 
@@ -497,10 +524,9 @@ class JobController extends Controller
 
         // The photos the booking was read from (a screenshot of the customer's message, a rating plate).
         BookingPhotos::attach($job, $request->bookingPhotos(), $request->user());
-        // "+ Add part" (December 3 task): saved on the job and listed under Parts → To order.
-        foreach ($request->bookingParts() as $part) {
-            JobParts::add($job, $part, $request->user());
-        }
+        // "+ Add part" (December 3 task): saved on the job and listed under Parts → To order; with a part (or "part
+        // needed" said) the job is saved as Need to order parts and keeps its day and time (December 8 task).
+        JobParts::booked($job, $request->bookingParts(), $draft ? false : $request->needParts(), $request->user());
 
         $visit = $booking ? $job->visits()->first() : null;
 

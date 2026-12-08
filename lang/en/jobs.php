@@ -21,8 +21,11 @@ return [
         'paid' => 'Paid',
         'cancelled' => 'Cancelled',
     ],
-    'search_last_visit' => 'Last visit :date',
-    'search_no_visit' => 'No visit yet',
+    'search_last_visit' => 'Visit :date',
+    'search_no_visit' => 'No date',
+    // A search over every job (December 8 task).
+    'search_found' => '1 job found — all dates|:count jobs found — all dates',
+    'search_tasks' => 'To-dos',
     'columns' => [
         'status' => 'Status',
         'date' => 'Date / window',
@@ -782,6 +785,9 @@ return [
         'part_number' => 'Part number',
         'supplier' => 'Supplier',
         'remove' => 'Remove part',
+        'status' => 'Need to order parts',
+        'status_remove' => 'Take off Need to order parts',
+        'status_add' => 'Mark as Need to order parts',
     ],
 
     'time_select' => [

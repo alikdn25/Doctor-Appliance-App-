@@ -4,6 +4,7 @@ namespace App\Services\AI\Assistant;
 
 use App\Enums\EstimateStatus;
 use App\Enums\InvoiceStatus;
+use App\Http\Controllers\Jobs\JobController;
 use App\Http\Controllers\Shopping\ShoppingListController;
 use App\Models\AssistantAction;
 use App\Models\Customer;
@@ -33,7 +34,7 @@ class AssistantTools
     private const LIMIT = 50;
 
     /** Raised whenever the tool list changes: a conversation keeps the tools it started with. */
-    public const VERSION = 3;
+    public const VERSION = 4;
 
     public function __construct(
         private readonly AssistantActions $actions,
@@ -70,6 +71,9 @@ class AssistantTools
                 'status' => ['type' => 'string', 'enum' => ['need_to_order_parts', 'waiting_for_parts', 'overdue', 'not_completed']],
             ], ['status']),
             $tool('find_customers', 'Search customers by name, phone, email or address.', [
+                'query' => ['type' => 'string'],
+            ], ['query']),
+            $tool('find_jobs', 'Search every job of the company on any date (past, future, no date, open, closed, deleted) by customer, tenant, phone (any format or the last 4 digits), address, city, problem, appliance, brand, model, notes, job or invoice number. Open jobs first, then closed, then deleted.', [
                 'query' => ['type' => 'string'],
             ], ['query']),
             $tool('customer_history', 'A customer\'s jobs, estimates, invoices and payments (including imported from Square).', [
@@ -127,6 +131,7 @@ class AssistantTools
                 'jobs_on_dates' => $this->jobsOnDates((string) ($input['from'] ?? ''), (string) ($input['to'] ?? ''), $user),
                 'jobs_by_status' => $this->jobsByStatus((string) ($input['status'] ?? ''), $user),
                 'find_customers' => $this->findCustomers((string) ($input['query'] ?? '')),
+                'find_jobs' => $this->findJobs((string) ($input['query'] ?? ''), $user),
                 'customer_history' => $this->customerHistory((int) ($input['customer_id'] ?? 0), $user),
                 'estimates_waiting' => $this->estimatesWaiting(),
                 'revenue' => $this->revenue((string) ($input['from'] ?? ''), (string) ($input['to'] ?? '')),
@@ -333,6 +338,33 @@ class AssistantTools
             'phone' => $c->primaryPhone?->number,
             'addresses' => $c->properties->map(fn ($p) => $p->fullAddress())->values()->all(),
         ])->values()->all()];
+    }
+
+    /**
+     * The same search as every job search field (December 8 task): any date, open and closed, the trash last.
+     *
+     * @return array<string, mixed>
+     */
+    private function findJobs(string $query, User $user): array
+    {
+        if (mb_strlen(trim($query)) < 2) {
+            throw new AssistantError('Give at least 2 characters to search.');
+        }
+
+        $found = JobController::searchJobs($user, $query, self::LIMIT);
+
+        return [
+            'count' => $found->total(),
+            'jobs' => collect($found->items())->map(fn (array $job) => [
+                'job_id' => $job['id'],
+                'number' => $job['number'],
+                'customer' => $job['customer'] ?? null,
+                'address' => $job['address'] ?? null,
+                'status' => $job['status'] ?? null,
+                'visit' => $job['last_visit'] ?? null,
+                'deleted' => $job['deleted'] ?? false,
+            ])->values()->all(),
+        ];
     }
 
     /**

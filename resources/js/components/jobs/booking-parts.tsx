@@ -1,4 +1,4 @@
-import { Package, Plus, Trash2 } from 'lucide-react';
+import { Package, Plus, Trash2, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { useTrans } from '@/lib/i18n';
 
@@ -24,12 +24,49 @@ export function BookingParts({
     value,
     onChange,
     highlighted = false,
+    needParts,
+    onNeedPartsChange,
 }: {
     value: BookingPart[];
     onChange: (value: BookingPart[]) => void;
     highlighted?: boolean;
+    /**
+     * "Part needed" (December 8 task): the job is saved as Need to order parts. Shown before saving and can be taken
+     * off; adding a part turns it on. Left out on the edit form.
+     */
+    needParts?: boolean;
+    onNeedPartsChange?: (value: boolean) => void;
 }) {
     const t = useTrans();
+    const statusChip =
+        onNeedPartsChange === undefined ? null : needParts ? (
+            <div
+                className="flex min-h-11 items-center gap-2 rounded-2xl bg-amber-100 px-3 text-sm font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
+                data-test="booking-need-parts"
+            >
+                <Package className="size-5 shrink-0" />
+                <span className="flex-1">{t('jobs.parts_booking.status')}</span>
+                <button
+                    type="button"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-full"
+                    aria-label={t('jobs.parts_booking.status_remove')}
+                    onClick={() => onNeedPartsChange(false)}
+                    data-test="booking-need-parts-remove"
+                >
+                    <X className="size-5" />
+                </button>
+            </div>
+        ) : value.length > 0 ? (
+            <button
+                type="button"
+                className="flex min-h-11 w-full items-center gap-2 rounded-2xl border px-3 text-sm font-semibold text-link"
+                onClick={() => onNeedPartsChange(true)}
+                data-test="booking-need-parts-add"
+            >
+                <Package className="size-5 shrink-0" />
+                {t('jobs.parts_booking.status_add')}
+            </button>
+        ) : null;
     const set = (index: number, patch: Partial<BookingPart>) =>
         onChange(value.map((p, i) => (i === index ? { ...p, ...patch } : p)));
 
@@ -42,6 +79,7 @@ export function BookingParts({
             }
             data-test="booking-parts"
         >
+            {statusChip}
             {value.map((part, index) => (
                 <div
                     key={index}
@@ -93,7 +131,10 @@ export function BookingParts({
             <button
                 type="button"
                 className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary/40 bg-primary/5 text-sm font-semibold text-link active:translate-y-0.5"
-                onClick={() => onChange([...value, emptyBookingPart()])}
+                onClick={() => {
+                    onChange([...value, emptyBookingPart()]);
+                    onNeedPartsChange?.(true);
+                }}
                 data-test="booking-add-part"
             >
                 <Plus className="size-5" /> {t('jobs.parts_booking.add')}

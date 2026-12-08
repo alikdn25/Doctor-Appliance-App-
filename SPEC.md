@@ -1214,6 +1214,33 @@ RU / EN, independent of the keyboard.**
 - **Line window** (invoice / estimate Part, Labor, Service…): − / + at Qty and taps outside the fields keep the cursor
   where it is, so the keyboard stays up; it closes with Done, ✕ or the keyboard's own key.
 
+### 7.30 Search over every date, "Part needed" at booking, review request in the inbox (owner's task of December 8)
+
+- **Every job search looks at every job of the company**: any date (past, future), without a date or a time, open,
+  closed, overdue, with or without parts, and in the trash. On My Jobs (Today) the search also finds to-dos. While the
+  field has text, the chosen day, "‹ Today ›", Day | Completed, All | Jobs | To Do and the "Not completed jobs" bar do
+  not narrow it; clearing the field brings the chosen day and filters back. The search runs on the server and reads the
+  customer's and the tenant's name and phone (any format, last 4 digits), house number, street, address, city,
+  problem, appliance, brand, model, notes, job and invoice number — part of a word, any case. Order: open jobs (nearest
+  date on top, those without a date last), then closed (newest first), then the trash. Each result: the visit date (or
+  "No date"), a status label and the job number; a tap opens the job. Over the results: "N jobs found — all dates".
+  The same on Jobs, the calendar and the assistant (`find_jobs`).
+- **"Part needed" at booking** (Quick booking, Book customer, New job, assistant, booking from a photo or an SMS, Edit
+  by voice): when a part is added ("+ Add part") or the text says a part is needed ("need a part", "part needed",
+  "order a part", "нужна запчасть", "заказать деталь"…), the job is saved as **Need to order parts** at once; a part
+  named (name, number) goes to the job's parts and to Parts → To order. The status is shown in the form before saving
+  and can be taken off. The job keeps its day and time in the calendar and on Today and is counted under "Need to order
+  parts" in "Not completed jobs".
+- **Review request email** (when and to whom unchanged; email only): a personal note, not a mailing — from
+  "{owner's first name}, {brand}" ("Alex, Doctor Appliance"), Reply-To the same address; subject "{first_name}, quick
+  favor" (without a name "Quick favor from {brand}"); the owner's text as it is, signed "Alex, Doctor Appliance";
+  text/plain plus the simplest HTML (paragraphs and bold only: no pictures, logo, buttons, colours, layout tables or
+  footer); one link, the Google review link itself (no tracked link, no click counting in the email); no bulk-mail
+  headers (List-Unsubscribe, Precedence, campaign headers), no tracking pixel. When a receipt was emailed to the same
+  address, the request is a reply in that conversation ("Re: {receipt subject}", In-Reply-To / References = the
+  receipt's Message-ID). The From address is the company's own when it is on the sending domain, else the sending
+  address (`MAIL_FROM_ADDRESS`); SPF, DKIM and DMARC of that domain must pass.
+
 ## 8. Google review requests
 
 - A company can have **several Google profiles (locations)**, named by the company itself (e.g. Surrey, Burnaby).
@@ -1226,6 +1253,7 @@ RU / EN, independent of the keyboard.**
   mode it cannot be sent. Nothing is sent automatically, and there are no review buttons or prompts anywhere else.
 - Each company writes its own request text (template with `{customer_first_name}`, `{brand}`, `{review_link}`, …).
 - Track the job's latest request: sent (when, channel, location) / not sent (why, e.g. opted out).
+- The email is a personal note from the owner that lands in the inbox, not in Promotions (§7.30).
 - **Forbidden by Google's and the FTC's rules, and not supported by the app:** no discounts, gifts or any reward for a
   review; no review gating — never ask "were you happy?" first and send only happy customers to Google. The same
   request goes to every customer.

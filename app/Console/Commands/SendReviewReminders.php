@@ -12,7 +12,6 @@ use App\Models\GoogleProfile;
 use App\Models\Message;
 use App\Models\ReviewRequest;
 use App\Models\ServiceJob;
-use App\Support\Reviews\ReviewTracking;
 use App\Support\Tenancy\CurrentCompany;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
@@ -100,10 +99,10 @@ class SendReviewReminders extends Command
         }
 
         if ($byEmail) {
-            // The same text as the request (the email's own, else the ready text), links through our address.
+            // The same text as the request (the email's own, else the ready text), as the same personal note with the
+            // Google link itself (December 8 task).
             $emailBody = $original !== null && $original->channel === Message::EMAIL ? $original->body : null;
-            $body = ReviewTracking::inText($emailBody ?? ReviewRequests::text($customer, $job->brand?->name, $profile), $job, $profile);
-            $messenger->emailToAddress(MessageKind::ReviewRequest, $customer, $job, $email, $body, null, reviewUrl: ReviewTracking::link($job, $profile));
+            ReviewRequests::mail($customer, $job, $email, $emailBody ?? ReviewRequests::text($customer, $job->brand?->name, $profile), null);
         }
 
         return true;

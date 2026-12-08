@@ -15,6 +15,7 @@ use App\Models\CustomerEmail;
 use App\Models\CustomerPhone;
 use App\Models\JobVisit;
 use App\Models\ServiceJob;
+use App\Support\Parts\JobParts;
 use App\Support\PhoneNumber;
 use App\Support\Ui\SavedToast;
 use Illuminate\Http\RedirectResponse;
@@ -60,6 +61,11 @@ class JobDetailsController extends Controller
             'occupant.phone' => ['nullable', 'string', 'max:32'],
             'occupant.email' => ['nullable', 'email', 'max:255'],
             'occupant.access_notes' => ['nullable', 'string', 'max:2000'],
+            // Edit by voice "need a part" (December 8 task): Need to order parts, the part named to Parts → To order.
+            'need_parts' => ['sometimes', 'boolean'],
+            'new_parts' => ['sometimes', 'array', 'max:10'],
+            'new_parts.*.name' => ['required', 'string', 'max:255'],
+            'new_parts.*.part_number' => ['nullable', 'string', 'max:100'],
         ], [], [...VisitRequest::visitAttributes(), 'occupant.phone' => __('properties.fields.occupant_phone'), 'occupant.email' => __('properties.fields.occupant_email')]);
         if (filled($data['occupant']['phone'] ?? null) && ($data['occupant']['enabled'] ?? false)
             && ! PhoneNumber::isPossible($data['occupant']['phone'], currentCompany()->country)) {
@@ -139,6 +145,11 @@ class JobDetailsController extends Controller
                         ?? $job->assignees()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
                     $saveVisit->handle($job, $visit, $time, $ids, $request->user());
                 }
+            }
+
+            if ($request->boolean('need_parts')) {
+                $parts = collect($data['new_parts'] ?? [])->map(fn (array $p) => ['name' => $p['name'], 'part_number' => $p['part_number'] ?? null])->all();
+                JobParts::booked($job->refresh(), $parts, true, $request->user());
             }
 
             if ($reassigning) {

@@ -72,7 +72,8 @@ class JobPresenter
      */
     public static function searchFields(ServiceJob $job): array
     {
-        $last = $job->visits->sortByDesc('scheduled_start')->first();
+        $last = $job->visits->reject(fn (JobVisit $v) => $v->status === VisitStatus::Cancelled)->sortByDesc('scheduled_start')->first()
+            ?? $job->visits->sortByDesc('scheduled_start')->first();
         $status = match ($job->status) {
             JobStatus::Paid => 'paid',
             JobStatus::Cancelled => 'cancelled',

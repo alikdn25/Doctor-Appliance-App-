@@ -78,7 +78,7 @@ import {
 type Props = {
     /** The same search as Jobs: any job, deleted ones marked. */
     search?: string;
-    searchResults?: { data: JobRow[] } | null;
+    searchResults?: { data: JobRow[]; total: number } | null;
     view: 'day' | 'week' | 'map';
     date: string;
     today: string;
@@ -557,7 +557,10 @@ export default function CalendarPage({
                 />
                 {searchResults && (
                     <section data-test="calendar-search-results">
-                        <JobSearchResults jobs={searchResults.data} />
+                        <JobSearchResults
+                            jobs={searchResults.data}
+                            total={searchResults.total}
+                        />
                     </section>
                 )}
 
