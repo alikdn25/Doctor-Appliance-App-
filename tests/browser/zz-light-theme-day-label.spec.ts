@@ -8,6 +8,17 @@ import type { Page } from '@playwright/test';
  */
 test.use({ colorScheme: 'dark' });
 
+/**
+ * Android draws the app's system-ui font as Roboto. The CI runner's default sans-serif is DejaVu Sans, about 15 %
+ * wider than any phone font, so the widths are measured with Roboto, or Liberation Sans (Arial metrics, close to
+ * Roboto) where Roboto is not installed.
+ */
+async function phoneFont(page: Page) {
+    await page.addStyleTag({
+        content: `body, body * { font-family: Roboto, 'Liberation Sans', Arial, sans-serif !important; }`,
+    });
+}
+
 async function expectDayLabelWhole(page: Page, width: number) {
     const label = page.locator('[data-test="day-label"]');
     await expect(label).toBeVisible();
@@ -26,6 +37,11 @@ async function expectDayLabelWhole(page: Page, width: number) {
     expect(box.x).toBeGreaterThanOrEqual(previous.x + previous.width - 1);
     expect(box.x + box.width).toBeLessThanOrEqual(next.x + 1);
     expect(next.x + next.width).toBeLessThanOrEqual(width);
+    // Inside the page's side padding too: nothing runs off the row.
+    const row = (await page
+        .locator('[data-test="mine-top-row"]')
+        .boundingBox())!;
+    expect(next.x + next.width).toBeLessThanOrEqual(row.x + row.width + 1);
     // One row: tabs, arrows and the label share a line.
     const tabs = (await page
         .locator('[data-test="mine-top-row"]')
@@ -57,6 +73,7 @@ for (const width of [360, 412]) {
             }
         });
         await page.goto('/today');
+        await phoneFont(page);
         const html = page.locator('html');
         await expect(html).not.toHaveClass(/dark/);
         expect(
@@ -77,6 +94,10 @@ for (const width of [360, 412]) {
 
         // Another day: "Wed, Dec 17" style label and the Today button, still whole and on one row.
         await page.locator('[data-test="day-next"]').click();
+        await expect(page.locator('[data-test="day-label"]')).not.toHaveText(
+            'Today',
+        );
+        await phoneFont(page);
         const todayButton = page.locator('[data-test="day-today"]');
         await expect(todayButton).toBeVisible();
         await expect(html).not.toHaveClass(/dark/);

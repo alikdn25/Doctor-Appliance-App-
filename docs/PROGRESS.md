@@ -8,7 +8,7 @@
    on `Theme.AppCompat.Light`, `forceDarkAllowed=false`, white status and navigation bars with dark icons;
    `MainActivity.keepLight()` turns off WebView algorithmic darkening / force dark (`androidx.webkit`). Needs a new APK.
 2. **Day label whole** (`ui/day-nav.tsx`, `jobs/mine.tsx`): the day between the arrows is never cut (no `truncate`).
-   My Jobs: `compact` arrows 48×48 with a 32 px icon; "Day | Completed" side padding 10 px below 400 px width; on another
+   My Jobs: `compact` arrows 48×48 with a 32 px icon; "Day | Completed" side padding 6 px below 400 px width; on another
    day "Today" sits on the next row at the right, under the › arrow (next to All | Jobs | To Do), so the top row fits a
    360 px phone. Map and calendar keep 64×64 arrows and "Today" in the row.
 3. **Switches** (`ui/segmented-control.tsx`): chosen option text `#1f2a3d`, others `#3d4b60`, theme-independent (My
@@ -16,7 +16,7 @@
 
 - Tests: `Settings/AlwaysLightThemeTest` (PHPUnit), `tests/browser/zz-light-theme-day-label.spec.ts` (phone in dark
   mode at 360 and 412 px: no `.dark`, saved `dark` replaced, label whole, 48×48 arrows, switch colours, no Appearance
-  in Settings), `mvp.spec.ts` dark test now checks the screens stay light, `zz-day-arrows-sheets` expects 48×48.
+  in Settings; widths measured with the phone font Roboto / Liberation Sans, not the wider CI default), `mvp.spec.ts` dark test now checks the screens stay light, `zz-day-arrows-sheets` expects 48×48.
 - Screenshots: `docs/screenshots/my-jobs-{360,412}-phone-dark-{today,next-day}.png`.
 - No migration.
 - Next: deploy; build and install the new Android APK.

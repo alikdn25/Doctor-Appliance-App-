@@ -563,7 +563,7 @@ export default function MyJobs({
                             <SegmentedControl
                                 label={t('jobs.my_jobs')}
                                 className="shrink-0"
-                                itemClassName="px-2.5 min-[400px]:px-4"
+                                itemClassName="px-1.5 min-[400px]:px-4"
                                 value={tab}
                                 onChange={(next) => goTo({ tab: next, date })}
                                 options={[
