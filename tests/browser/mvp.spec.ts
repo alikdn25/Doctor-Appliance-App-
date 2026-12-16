@@ -304,16 +304,16 @@ test('technician sees assigned customer context and own expenses while foreign c
     expect(foreign?.status()).toBe(404);
 });
 
-test('dark mode customer and inbox screens fit the viewport', async ({
+test('the phone in dark mode: customer and inbox screens stay light', async ({
     page,
 }, info) => {
-    await page.goto('/settings/appearance');
-    await page.getByRole('button', { name: 'Dark', exact: true }).click();
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto(`/customers/${fixture.customer_id}`);
-    await expect(page.locator('html')).toHaveClass(/dark/);
-    await screenshot(page, info, 'customer-dark');
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+    await screenshot(page, info, 'customer-phone-dark');
     await page.goto('/messages');
-    await screenshot(page, info, 'inbox-dark');
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+    await screenshot(page, info, 'inbox-phone-dark');
 });
 
 test('technician uploads a job photo; the customer signs on the invoice through the field queue', async ({

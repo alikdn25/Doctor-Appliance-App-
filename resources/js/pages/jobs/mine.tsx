@@ -562,6 +562,8 @@ export default function MyJobs({
                         >
                             <SegmentedControl
                                 label={t('jobs.my_jobs')}
+                                className="shrink-0"
+                                itemClassName="px-1.5 min-[400px]:px-4"
                                 value={tab}
                                 onChange={(next) => goTo({ tab: next, date })}
                                 options={[
@@ -593,6 +595,8 @@ export default function MyJobs({
                                         goTo({ tab: 'day', date: today })
                                     }
                                     className="flex-1 justify-between"
+                                    compact
+                                    showToday={false}
                                     labels={{
                                         previous: t('jobs.tabs.previous_day'),
                                         next: t('jobs.tabs.next_day'),
@@ -602,27 +606,45 @@ export default function MyJobs({
                             )}
                         </div>
 
-                        {/* All / Jobs / To Do over one feed (owner's task of November 25); All every time the screen opens. */}
-                        {tab === 'day' && canTasks && (
-                            <SegmentedControl
-                                label={t('tasks.feed.label')}
-                                value={feed}
-                                onChange={setFeed}
-                                options={[
-                                    {
-                                        value: 'all',
-                                        label: t('tasks.feed.all'),
-                                    },
-                                    {
-                                        value: 'jobs',
-                                        label: t('tasks.feed.jobs'),
-                                    },
-                                    {
-                                        value: 'todo',
-                                        label: t('tasks.feed.todo'),
-                                    },
-                                ]}
-                            />
+                        {/* All / Jobs / To Do over one feed (owner's task of November 25); All every time the screen opens.
+                            On another day "Today" sits at the right of this row, under the › arrow (December 16 task). */}
+                        {tab === 'day' && (canTasks || date !== today) && (
+                            <div className="flex items-center gap-2">
+                                {tab === 'day' && canTasks && (
+                                    <SegmentedControl
+                                        label={t('tasks.feed.label')}
+                                        value={feed}
+                                        onChange={setFeed}
+                                        options={[
+                                            {
+                                                value: 'all',
+                                                label: t('tasks.feed.all'),
+                                            },
+                                            {
+                                                value: 'jobs',
+                                                label: t('tasks.feed.jobs'),
+                                            },
+                                            {
+                                                value: 'todo',
+                                                label: t('tasks.feed.todo'),
+                                            },
+                                        ]}
+                                    />
+                                )}
+                                {date !== today && (
+                                    <Button
+                                        variant="tertiary"
+                                        size="sm"
+                                        className="ml-auto"
+                                        onClick={() =>
+                                            goTo({ tab: 'day', date: today })
+                                        }
+                                        data-test="day-today"
+                                    >
+                                        {t('jobs.tabs.today')}
+                                    </Button>
+                                )}
+                            </div>
                         )}
 
                         <section

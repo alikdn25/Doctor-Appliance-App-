@@ -22,8 +22,6 @@ Route::middleware(['auth', 'active', 'tenant:optional'])->group(function () {
         ->middleware('throttle:6,1')
         ->name('user-password.update');
 
-    Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
-
     // Notifications: the in-app list and push on this phone or browser.
     Route::get('settings/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::put('settings/notifications/morning', [NotificationController::class, 'morning'])->name('notifications.morning');

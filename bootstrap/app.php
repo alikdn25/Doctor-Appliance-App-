@@ -5,7 +5,6 @@ use App\Http\Middleware\EnsureAccountEmailVerified;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\EnsureUserIsActive;
-use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\PrivatePages;
 use App\Http\Middleware\SetCurrentCompany;
@@ -33,7 +32,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo('/');
 
         $middleware->web(append: [
-            HandleAppearance::class,
             HandleInertiaRequests::class,
             PrivatePages::class,
             AddLinkHeadersForPreloadedAssets::class,
