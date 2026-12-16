@@ -7,7 +7,6 @@ return [
     'nav' => [
         'profile' => 'Profile',
         'security' => 'Security',
-        'appearance' => 'Appearance',
         'notifications' => 'Notifications',
     ],
 
@@ -50,13 +49,5 @@ return [
         'hide_codes' => 'Hide recovery codes',
         'regenerate' => 'Regenerate codes',
         'recovery_hint' => 'Each recovery code can be used once to access your account and will be removed after use. If you need more, click "Regenerate codes" above.',
-    ],
-
-    'appearance' => [
-        'title' => 'Appearance settings',
-        'description' => 'Update the appearance settings for your account',
-        'light' => 'Light',
-        'dark' => 'Dark',
-        'system' => 'System',
     ],
 ];

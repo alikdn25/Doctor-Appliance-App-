@@ -33,11 +33,11 @@ test('Today: the day label opens nothing; › shows the next day at once; Today 
     await label.click();
     await expect(page).toHaveURL(/\/today$/);
 
-    // The arrows are 64×64 and move one day without any window.
+    // On My Jobs the arrows are 48×48 (December 16 task) and move one day without any window.
     const next = page.locator('[data-test="day-next"]');
     const box = (await next.boundingBox())!;
-    expect(Math.round(box.width)).toBe(64);
-    expect(Math.round(box.height)).toBe(64);
+    expect(Math.round(box.width)).toBe(48);
+    expect(Math.round(box.height)).toBe(48);
     await next.click({ position: { x: 4, y: 4 } });
     await expect(label).not.toHaveText('Today');
     await expect(page).toHaveURL(/date=/);

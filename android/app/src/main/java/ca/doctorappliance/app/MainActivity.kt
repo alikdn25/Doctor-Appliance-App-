@@ -3,14 +3,19 @@ package ca.doctorappliance.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.graphics.Color
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.WindowCompat
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import com.getcapacitor.BridgeActivity
 
 /**
  * The app's one screen: the live site in a WebView (capacitor.config.ts, server.url) with the card reader, voice input
  * and shell plugins. A tap on a push notification opens its page here (only pages of the app's own site). The back
  * button does what the ← arrow on the screen does (resources/js/lib/native-shell.ts); on a screen without one the app
- * goes to the background.
+ * goes to the background. The app is always light: the phone's dark mode does not darken the WebView, and the status
+ * and navigation bars are white with dark icons.
  */
 class MainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,6 +23,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(SpeechInputPlugin::class.java)
         registerPlugin(AppShellPlugin::class.java)
         super.onCreate(savedInstanceState)
+        keepLight()
         AppMessagingService.ensureChannel(this)
         openPushPage(intent)
 
@@ -41,6 +47,23 @@ class MainActivity : BridgeActivity() {
                 }
             }
         })
+    }
+
+    @Suppress("DEPRECATION")
+    private fun keepLight() {
+        window.statusBarColor = Color.WHITE
+        window.navigationBarColor = Color.WHITE
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
+        val settings = bridge?.webView?.settings ?: return
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false)
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+            WebSettingsCompat.setForceDark(settings, WebSettingsCompat.FORCE_DARK_OFF)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
