@@ -289,6 +289,7 @@ return [
     ],
     'filters' => 'Filters',
     'mine_multiple' => 'Multiple',
+    'problem_add' => '+ Add problem',
     'go' => 'Go',
     'start_short' => 'Start',
     'finish_short' => 'Finish job',

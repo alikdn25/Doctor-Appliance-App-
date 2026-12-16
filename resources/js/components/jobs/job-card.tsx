@@ -94,16 +94,15 @@ export function JobCard({
     const types = job.appliance_types.join(', ');
     const several = job.appliance_types.length > 1;
     const installation = job.picture === 'installation';
-    const line = [
-        installation
-            ? job.job_type_label
-            : several
-              ? t('jobs.mine_multiple')
-              : types,
-        installation || several ? types : job.problem,
-    ]
-        .filter(Boolean)
-        .join(' · ');
+    const lead = installation
+        ? job.job_type_label
+        : several
+          ? t('jobs.mine_multiple')
+          : types;
+    // The problem stands out on the line (bold, darker); the types after an installation or several appliances don't.
+    const problem = installation || several ? null : job.problem;
+    const tail = installation || several ? types : null;
+    const line = [lead, tail ?? problem].filter(Boolean).join(' · ');
     const buttons = office
         ? 0
         : [job.address || onAddAddress, callPhone, action].filter(Boolean)
@@ -185,8 +184,22 @@ export function JobCard({
                         className="text-sm"
                     />
                     {line !== '' && (
-                        <div className="truncate text-muted-foreground">
-                            {line}
+                        <div
+                            className="truncate text-muted-foreground"
+                            data-test="job-card-line"
+                        >
+                            {[lead, tail].filter(Boolean).join(' · ')}
+                            {problem && (
+                                <>
+                                    {lead || tail ? ' · ' : ''}
+                                    <span
+                                        className="font-semibold text-foreground"
+                                        data-test="job-card-problem"
+                                    >
+                                        {problem}
+                                    </span>
+                                </>
+                            )}
                         </div>
                     )}
                     {extra && <div className="text-xs">{extra}</div>}

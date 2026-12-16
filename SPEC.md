@@ -677,8 +677,14 @@ set up is built, stays off and says what is missing.
 
 - "Hand to technician" on the job: a technician of the app or an outside technician (name, phone — a list in the
   settings). Preview of two texts: to the technician (customer, phone, address, window, problem, model, link to the
-  photos) and to the customer ("Your technician {name} will arrive {window}."). Confirm sends both. The job shows
-  "Handed to: {name}".
+  photos) and to the customer ("Your technician {name} will arrive {window}."). Under the preview two switches:
+  "Text the technician" (on by default) and "Text the customer" (off by default); a text that is off is not sent and
+  its preview is pale. The job is always handed over, whatever the switches: "Handed to: {name}", handed time, a
+  technician of the app becomes the job's technician, an audit entry. A technician without a phone does not block the
+  handoff: "Text the technician" is off and disabled, labelled "No phone". A job with no visit time: "Text the
+  customer" is disabled with "The job has no time yet: the customer is not texted.". The button reads "Confirm" when
+  both are off and "Confirm and send" when at least one is on. Toast "Handed to {name}." plus "Texts sent." only when
+  something was sent.
 
 #### 7.17.11 Self-booking by link (PR 3)
 
@@ -1010,6 +1016,11 @@ set up is built, stays off and says what is missing.
 ### 7.25 Awaiting payment, invoice opens, the review reminder, one Today feed (owner's task of November 25)
 
 #### 7.25.1 Job buttons
+- **Problem at the top.** The job's problem stands right under the customer-and-address block, above Parts,
+  Instructions and the tabs: an amber volumetric card with a warning icon, "Problem", the text large and bold with its
+  line breaks. A tap opens the job's edit sheet with the cursor in the problem field. An empty problem shows the same
+  card, paler, with "+ Add problem". The Job tab no longer repeats it. On the Today / My Jobs cards the problem on the
+  "Appliance · problem" line is bold and darker.
 - At the bottom of the Job tab, after My expenses: one block of five buttons of one size and style (about 44 px), each
   with its icon — New estimate | New invoice, Take payment | Close by voice, Hand to technician. Nothing else on the
   job page offers them. The Job tab ends with room for the round "+", which covers no button and no Total.

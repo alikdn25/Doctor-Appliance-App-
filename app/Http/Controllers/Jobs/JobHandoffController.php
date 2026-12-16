@@ -29,9 +29,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * "Hand to technician" on a job (owner's task of November 19): a technician of the app or an outside one (Prices and
  * answers → Outside technicians). Preview of two texts — to the technician (customer, phone, address, window, problem,
- * model, a link to the photos) and to the customer ("Your technician {name} will arrive {window}.") — and Confirm sends
- * both. The job shows "Handed to: {name}"; a technician of the app also becomes the job's technician. Nothing is sent
- * before Confirm.
+ * model, a link to the photos) and to the customer ("Your technician {name} will arrive {window}."). Two switches
+ * (December 16 task): "Text the technician" (on by default) and "Text the customer" (off by default); Confirm sends only
+ * what is on. The job is handed over always — "Handed to: {name}", and a technician of the app also becomes the job's
+ * technician — even with no phone or both switches off. Nothing is sent before Confirm.
  */
 class JobHandoffController extends Controller
 {
@@ -66,27 +67,37 @@ class JobHandoffController extends Controller
     {
         Gate::authorize('update', $job);
         [$who, $texts] = $this->plan($request, $job);
+        $request->validate([
+            'text_technician' => ['sometimes', 'boolean'],
+            'text_customer' => ['sometimes', 'boolean'],
+        ]);
         $user = $request->user();
 
-        $tech = $messenger->smsToNumber($who['phone'], $texts['technician'], $user, MessageKind::Handoff);
-        $customer = $texts['customer'] !== null && $job->customer !== null
-            ? $messenger->sms(MessageKind::Handoff, $job->customer, $job, $texts['customer'], $user)
-            : null;
+        // The job is handed over whatever is texted: no phone, no time or both switches off only skip the texts.
+        $textTechnician = $request->boolean('text_technician', true) && filled($who['phone']);
+        $textCustomer = $request->boolean('text_customer', false) && $texts['customer'] !== null && $job->customer !== null;
+
+        $tech = $textTechnician ? $messenger->smsToNumber($who['phone'], $texts['technician'], $user, MessageKind::Handoff) : null;
+        $customer = $textCustomer ? $messenger->sms(MessageKind::Handoff, $job->customer, $job, $texts['customer'], $user) : null;
 
         if (str_starts_with($who['key'], 'user:')) {
             $assign->assign($job, (int) substr($who['key'], 5), $user);
         }
         $job->forceFill(['handed_to' => $who['name'], 'handed_at' => now()])->save();
-        $audit->record('job.handed_off', $job, ['to' => $who['name']]);
+        $audit->record('job.handed_off', $job, ['to' => $who['name'], 'text_technician' => $textTechnician, 'text_customer' => $textCustomer]);
 
-        $blocked = collect([$tech, $customer])->filter(fn ($m) => $m !== null && $m->status === 'blocked')->map->status_reason->unique()->implode(' ');
-        Inertia::flash('toast', ['type' => $blocked === '' ? 'success' : 'warning', 'message' => __('handoff.done', ['name' => $who['name']]).($blocked === '' ? '' : ' '.$blocked)]);
+        $sent = collect([$tech, $customer])->filter();
+        $blocked = $sent->filter(fn ($m) => $m->status === 'blocked')->map->status_reason->unique()->implode(' ');
+        $message = __('handoff.done', ['name' => $who['name']])
+            .($sent->isNotEmpty() && $blocked === '' ? ' '.__('handoff.texts_sent') : '')
+            .($blocked === '' ? '' : ' '.$blocked);
+        Inertia::flash('toast', ['type' => $blocked === '' ? 'success' : 'warning', 'message' => $message]);
 
         return back();
     }
 
     /**
-     * @return array{0: array{key: string, name: string, phone: string, outside: bool}, 1: array{technician: string, customer: string|null}}
+     * @return array{0: array{key: string, name: string, phone: string|null, outside: bool}, 1: array{technician: string, customer: string|null}}
      */
     private function plan(Request $request, ServiceJob $job): array
     {
@@ -94,9 +105,6 @@ class JobHandoffController extends Controller
         $who = collect(self::options())->firstWhere('key', $data['to']);
         if ($who === null) {
             throw ValidationException::withMessages(['to' => __('handoff.unknown')]);
-        }
-        if (blank($who['phone'])) {
-            throw ValidationException::withMessages(['to' => __('handoff.no_phone', ['name' => $who['name']])]);
         }
 
         $company = currentCompany();
