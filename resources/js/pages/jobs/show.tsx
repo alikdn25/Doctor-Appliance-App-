@@ -3,6 +3,7 @@ import type { InertiaLinkProps } from '@inertiajs/react';
 import {
     CreditCard,
     AlarmClock,
+    AlertTriangle,
     Banknote,
     CalendarPlus,
     Car,
@@ -380,6 +381,64 @@ function WorkDone({ jobId, notes }: { jobId: number; notes: string | null }) {
 }
 
 /**
+ * The problem, in plain view under the customer and address (December 16 task). A tap opens the edit sheet with the
+ * cursor in the problem field; an empty problem shows "+ Add problem".
+ */
+function ProblemCard({
+    problem,
+    onEdit,
+}: {
+    problem: string | null;
+    onEdit: (() => void) | null;
+}) {
+    const t = useTrans();
+    const empty = !problem?.trim();
+    if (empty && !onEdit) return null;
+    const body = (
+        <>
+            <AlertTriangle
+                className="mt-0.5 size-5 shrink-0 text-amber-600"
+                aria-hidden
+            />
+            <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold tracking-wide text-amber-800 uppercase">
+                    {t('jobs.sections.problem')}
+                </p>
+                {empty ? (
+                    <p className="text-base font-semibold text-amber-800">
+                        {t('jobs.problem_add')}
+                    </p>
+                ) : (
+                    <p className="text-lg font-semibold break-words whitespace-pre-line text-amber-950">
+                        {problem}
+                    </p>
+                )}
+            </div>
+        </>
+    );
+    const className = cn(
+        'da-card flex w-full items-start gap-3 border border-amber-300 bg-amber-50 p-4 text-left',
+        empty && 'opacity-60',
+    );
+
+    return onEdit ? (
+        <button
+            type="button"
+            onClick={onEdit}
+            className={cn(className, 'da-press')}
+            data-test="job-problem"
+            data-empty={empty || undefined}
+        >
+            {body}
+        </button>
+    ) : (
+        <section className={className} data-test="job-problem">
+            {body}
+        </section>
+    );
+}
+
+/**
  * Instructions for the technician, always under the main block: the office writes them (saved by themselves), the
  * technician reads them.
  */
@@ -553,6 +612,8 @@ export default function JobShow({
         typeof window !== 'undefined' &&
         new URLSearchParams(window.location.search).get('voice_edit') === '1';
     const [editOpen, setEditOpen] = useState(voiceEdit && can.update);
+    // The Problem card opens the edit sheet with the cursor in the problem field.
+    const [editFocus, setEditFocus] = useState<'problem' | null>(null);
     const [voiceCloseOpen, setVoiceCloseOpen] = useState(false);
     const canVoiceClose =
         can.work &&
@@ -1564,6 +1625,17 @@ export default function JobShow({
                         </ul>
                     )}
                 </section>
+                <ProblemCard
+                    problem={job.description}
+                    onEdit={
+                        can.update
+                            ? () => {
+                                  setEditFocus('problem');
+                                  setEditOpen(true);
+                              }
+                            : null
+                    }
+                />
                 {(job.parts.length > 0 ||
                     (can.work &&
                         job.allows_visit_work &&
@@ -1642,21 +1714,6 @@ export default function JobShow({
                                             previous={job.previous_job}
                                             followUps={job.follow_ups}
                                         />
-                                        {job.description && (
-                                            <Section
-                                                title={t(
-                                                    'jobs.sections.problem',
-                                                )}
-                                            >
-                                                <div className="da-card space-y-2 p-4">
-                                                    {job.description && (
-                                                        <p className="whitespace-pre-line">
-                                                            {job.description}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                            </Section>
-                                        )}
                                         <BringList
                                             jobId={job.id}
                                             items={job.bring_items}
@@ -2223,7 +2280,10 @@ export default function JobShow({
             {can.update && (
                 <JobEditSheet
                     open={editOpen}
-                    onOpenChange={setEditOpen}
+                    onOpenChange={(open) => {
+                        setEditOpen(open);
+                        if (!open) setEditFocus(null);
+                    }}
                     jobId={job.id}
                     customer={job.customer}
                     canRename={can.updateCustomer}
@@ -2252,6 +2312,7 @@ export default function JobShow({
                         notes: job.notes ?? '',
                     }}
                     focusQuickEdit={voiceEdit}
+                    focusProblem={editFocus === 'problem'}
                     tenant={{
                         name: property.site_contact_name,
                         phone: property.site_contact_phone,

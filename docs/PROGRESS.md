@@ -1,3 +1,23 @@
+# December 16 — Owner's task: Problem in plain view, texts by choice on "Hand to technician" (done)
+
+1. **Problem on the job page** (`pages/jobs/show.tsx` `ProblemCard`): right under the customer-and-address block,
+   above Parts, Instructions and the tabs; amber `da-card` (`bg-amber-50`, `border-amber-300`, `AlertTriangle`), text
+   `text-lg font-semibold`, line breaks kept. A tap opens the edit sheet with the cursor in `edit-problem`
+   (`JobEditSheet` `focusProblem`). Empty → same card, paler, "+ Add problem". Removed from the Job tab. Job card
+   (Today / My Jobs): the problem on "Appliance · problem" is bold and darker.
+2. **Hand to technician — texts by choice** (`handoff-sheet.tsx`, `JobHandoffController`): switches "Text the
+   technician" (on) and "Text the customer" (off) under the preview; off → pale preview, not sent. `store` takes
+   `text_technician` (default true) and `text_customer` (default false); the job is always handed (handed_to,
+   handed_at, app technician assigned, audit entry). No phone → handoff goes through, switch off and disabled,
+   "No phone" (`handoff.no_phone` error removed from `plan()`). No visit time → customer switch disabled. Button
+   "Confirm" / "Confirm and send"; toast "Handed to {name}." + "Texts sent." only when something was sent.
+   `lang/en/handoff.php` updated; `lang/en_GB` needs no change (no Commonwealth spellings in these texts).
+
+- Tests: `Billing/DebtorsAnswersHandoffTest` (Pest): no texts, technician only (default), customer only, both,
+  technician without a phone, Problem at the top of the job page.
+- No migration.
+- Next: deploy.
+
 # December 8 — Owner's task: PR #114 merged, search over every date, "Part needed" at booking, review email in the inbox (done)
 
 0. **PR #114** (tenant, unit-dash addresses, exact time) merged into `main`.

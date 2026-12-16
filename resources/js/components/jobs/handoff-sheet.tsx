@@ -17,7 +17,9 @@ type Option = {
 
 /**
  * "Hand to technician" (owner's task of November 19): pick a technician of the app or an outside one, see the two
- * texts (to the technician and to the customer), Confirm sends both. Nothing is sent before Confirm.
+ * texts (to the technician and to the customer). Two switches under the preview (December 16 task): "Text the
+ * technician" (on) and "Text the customer" (off); Confirm sends only what is on, and the job is handed over always.
+ * Nothing is sent before Confirm.
  */
 export function HandoffSheet({
     jobId,
@@ -48,12 +50,22 @@ export function HandoffSheet({
     } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [textTechnician, setTextTechnician] = useState(true);
+    const [textCustomer, setTextCustomer] = useState(false);
 
     if (handoffOptions.length === 0 && !job.handed_to) return null;
+
+    const picked = handoffOptions.find((option) => option.key === to);
+    const techHasPhone = Boolean(picked?.phone);
+    const sendTechnician = textTechnician && techHasPhone;
+    const sendCustomer = textCustomer && preview?.customer != null;
+    const sending = sendTechnician || sendCustomer;
 
     const pick = async (key: string) => {
         setTo(key);
         setPreview(null);
+        setTextTechnician(true);
+        setTextCustomer(false);
         setError(null);
         setBusy(true);
         try {
@@ -179,16 +191,56 @@ export function HandoffSheet({
                                     <p className="text-xs font-semibold">
                                         {t('handoff.to_technician')}
                                     </p>
-                                    <p className="rounded-xl bg-muted p-3 text-sm whitespace-pre-line">
+                                    <p
+                                        className={cn(
+                                            'rounded-xl bg-muted p-3 text-sm whitespace-pre-line',
+                                            !sendTechnician && 'opacity-50',
+                                        )}
+                                        data-test="handoff-preview-technician"
+                                    >
                                         {preview.technician}
                                     </p>
                                     <p className="text-xs font-semibold">
                                         {t('handoff.to_customer')}
                                     </p>
-                                    <p className="rounded-xl bg-muted p-3 text-sm">
+                                    <p
+                                        className={cn(
+                                            'rounded-xl bg-muted p-3 text-sm',
+                                            !sendCustomer && 'opacity-50',
+                                        )}
+                                        data-test="handoff-preview-customer"
+                                    >
                                         {preview.customer ??
                                             t('handoff.no_customer_text')}
                                     </p>
+                                    <div className="grid gap-1 pt-1">
+                                        <TextSwitch
+                                            label={t('handoff.text_technician')}
+                                            checked={sendTechnician}
+                                            disabled={!techHasPhone}
+                                            hint={
+                                                techHasPhone
+                                                    ? null
+                                                    : t('handoff.no_phone')
+                                            }
+                                            onChange={setTextTechnician}
+                                            testId="handoff-text-technician"
+                                        />
+                                        <TextSwitch
+                                            label={t('handoff.text_customer')}
+                                            checked={sendCustomer}
+                                            disabled={preview.customer === null}
+                                            hint={
+                                                preview.customer === null
+                                                    ? t(
+                                                          'handoff.no_customer_text',
+                                                      )
+                                                    : null
+                                            }
+                                            onChange={setTextCustomer}
+                                            testId="handoff-text-customer"
+                                        />
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -209,7 +261,11 @@ export function HandoffSheet({
                                 onClick={() =>
                                     router.post(
                                         handoff.store(jobId).url,
-                                        { to },
+                                        {
+                                            to,
+                                            text_technician: sendTechnician,
+                                            text_customer: sendCustomer,
+                                        },
                                         {
                                             preserveScroll: true,
                                             onSuccess: close,
@@ -218,13 +274,67 @@ export function HandoffSheet({
                                 }
                                 data-test="handoff-confirm"
                             >
-                                <Send className="size-4" />
-                                {t('handoff.confirm')}
+                                {sending && <Send className="size-4" />}
+                                {sending
+                                    ? t('handoff.confirm_send')
+                                    : t('handoff.confirm')}
                             </Button>
                         </div>
                     </div>
                 </div>
             )}
         </>
+    );
+}
+
+/** One "Text the …" switch under the preview; a disabled one says why under its label. */
+function TextSwitch({
+    label,
+    checked,
+    disabled,
+    hint,
+    onChange,
+    testId,
+}: {
+    label: string;
+    checked: boolean;
+    disabled: boolean;
+    hint: string | null;
+    onChange: (checked: boolean) => void;
+    testId: string;
+}) {
+    return (
+        <button
+            type="button"
+            role="switch"
+            aria-checked={checked}
+            disabled={disabled}
+            onClick={() => onChange(!checked)}
+            data-test={testId}
+            className="da-press flex min-h-11 items-center gap-3 text-left text-sm font-medium disabled:opacity-60"
+        >
+            <span
+                aria-hidden="true"
+                className={cn(
+                    'relative h-6 w-10 shrink-0 rounded-full transition-colors',
+                    checked ? 'bg-[#1e8cfd]' : 'da-track',
+                )}
+            >
+                <span
+                    className={cn(
+                        'da-raised absolute top-0.5 size-5 rounded-full bg-white transition-all',
+                        checked ? 'left-[18px]' : 'left-0.5',
+                    )}
+                />
+            </span>
+            <span className="grid">
+                <span>{label}</span>
+                {hint && (
+                    <span className="text-xs font-normal text-muted-foreground">
+                        {hint}
+                    </span>
+                )}
+            </span>
+        </button>
     );
 }

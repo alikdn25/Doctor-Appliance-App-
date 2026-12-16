@@ -77,6 +77,7 @@ export function JobEditSheet({
     removableVisitId = null,
     contact,
     focusQuickEdit = false,
+    focusProblem = false,
     tenant = null,
 }: {
     open: boolean;
@@ -107,6 +108,8 @@ export function JobEditSheet({
     };
     /** Opened by "Edit by voice": the cursor goes to Quick edit. */
     focusQuickEdit?: boolean;
+    /** Opened by the Problem card: the cursor goes to the problem field. */
+    focusProblem?: boolean;
     /** The tenant saved at the job's address (December 7 task). */
     tenant?: SavedTenant;
 }) {
@@ -170,6 +173,17 @@ export function JobEditSheet({
             setNeedParts(null);
             if (focusQuickEdit) {
                 window.setTimeout(() => quickRef.current?.focus(), 150);
+            } else if (focusProblem) {
+                window.setTimeout(() => {
+                    const field = document.getElementById(
+                        'edit-problem',
+                    ) as HTMLTextAreaElement | null;
+                    field?.focus();
+                    field?.setSelectionRange(
+                        field.value.length,
+                        field.value.length,
+                    );
+                }, 150);
             }
         }
         // Reset only when the sheet opens.

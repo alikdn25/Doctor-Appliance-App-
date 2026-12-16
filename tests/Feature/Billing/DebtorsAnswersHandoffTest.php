@@ -7,6 +7,7 @@ use App\Enums\MessageKind;
 use App\Enums\UserRole;
 use App\Messaging\SmsThreads;
 use App\Models\Appliance;
+use App\Models\AuditLog;
 use App\Models\Brand;
 use App\Models\Company;
 use App\Models\Customer;
@@ -307,7 +308,7 @@ test('hand to an outside technician: preview of both texts, nothing sent before 
         ->and($preview['customer'])->toContain('Your technician Sam Field will arrive');
     expect(smsSentTo('+16045550188'))->toBe([])->and(smsSentTo('+16045550142'))->toBe([]);
 
-    $this->post(route('jobs.handoff.store', $job), ['to' => 'outside:0'])->assertRedirect();
+    $this->post(route('jobs.handoff.store', $job), ['to' => 'outside:0', 'text_technician' => true, 'text_customer' => true])->assertRedirect();
     expect(smsSentTo('+16045550188'))->toHaveCount(1)->and(smsSentTo('+16045550142'))->toBe([$preview['customer']])
         ->and($job->fresh()->handed_to)->toBe('Sam Field');
 
@@ -323,6 +324,94 @@ test('hand to a technician of the app assigns the job to them', function () {
     expect(smsSentTo('+16045550166'))->toHaveCount(1)
         ->and(inCompany($this->company, fn () => $job->visits()->first()->assignees->pluck('id')->all()))->toBe([$tech->id]);
     $this->actingAs($tech)->post(route('jobs.handoff.store', $job), ['to' => 'user:'.$tech->id])->assertForbidden();
+});
+
+// ——— Texts by choice (December 16 task) ———
+
+function handoffAudit(ServiceJob $job): ?AuditLog
+{
+    return AuditLog::query()->where('action', 'job.handed_off')->where('auditable_id', $job->id)->latest('id')->first();
+}
+
+test('hand over with both switches off: nothing is texted, the job is still handed, assigned and logged', function () {
+    $tech = memberOf($this->company, UserRole::Technician, ['name' => 'Mike Stone', 'phone' => '604-555-0166']);
+    $job = handoffJob();
+
+    $this->actingAs($this->owner)->post(route('jobs.handoff.store', $job), ['to' => 'user:'.$tech->id, 'text_technician' => false, 'text_customer' => false])
+        ->assertRedirect()->assertSessionHas('inertia.flash_data.toast.message', 'Handed to Mike Stone.');
+    expect(smsSentTo('+16045550166'))->toBe([])->and(smsSentTo('+16045550142'))->toBe([])
+        ->and($job->fresh()->handed_to)->toBe('Mike Stone')
+        ->and($job->fresh()->handed_at)->not->toBeNull()
+        ->and(inCompany($this->company, fn () => $job->visits()->first()->assignees->pluck('id')->all()))->toBe([$tech->id])
+        ->and(handoffAudit($job))->not->toBeNull();
+});
+
+test('hand over with no switch fields: the technician is texted, the customer is not', function () {
+    $this->company->update(['outside_technicians' => [['name' => 'Sam Field', 'phone' => '+16045550188']]]);
+    $job = handoffJob();
+
+    $this->actingAs($this->owner)->post(route('jobs.handoff.store', $job), ['to' => 'outside:0'])
+        ->assertRedirect()->assertSessionHas('inertia.flash_data.toast.message', 'Handed to Sam Field. Texts sent.');
+    expect(smsSentTo('+16045550188'))->toHaveCount(1)->and(smsSentTo('+16045550142'))->toBe([]);
+});
+
+test('hand over texting only the customer', function () {
+    $this->company->update(['outside_technicians' => [['name' => 'Sam Field', 'phone' => '+16045550188']]]);
+    $job = handoffJob();
+
+    $this->actingAs($this->owner)->post(route('jobs.handoff.store', $job), ['to' => 'outside:0', 'text_technician' => false, 'text_customer' => true])
+        ->assertRedirect()->assertSessionHas('inertia.flash_data.toast.message', 'Handed to Sam Field. Texts sent.');
+    expect(smsSentTo('+16045550188'))->toBe([])
+        ->and(smsSentTo('+16045550142'))->toHaveCount(1)
+        ->and(smsSentTo('+16045550142')[0])->toContain('Your technician Sam Field will arrive')
+        ->and($job->fresh()->handed_to)->toBe('Sam Field');
+});
+
+test('hand over texting both', function () {
+    $this->company->update(['outside_technicians' => [['name' => 'Sam Field', 'phone' => '+16045550188']]]);
+    $job = handoffJob();
+
+    $this->actingAs($this->owner)->post(route('jobs.handoff.store', $job), ['to' => 'outside:0', 'text_technician' => '1', 'text_customer' => '1'])->assertRedirect();
+    expect(smsSentTo('+16045550188'))->toHaveCount(1)->and(smsSentTo('+16045550142'))->toHaveCount(1);
+});
+
+test('a technician with no phone is still handed the job; the preview works and nothing goes to them', function () {
+    $tech = memberOf($this->company, UserRole::Technician, ['name' => 'Nora Field', 'phone' => null]);
+    $job = handoffJob();
+
+    $this->actingAs($this->owner)->postJson(route('jobs.handoff.preview', $job), ['to' => 'user:'.$tech->id])->assertOk()
+        ->assertJsonPath('to.phone', null);
+    $this->post(route('jobs.handoff.store', $job), ['to' => 'user:'.$tech->id, 'text_technician' => true])
+        ->assertSessionHasNoErrors()->assertRedirect()->assertSessionHas('inertia.flash_data.toast.message', 'Handed to Nora Field.');
+    expect(collect(Http::recorded())->filter(fn ($pair) => str_contains($pair[0]->url(), 'Messages.json')))->toHaveCount(0)
+        ->and($job->fresh()->handed_to)->toBe('Nora Field')
+        ->and(inCompany($this->company, fn () => $job->visits()->first()->assignees->pluck('id')->all()))->toBe([$tech->id]);
+});
+
+test('the handoff sheet has the two switches, the Confirm label by choice and pale previews', function () {
+    $sheet = file_get_contents(resource_path('js/components/jobs/handoff-sheet.tsx'));
+    expect($sheet)->toContain('testId="handoff-text-technician"')->toContain('testId="handoff-text-customer"')
+        ->toContain("t('handoff.confirm_send')")->toContain("t('handoff.no_phone')")->toContain("'opacity-50'")
+        ->and(__('handoff.confirm'))->toBe('Confirm')->and(__('handoff.confirm_send'))->toBe('Confirm and send');
+});
+
+test('the problem stands at the top of the job page, above the parts, instructions and tabs', function () {
+    $job = handoffJob();
+    $this->actingAs($this->owner)->get(route('jobs.show', $job))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('job.description', 'Fridge not cooling'));
+
+    $show = file_get_contents(resource_path('js/pages/jobs/show.tsx'));
+    $card = strpos($show, '<ProblemCard');
+    expect($card)->toBeGreaterThan(strpos($show, 'data-test="job-main"'))
+        ->toBeLessThan(strpos($show, '<PartCard'))
+        ->toBeLessThan(strpos($show, '<Instructions'))
+        ->toBeLessThan(strpos($show, '<SwipeTabs'))
+        ->and(substr_count($show, "t('jobs.sections.problem')"))->toBe(1)
+        ->and($show)->toContain('bg-amber-50')->toContain('border-amber-300')->toContain('AlertTriangle')
+        ->toContain("setEditFocus('problem')")->toContain("t('jobs.problem_add')")
+        ->and(__('jobs.problem_add'))->toBe('+ Add problem')
+        ->and(file_get_contents(resource_path('js/components/jobs/job-edit-sheet.tsx')))->toContain('} else if (focusProblem) {')
+        ->and(file_get_contents(resource_path('js/components/jobs/job-card.tsx')))->toContain('data-test="job-card-problem"');
 });
 
 test('the photo link for an outside technician works only signed', function () {
