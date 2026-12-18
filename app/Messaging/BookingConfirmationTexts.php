@@ -89,7 +89,11 @@ class BookingConfirmationTexts
         $start = $visit?->scheduled_start;
         $day = $start ?? $job->planned_date;
 
-        $appliance = $job->appliances->first()?->type->label() ?? $job->appliance_category?->label();
+        // Every appliance of the booking (December 18 task): "dishwasher, dryer and garburator".
+        $names = $job->appliances->map(fn ($a) => $a->typeName())->unique()->values()->all();
+        $appliance = $names !== []
+            ? (count($names) > 1 ? implode(', ', array_slice($names, 0, -1)).' '.__('common.and').' '.end($names) : $names[0])
+            : $job->appliance_category?->label();
         $phone = $job->brand?->phone ?: self::companyPhone();
 
         return [

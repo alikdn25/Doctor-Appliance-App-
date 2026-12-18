@@ -57,6 +57,7 @@ use App\Support\Billing\BillingPresenter;
 use App\Support\Billing\DocumentPrint;
 use App\Support\Billing\JobProfit;
 use App\Support\Jobs\BookingPhotos;
+use App\Support\Jobs\JobAppliances;
 use App\Support\Jobs\JobBacklog;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Jobs\PossibleWarranty;
@@ -457,8 +458,8 @@ class JobController extends Controller
                         'appliances' => $job->appliances->map(fn (Appliance $a) => $a->label())->values(),
                         // Picture on the card: the appliance, several appliances, or tools for an installation.
                         'picture' => JobPresenter::picture($job),
-                        'appliance_types' => $job->appliances->map(fn (Appliance $a) => $a->type->label())->values(),
-                        'problem' => $job->description,
+                        'appliance_types' => $job->appliances->map(fn (Appliance $a) => $a->typeName())->values(),
+                        'problem' => JobPresenter::cardProblem($job),
                         'new_messages' => JobPresenter::isOpen($job) ? ($unread[$job->customer_id] ?? 0) : 0,
                     ],
                 ];
@@ -520,6 +521,7 @@ class JobController extends Controller
             $request->occupant(),
             $request->billing(),
             $draft,
+            $request->bookedAppliances(),
         );
 
         // The photos the booking was read from (a screenshot of the customer's message, a rating plate).
@@ -883,6 +885,8 @@ class JobController extends Controller
                 'description' => $job->description,
                 'notes' => $job->notes,
                 'appliance_ids' => $job->appliances->pluck('id')->values(),
+                // Each appliance with its own problem, in order (December 18 task).
+                'appliances' => JobAppliances::rows($job),
                 'visit_type' => $job->visit_type->value,
                 'previous_job_id' => $job->previous_job_id,
                 'bring_items' => $job->bringItems()->get()->map(fn (JobBringItem $item) => [
@@ -905,7 +909,7 @@ class JobController extends Controller
     public function update(JobRequest $request, ServiceJob $job, SaveJob $save): RedirectResponse
     {
         DB::transaction(function () use ($request, $job, $save) {
-            $save->update($job, $request->jobAttributes(), $request->applianceIds(), $request->newAppliances(), $request->bringItems());
+            $save->update($job, $request->jobAttributes(), $request->applianceIds(), $request->newAppliances(), $request->bringItems(), $request->bookedAppliances());
 
             if (($edit = $request->customerEdit()) !== null) {
                 self::updateCustomerContact($job->customer, $edit);

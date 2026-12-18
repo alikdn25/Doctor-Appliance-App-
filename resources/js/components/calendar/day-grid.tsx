@@ -481,11 +481,16 @@ export function DayGrid({
                                                         </span>
                                                     </span>
                                                     <span className="block truncate text-muted-foreground">
-                                                        {visit.job.appliances.join(
-                                                            ', ',
-                                                        ) ||
-                                                            visit.job
-                                                                .job_type_label}{' '}
+                                                        {[
+                                                            visit.job.appliances.join(
+                                                                ', ',
+                                                            ) ||
+                                                                visit.job
+                                                                    .job_type_label,
+                                                            visit.job.problem,
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(' · ')}{' '}
                                                         · #{visit.job.number}
                                                     </span>
                                                     <span className="block truncate text-muted-foreground">

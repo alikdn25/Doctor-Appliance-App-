@@ -43,7 +43,7 @@ enum ApplianceCategory: string
             ApplianceType::Cooktop => self::Cooktop,
             ApplianceType::Microwave => self::Microwave,
             ApplianceType::RangeHood => self::RangeHood,
-            ApplianceType::Other => self::Other,
+            ApplianceType::Garburator, ApplianceType::Other => self::Other,
         };
     }
 }

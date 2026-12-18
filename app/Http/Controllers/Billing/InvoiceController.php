@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Billing;
 
 use App\Actions\Billing\CreateInvoicePaymentLink;
+use App\Actions\Billing\NewCustomerInvoiceJob;
 use App\Actions\Billing\SaveBillingDocument;
 use App\Actions\Billing\VoidBillingRecord;
 use App\Enums\EstimateStatus;
@@ -14,6 +15,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Billing\DocumentRequest;
 use App\Messaging\MessagingPresenter;
 use App\Messaging\ReviewRequests;
+use App\Models\Brand;
 use App\Models\Customer;
 use App\Models\Estimate;
 use App\Models\Invoice;
@@ -25,6 +27,7 @@ use App\Models\User;
 use App\Payments\PaymentProviders;
 use App\Services\AuditLogger;
 use App\Support\Billing\BillingPresenter;
+use App\Support\Billing\BillTo;
 use App\Support\Billing\RefundAmounts;
 use App\Support\Billing\Warranties;
 use App\Support\Jobs\JobPresenter;
@@ -36,6 +39,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -45,32 +49,124 @@ class InvoiceController extends Controller
 {
     public function start(Request $request): Response|RedirectResponse
     {
-        Gate::authorize('viewAny', Invoice::class);
+        abort_unless(self::canStart($request->user()), 403);
 
         $search = trim((string) $request->query('search', ''));
         $base = ServiceJob::query()->visibleTo($request->user());
+        $timezone = currentCompany()->timezone;
+        $today = CarbonImmutable::now($timezone)->toDateString();
+        $with = ['customer', 'property', 'assignees', 'visits.assignees', 'invoices', 'appliances'];
 
-        if (! (clone $base)->exists()) {
-            return to_route('jobs.create', ['invoice' => 1]);
+        // A search looks through every job, as on My Jobs; without one, the open jobs, today's first (December 18 task).
+        $jobs = $search !== ''
+            ? (clone $base)->search($search)->with($with)->orderByDesc('id')->limit(25)->get()
+            : (clone $base)->whereNotIn('status', self::NOT_OPEN)->with($with)->orderByDesc('id')->limit(100)->get();
+        $todayStart = fn (ServiceJob $job) => $job->visits
+            ->filter(fn ($visit) => $visit->scheduled_start !== null
+                && CarbonImmutable::instance($visit->scheduled_start)->setTimezone($timezone)->toDateString() === $today)
+            ->min('scheduled_start');
+        if ($search === '') {
+            $jobs = $jobs->sortBy(fn (ServiceJob $job) => ($start = $todayStart($job)) !== null
+                ? '0'.CarbonImmutable::instance($start)->format('YmdHis')
+                : '1'.str_pad((string) (PHP_INT_MAX - $job->id), 20, '0', STR_PAD_LEFT))->values();
         }
 
         return Inertia::render('invoices/start', [
             'search' => $search,
+            'canNewCustomer' => true,
             // Enough to tell two jobs of one customer apart: date, address, status, technicians, invoices.
-            'jobs' => $base->search($search)->with(['customer', 'property', 'assignees', 'visits.assignees', 'invoices'])->orderByDesc('id')->limit(25)->get()
+            'jobs' => $jobs
                 ->filter(fn (ServiceJob $job) => Gate::allows('work', $job))
+                ->take(40)
                 ->map(fn (ServiceJob $job) => [
                     'id' => $job->id,
                     'number' => $job->number,
                     'customer' => $job->customer->display_name,
                     'description' => $job->description,
                     'created_at' => JobPresenter::iso($job->created_at),
+                    'today' => $todayStart($job) !== null,
+                    'visit_start' => JobPresenter::iso($todayStart($job)),
                     'address' => $job->property?->fullAddress(),
                     'status_label' => $job->status->label(),
                     'technicians' => $job->assignees->merge($job->visits->flatMap->assignees)->pluck('name')->unique()->values(),
                     'invoices' => $job->invoices->reject(fn (Invoice $invoice) => $invoice->isVoid())->pluck('number')->values(),
                 ])->values(),
         ]);
+    }
+
+    /** Jobs that are no longer open for a new invoice. */
+    private const NOT_OPEN = ['invoiced', 'awaiting_payment', 'paid', 'cancelled'];
+
+    /**
+     * "+" → Invoice: everyone who invoices jobs (the office, technicians, sales).
+     */
+    public static function canStart(User $user): bool
+    {
+        return Gate::forUser($user)->allows('viewAny', Invoice::class) || Gate::forUser($user)->allows('viewMine', ServiceJob::class);
+    }
+
+    /**
+     * "New invoice — new customer": an invoice with an empty customer and address; saving it makes the customer and
+     * the job (December 18 task).
+     */
+    public function blank(Request $request): Response
+    {
+        abort_unless(self::canStart($request->user()), 403);
+
+        $company = currentCompany();
+        $terms = $company->default_payment_terms;
+        $today = CarbonImmutable::now($company->timezone)->startOfDay();
+        $brandId = (int) Brand::query()->where('is_active', true)->orderBy('id')->value('id');
+
+        return Inertia::render('billing/form', [
+            'kind' => 'invoice',
+            'document' => null,
+            'job' => null,
+            'newCustomer' => true,
+            'serviceCall' => BillingPresenter::serviceCall(),
+            'report' => ['enabled' => false, 'text' => '', 'photos' => []],
+            'jobPhotos' => [],
+            'billTo' => null,
+            'billToAlways' => false,
+            'billToOptions' => BillTo::options(),
+            'jobCustomer' => null,
+            'taxRates' => BillingPresenter::taxOptions(),
+            'services' => BillingPresenter::serviceOptions($brandId),
+            'lineSetup' => BillingPresenter::lineSetup(),
+            'today' => $today->format('Y-m-d'),
+            'defaultDueOn' => $terms->dueOn($today)->format('Y-m-d'),
+            'paymentTerms' => $terms->label(),
+            'prefillItems' => null,
+            'fromEstimateId' => null,
+            'estimates' => [],
+            'existingInvoices' => [],
+        ]);
+    }
+
+    public function storeBlank(DocumentRequest $request, NewCustomerInvoiceJob $jobs, SaveBillingDocument $save): RedirectResponse
+    {
+        abort_unless(self::canStart($request->user()), 403);
+
+        $customer = $request->validate([
+            'customer' => ['nullable', 'array'],
+            'customer.name' => ['nullable', 'string', 'max:200'],
+            'customer.phone' => ['nullable', 'string', 'max:40'],
+            'customer.email' => ['nullable', 'email', 'max:254'],
+            'customer.property' => ['nullable', 'array'],
+            'customer.property.*' => ['nullable', 'string', 'max:255'],
+        ], [], ['customer.email' => __('customers.fields.email'), 'customer.phone' => __('customers.fields.phone')])['customer'] ?? [];
+
+        $invoice = DB::transaction(function () use ($request, $jobs, $save, $customer) {
+            $job = $jobs->handle($customer, $request->user());
+            $data = $request->document();
+            unset($data['estimate_id']);
+
+            return $save->createInvoice($job, $data, $request->user());
+        });
+
+        SavedToast::flash(route('invoices.show', $invoice), __('invoices.created', ['number' => $invoice->number]));
+
+        return to_route('invoices.show', $invoice);
     }
 
     /**
@@ -281,6 +377,7 @@ class InvoiceController extends Controller
             'kind' => 'invoice',
             'document' => null,
             'serviceCall' => BillingPresenter::serviceCall(),
+            ...BillingPresenter::billToForm(BillTo::forNew($job, $this->approvedEstimate($job)), $job),
             ...BillingPresenter::reportForm($this->approvedEstimate($job), $job),
             'job' => BillingPresenter::job($job),
             'taxRates' => BillingPresenter::taxOptions(),
@@ -493,6 +590,7 @@ class InvoiceController extends Controller
             'kind' => 'invoice',
             'document' => BillingPresenter::document($invoice),
             'serviceCall' => BillingPresenter::serviceCall(),
+            ...BillingPresenter::billToForm(BillTo::forDocument($invoice), $invoice->job),
             ...BillingPresenter::reportForm($invoice, $invoice->job),
             'job' => BillingPresenter::job($invoice->job),
             'taxRates' => BillingPresenter::taxOptions($invoice->taxes),

@@ -10,7 +10,12 @@ import {
 } from 'lucide-react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ApplianceTypePicker } from '@/components/appliance-image';
+import {
+    ApplianceCards,
+    appliancesPayload,
+    newBookedAppliance,
+} from '@/components/jobs/appliance-cards';
+import type { BookedAppliance } from '@/components/jobs/appliance-cards';
 import {
     AddressEntry,
     emptyAddress,
@@ -153,6 +158,14 @@ type QuickResult = {
         model: string | null;
         serial_number?: string | null;
         problem: string | null;
+        /** Every appliance named, each with its own problem ("Check" when none was named). */
+        appliances?: {
+            type: string;
+            brand: string | null;
+            model: string | null;
+            serial_number: string | null;
+            problem: string | null;
+        }[];
         date: string | null;
         arrival_now: boolean;
         arrival_start: string | null;
@@ -398,7 +411,8 @@ export default function QuickBook({
     const locale = auth.company?.locale ?? 'en-US';
     const tracksAppliances = auth.company?.tracks_appliances ?? true;
     const [customer, setCustomer] = useState(initialCustomer);
-    const [applianceType, setApplianceType] = useState('');
+    // Several appliances, each with its own problem (December 18 task).
+    const [appliances, setAppliances] = useState<BookedAppliance[]>([]);
     const [parts, setParts] = useState<BookingPart[]>([]);
     // "Part needed" (December 8 task): Need to order parts, shown before saving; can be taken off.
     const [needParts, setNeedParts] = useState(false);
@@ -635,7 +649,14 @@ export default function QuickBook({
                       access_notes: f.access_notes ?? '',
                   }
                 : null;
-        if (f.appliance_type) setApplianceType(f.appliance_type);
+        if (f.appliance_type) {
+            setAppliances([
+                newBookedAppliance(f.appliance_type, {
+                    manufacturer: f.appliance_brand ?? '',
+                    problem: f.problem ?? '',
+                }),
+            ]);
+        }
 
         if (parsed.customer) {
             const choice = parsed.customer;
@@ -740,9 +761,6 @@ export default function QuickBook({
         address: 'checking' | 'verified' | 'unverified' | null;
         needsTime: boolean;
     } | null>(null);
-    const [applianceBrand, setApplianceBrand] = useState('');
-    const [applianceModel, setApplianceModel] = useState('');
-    const [applianceSerial, setApplianceSerial] = useState('');
     // Photos the booking was read from (Quick booking / assistant): shown above the form, each removable with ✕, and
     // attached to the new job when it is saved.
     const [bookingPhotos, setBookingPhotos] = useState<
@@ -776,6 +794,21 @@ export default function QuickBook({
               }
             : null;
         setBookingPhotos(result.photos ?? []);
+        // Every appliance named gets its own card with its own problem; the problem field is for a booking without one.
+        const named =
+            (f.appliances ?? []).length > 0
+                ? (f.appliances ?? [])
+                : f.appliance_type
+                  ? [
+                        {
+                            type: f.appliance_type,
+                            brand: f.brand,
+                            model: f.model,
+                            serial_number: f.serial_number ?? null,
+                            problem: f.problem,
+                        },
+                    ]
+                  : [];
         const extra = !f.appliance_type
             ? [
                   f.brand,
@@ -785,7 +818,10 @@ export default function QuickBook({
                   .filter(Boolean)
                   .join(', ')
             : '';
-        const description = [f.problem, extra].filter(Boolean).join('. ');
+        const description =
+            named.length > 0
+                ? ''
+                : [f.problem, extra].filter(Boolean).join('. ');
         // Unit and buzzer go into their own address fields (December 3 task); a buzzer without an address stays in
         // the notes.
         const notes = [!f.address && f.buzzer && `Buzzer: ${f.buzzer}`, f.notes]
@@ -819,13 +855,18 @@ export default function QuickBook({
             setNeedParts(true);
             filled.add('parts');
         }
-        if (f.appliance_type) {
-            setApplianceType(f.appliance_type);
+        if (named.length > 0) {
+            setAppliances(
+                named.map((a) =>
+                    newBookedAppliance(a.type, {
+                        manufacturer: a.brand ?? '',
+                        model_number: a.model ?? '',
+                        serial_number: a.serial_number ?? '',
+                        problem: a.problem ?? '',
+                    }),
+                ),
+            );
             filled.add('appliance');
-            setApplianceBrand(f.brand ?? '');
-            setApplianceModel(f.model ?? '');
-            setApplianceSerial(f.serial_number ?? '');
-            mark('brand_model', f.brand ?? f.model ?? f.serial_number);
         }
 
         let verifyTarget: 'new_customer' | 'new_property' | null = null;
@@ -1155,10 +1196,20 @@ export default function QuickBook({
         if (form.processing || sending.current) return;
         sending.current = true;
         lookupAbort.current?.abort();
-        // An appliance of that type already at the address is linked instead of added twice.
-        const known = customer?.properties
-            .find((p) => p.id === data.property_id)
-            ?.appliances?.find((a) => a.type === applianceType);
+        // An appliance of that type already at the address is linked instead of added twice (one per type).
+        const atAddress =
+            customer?.properties.find((p) => p.id === data.property_id)
+                ?.appliances ?? [];
+        const linked = new Set<number>();
+        const booked = appliancesPayload(appliances).map((a) => {
+            const known = atAddress.find(
+                (k) => k.type === a.type && !linked.has(k.id),
+            );
+            if (!known || needsAddress) return a;
+            linked.add(known.id);
+
+            return { ...a, appliance_id: known.id };
+        });
         setSaveMode(mode);
         form.transform(({ new_property, billing, ...d }) => ({
             ...d,
@@ -1179,20 +1230,7 @@ export default function QuickBook({
             booking_photos: bookingPhotos.map((photo) => photo.id),
             parts: parts.filter((p) => p.name.trim() !== ''),
             need_parts: needParts,
-            ...(applianceType === ''
-                ? {}
-                : known
-                  ? { appliance_ids: [known.id] }
-                  : {
-                        new_appliances: [
-                            {
-                                type: applianceType,
-                                manufacturer: applianceBrand.trim() || null,
-                                model_number: applianceModel.trim() || null,
-                                serial_number: applianceSerial.trim() || null,
-                            },
-                        ],
-                    }),
+            appliances: booked,
         }));
         form.post(store().url, {
             onFinish: () => {
@@ -1217,7 +1255,8 @@ export default function QuickBook({
             name: nameTerm,
             description: data.description,
             notes: data.notes,
-            appliance_type: applianceType,
+            appliance_type: appliances[0]?.type ?? '',
+            appliances,
         });
         router.visit(
             create({
@@ -1770,112 +1809,42 @@ export default function QuickBook({
                         hint={t('jobs.quick.appliance_optional')}
                         className={hl('appliance')}
                     >
-                        <div className="rounded-2xl p-0.5">
-                            <ApplianceTypePicker
-                                compact
-                                label={t('jobs.quick.appliance')}
-                                options={applianceTypes}
-                                value={applianceType}
-                                onChange={(type) =>
-                                    setApplianceType(
-                                        type === applianceType ? '' : type,
-                                    )
-                                }
-                            />
-                        </div>
-                        {applianceType !== '' &&
-                            (applianceBrand !== '' ||
-                                applianceModel !== '' ||
-                                aiFilled.has('appliance')) && (
-                                <div className="grid grid-cols-2 gap-3">
-                                    <FormField
-                                        id="booking-appliance-brand"
-                                        label={t(
-                                            'appliances.fields.manufacturer',
-                                        )}
-                                        className={hl('brand_model')}
-                                    >
-                                        <Input
-                                            id="booking-appliance-brand"
-                                            maxLength={100}
-                                            value={applianceBrand}
-                                            onChange={(event) =>
-                                                setApplianceBrand(
-                                                    event.target.value,
-                                                )
-                                            }
-                                        />
-                                    </FormField>
-                                    <FormField
-                                        id="booking-appliance-model"
-                                        label={t(
-                                            'appliances.fields.model_number',
-                                        )}
-                                        className={hl('brand_model')}
-                                    >
-                                        <Input
-                                            id="booking-appliance-model"
-                                            maxLength={100}
-                                            value={applianceModel}
-                                            onChange={(event) =>
-                                                setApplianceModel(
-                                                    event.target.value,
-                                                )
-                                            }
-                                        />
-                                    </FormField>
-                                    {applianceSerial !== '' && (
-                                        <FormField
-                                            id="booking-appliance-serial"
-                                            label={t(
-                                                'appliances.fields.serial_number',
-                                            )}
-                                            className={cn(
-                                                'col-span-2',
-                                                hl('brand_model'),
-                                            )}
-                                        >
-                                            <Input
-                                                id="booking-appliance-serial"
-                                                maxLength={100}
-                                                value={applianceSerial}
-                                                onChange={(event) =>
-                                                    setApplianceSerial(
-                                                        event.target.value,
-                                                    )
-                                                }
-                                                data-test="booking-appliance-serial"
-                                            />
-                                        </FormField>
-                                    )}
-                                </div>
-                            )}
-                        <InputError
-                            message={
-                                errors['new_appliances.0.type'] ??
-                                errors.appliance_ids
+                        <ApplianceCards
+                            label={t('jobs.quick.appliance')}
+                            options={applianceTypes}
+                            value={appliances}
+                            onChange={setAppliances}
+                            idPrefix="booking-appliance"
+                            highlight={hl}
+                            error={
+                                errors.appliances ??
+                                Object.entries(errors).find(([key]) =>
+                                    key.startsWith('appliances.'),
+                                )?.[1]
                             }
                         />
                     </Step>
                 )}
 
-                <FormField
-                    id="booking-problem"
-                    label={t('jobs.quick.problem')}
-                    error={errors.description}
-                    className={hl('problem')}
-                >
-                    <Textarea
+                {appliances.length === 0 && (
+                    <FormField
                         id="booking-problem"
-                        rows={2}
-                        className="[field-sizing:content] min-h-16"
-                        placeholder={t('jobs.quick.problem_hint')}
-                        value={data.description}
-                        onChange={(event) =>
-                            form.setData('description', event.target.value)
-                        }
-                    />
-                </FormField>
+                        label={t('jobs.quick.problem')}
+                        error={errors.description}
+                        className={hl('problem')}
+                    >
+                        <Textarea
+                            id="booking-problem"
+                            rows={2}
+                            className="[field-sizing:content] min-h-16"
+                            placeholder={t('jobs.quick.problem_hint')}
+                            value={data.description}
+                            onChange={(event) =>
+                                form.setData('description', event.target.value)
+                            }
+                        />
+                    </FormField>
+                )}
 
                 {booking && showTechnicians && (
                     <Step title={t('jobs.quick.technician')}>
@@ -2269,6 +2238,7 @@ export default function QuickBook({
                                 'new_appliances.0.type',
                                 'appliance_ids',
                             ].includes(key) &&
+                            !key.startsWith('appliances.') &&
                             !key.startsWith('visit.assignee_ids'),
                     )
                     .map(([key, message]) => (

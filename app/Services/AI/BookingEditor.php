@@ -17,7 +17,7 @@ use Carbon\CarbonImmutable;
  */
 class BookingEditor
 {
-    public const FIELDS = ['date', 'arrival', 'technician', 'first_name', 'last_name', 'phone', 'email', 'address', 'problem', 'notes'];
+    public const FIELDS = ['date', 'arrival', 'technician', 'first_name', 'last_name', 'phone', 'email', 'address', 'problem', 'notes', 'appliances'];
 
     public function __construct(private readonly AiService $ai) {}
 
@@ -64,6 +64,8 @@ class BookingEditor
             'address' => $text,
             'problem' => $text,
             'notes' => $text,
+            // Several appliances (December 18 task): the whole new list when they change.
+            'appliances' => QuickBookingParser::appliancesSchema(),
             // "Part needed" said (December 8 task): the job goes to Need to order parts; the part named, if any.
             'need_parts' => ['type' => 'boolean'],
             'part_name' => $text,
@@ -95,7 +97,13 @@ class BookingEditor
             - technician: one of these names exactly: {$people}.
             - address: the full new street address as said.
             - problem: appliance and what is wrong ("Dryer not heating").
-            - notes: the full new note text.
+            - appliances: when they add or remove an appliance or change what is wrong with one, "appliances" in
+              changed_fields with the WHOLE new list (the booking's appliances plus the change), each with its own type,
+              brand, model, serial_number and problem; "Check" when no problem is named for it. [] when appliances do not
+              change. "Also check the garburator" on a booking with [dishwasher: loose] -> [dishwasher "Loose",
+              garburator "Check"].
+            - notes: the full new note text: only parking, access, pets and when to call. Appliances and problems NEVER
+              go into notes.
             - need_parts: true when they say a part is needed or must be ordered ("need a part", "order the drain pump",
               "нужна запчасть", "заказать деталь"); part_name (in English) and part_number of the part named, "" when none.
               need_parts is reported on its own, not in changed_fields.
@@ -148,6 +156,11 @@ class BookingEditor
                         ?? collect($technicians)->first(fn (array $t) => $name !== '' && str_contains(mb_strtolower($t['name']), $name));
                     if ($match !== null) {
                         $changes['technician_id'] = (string) $match['id'];
+                    }
+                    break;
+                case 'appliances':
+                    if (($appliances = QuickBookingParser::appliances(['appliances' => $raw['appliances'] ?? []])) !== []) {
+                        $changes['appliances'] = $appliances;
                     }
                     break;
                 case 'phone':

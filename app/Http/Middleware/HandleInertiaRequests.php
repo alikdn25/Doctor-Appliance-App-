@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Enums\UserRole;
+use App\Http\Controllers\Billing\InvoiceController;
 use App\Messaging\SmsInbox;
 use App\Models\Brand;
 use App\Models\BusinessExpense;
@@ -146,6 +147,8 @@ class HandleInertiaRequests extends Middleware
                 'viewBusinessExpenses' => $user->can('viewAny', BusinessExpense::class),
                 'viewJobs' => $user->can('viewAny', ServiceJob::class),
                 'viewInvoices' => $user->can('viewAny', Invoice::class),
+                // "+" → Invoice (December 18 task): everyone who invoices jobs.
+                'createInvoices' => InvoiceController::canStart($user),
                 'viewMyJobs' => $user->can('viewMine', ServiceJob::class),
                 'viewCalendar' => $user->can('dispatch', ServiceJob::class),
                 'viewMap' => $user->can('viewMap', ServiceJob::class),

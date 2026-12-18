@@ -92,16 +92,17 @@ export function JobCard({
     const callPhone = job.tenant?.phone || job.phone;
     const landlordPhone = job.tenant?.phone && job.phone ? job.phone : null;
     const types = job.appliance_types.join(', ');
-    const several = job.appliance_types.length > 1;
     const installation = job.picture === 'installation';
-    const lead = installation
-        ? job.job_type_label
-        : several
-          ? t('jobs.mine_multiple')
-          : types;
-    // The problem stands out on the line (bold, darker); the types after an installation or several appliances don't.
-    const problem = installation || several ? null : job.problem;
-    const tail = installation || several ? types : null;
+    // Every appliance, comma-separated; past two, "+N" (December 18 task). The problem is the first appliance's.
+    const shown =
+        job.appliance_types.slice(0, 2).join(', ') +
+        (job.appliance_types.length > 2
+            ? ` +${job.appliance_types.length - 2}`
+            : '');
+    const lead = installation ? job.job_type_label : shown;
+    // The problem stands out on the line (bold, darker); the types after an installation don't.
+    const problem = installation ? null : job.problem;
+    const tail = installation ? types : null;
     const line = [lead, tail ?? problem].filter(Boolean).join(' · ');
     const buttons = office
         ? 0

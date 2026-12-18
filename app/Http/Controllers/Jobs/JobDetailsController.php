@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Jobs;
 use App\Actions\Customers\SaveProperty;
 use App\Actions\Jobs\AssignJob;
 use App\Actions\Jobs\SaveVisit;
+use App\Enums\ApplianceType;
 use App\Enums\JobStatus;
 use App\Enums\VisitStatus;
 use App\Http\Controllers\Controller;
@@ -15,6 +16,7 @@ use App\Models\CustomerEmail;
 use App\Models\CustomerPhone;
 use App\Models\JobVisit;
 use App\Models\ServiceJob;
+use App\Support\Jobs\JobAppliances;
 use App\Support\Parts\JobParts;
 use App\Support\PhoneNumber;
 use App\Support\Ui\SavedToast;
@@ -22,6 +24,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -66,6 +69,14 @@ class JobDetailsController extends Controller
             'new_parts' => ['sometimes', 'array', 'max:10'],
             'new_parts.*.name' => ['required', 'string', 'max:255'],
             'new_parts.*.part_number' => ['nullable', 'string', 'max:100'],
+            // Edit by voice changed the appliances (December 18 task): the whole new list, each with its own problem.
+            'appliances' => ['sometimes', 'array', 'max:20'],
+            'appliances.*.type' => ['required', Rule::enum(ApplianceType::class)],
+            'appliances.*.name' => ['nullable', 'string', 'max:100'],
+            'appliances.*.manufacturer' => ['nullable', 'string', 'max:100'],
+            'appliances.*.model_number' => ['nullable', 'string', 'max:100'],
+            'appliances.*.serial_number' => ['nullable', 'string', 'max:100'],
+            'appliances.*.problem' => ['nullable', 'string', 'max:2000'],
         ], [], [...VisitRequest::visitAttributes(), 'occupant.phone' => __('properties.fields.occupant_phone'), 'occupant.email' => __('properties.fields.occupant_email')]);
         if (filled($data['occupant']['phone'] ?? null) && ($data['occupant']['enabled'] ?? false)
             && ! PhoneNumber::isPossible($data['occupant']['phone'], currentCompany()->country)) {
@@ -108,6 +119,14 @@ class JobDetailsController extends Controller
                 JobAddressController::change($job, ['property_id' => $data['property_id']], $saveProperty);
             } elseif (($data['address'] ?? null) === 'new') {
                 JobAddressController::change($job, $request->except(['property_id']), $saveProperty);
+            }
+
+            if (is_array($data['appliances'] ?? null)) {
+                $rows = JobAppliances::clean(array_map(fn (array $row) => [...$row, 'appliance_id' => null], $data['appliances']));
+                JobAppliances::sync($job->refresh(), $rows);
+                if ($rows !== []) {
+                    $job->forceFill(['description' => JobAppliances::description($rows)])->save();
+                }
             }
 
             // The tenant is kept with the address (after an address change: the new one).

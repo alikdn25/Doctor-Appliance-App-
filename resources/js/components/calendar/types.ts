@@ -20,6 +20,8 @@ export type CalendarVisit = Visit & {
         nav_address?: string | null;
         coordinates: { lat: number; lng: number } | null;
         appliances: string[];
+        /** The first appliance's problem (December 18 task). */
+        problem?: string | null;
         new_messages?: number;
         /** Booked by the customer from a self-booking link. */
         self_booked?: boolean;

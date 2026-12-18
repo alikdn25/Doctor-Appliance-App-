@@ -15,6 +15,7 @@ use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\Supplier;
 use App\Support\Jobs\BookingPhotos;
+use App\Support\Jobs\JobAppliances;
 use App\Support\PhoneNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -194,6 +195,15 @@ class JobRequest extends FormRequest
             'new_appliances.*.manufacturer' => ['nullable', 'string', 'max:100'],
             'new_appliances.*.model_number' => ['nullable', 'string', 'max:100'],
             'new_appliances.*.serial_number' => ['nullable', 'string', 'max:100'],
+            // Several appliances in one booking (December 18 task), each with its own problem, in the order picked.
+            'appliances' => ['sometimes', 'array', 'max:20'],
+            'appliances.*.appliance_id' => ['nullable', 'integer'],
+            'appliances.*.type' => ['nullable', Rule::enum(ApplianceType::class)],
+            'appliances.*.name' => ['nullable', 'string', 'max:100'],
+            'appliances.*.manufacturer' => ['nullable', 'string', 'max:100'],
+            'appliances.*.model_number' => ['nullable', 'string', 'max:100'],
+            'appliances.*.serial_number' => ['nullable', 'string', 'max:100'],
+            'appliances.*.problem' => ['nullable', 'string', 'max:2000'],
             'visit_type' => ['sometimes', Rule::enum(VisitType::class)],
             'previous_job_id' => ['nullable', 'integer'],
             'bring_items' => ['array', 'max:50'],
@@ -361,6 +371,12 @@ class JobRequest extends FormRequest
             )
             ->all();
 
+        // Appliances picked with their problems: the description holds them all ("Dishwasher: loose. Dryer: check.").
+        $appliances = $this->bookedAppliances();
+        if ($appliances !== null && $appliances !== []) {
+            $attributes['description'] = JobAppliances::description($appliances);
+        }
+
         // The day of a booking taken without a time ("No time"); a visit with a time takes its place.
         if ($this->has('planned_date')) {
             $attributes['planned_date'] = $this->validated('planned_date');
@@ -393,6 +409,20 @@ class JobRequest extends FormRequest
             'description' => trim((string) $item['description']),
             'quantity' => (string) ($item['quantity'] ?? 1),
         ], array_filter($this->validated('bring_items', []), fn (array $item) => filled($item['description'] ?? null))));
+    }
+
+    /**
+     * The appliances of the booking with their problems (December 18 task); null when the form did not send them.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function bookedAppliances(): ?array
+    {
+        if (! $this->has('appliances')) {
+            return null;
+        }
+
+        return JobAppliances::clean((array) $this->validated('appliances', []));
     }
 
     /**

@@ -45,12 +45,11 @@ class DocumentPrint
             'valid_until' => $invoice ? null : self::date($document->valid_until),
             'job_number' => $document->job?->number,
             'brand' => self::brand($brand, $company->country, $embedLogo) + ['fallback_name' => $company->name],
-            'customer' => [
-                'name' => $document->customer?->display_name,
-                'phone' => PhoneNumber::display($document->customer?->primaryPhone?->number, $company->country) ?: null,
-                'email' => $document->customer?->primaryEmail?->email,
-                'address' => $document->property?->fullAddress(),
-            ],
+            // "Bill to" and the separate "Service address" (December 18 task).
+            'customer' => self::billTo($document, $company->country),
+            'service' => self::service($document, $company->country),
+            // Every appliance of the job with its own problem.
+            'appliances' => self::appliances($document),
             // Internal lines (cost only) are never shown to the customer.
             'items' => $document->items->filter(fn ($item) => $item->bill_to_customer)->map(fn ($item) => [
                 'id' => $item->id,
@@ -85,6 +84,77 @@ class DocumentPrint
             'footer' => $brand?->invoice_footer,
             'approval' => $estimate ? self::approval($document, $money) : null,
         ];
+    }
+
+    /**
+     * Who the document is billed to: the company (name, "Attn: manager", billing address, phone, email) or the
+     * customer (their billing address, else the job's address).
+     *
+     * @return array{name: string|null, attn: string|null, address: string|null, phone: string|null, email: string|null}
+     */
+    private static function billTo(Estimate|Invoice $document, string $country): array
+    {
+        $customer = $document->customer;
+        $company = $customer !== null && $document->job !== null && $customer->id !== $document->job->customer_id;
+        $person = trim("{$customer?->first_name} {$customer?->last_name}");
+
+        return [
+            'name' => $customer?->display_name,
+            'attn' => $company && $person !== '' && $person !== $customer->display_name ? $person : null,
+            'address' => $company
+                ? $customer->billingAddress()
+                : ($customer?->hasOwnBillingAddress() ? $customer->billingAddress() : $document->property?->fullAddress()),
+            'phone' => PhoneNumber::display($customer?->primaryPhone?->number, $country) ?: null,
+            'email' => $customer?->primaryEmail?->email,
+        ];
+    }
+
+    /**
+     * The job's address (with its unit) and tenant, beside "Bill to": always for a company, for the customer only when
+     * it is not the address billed.
+     *
+     * @return array{address: string, tenant: string|null}|null
+     */
+    private static function service(Estimate|Invoice $document, string $country): ?array
+    {
+        $property = $document->property;
+        $address = $property?->fullAddress() ?? '';
+
+        if ($address === '') {
+            return null;
+        }
+
+        $customer = $document->customer;
+        $company = $customer !== null && $document->job !== null && $customer->id !== $document->job->customer_id;
+
+        if (! $company && ($customer === null || ! $customer->hasOwnBillingAddress() || $customer->billingAddress() === $address)) {
+            return null;
+        }
+
+        $tenant = collect([$property->site_contact_name, PhoneNumber::display($property->site_contact_phone, $country) ?: null])->filter()->implode(', ');
+
+        return ['address' => $address, 'tenant' => $tenant === '' ? null : $tenant];
+    }
+
+    /**
+     * "Dishwasher — loose" for every appliance of the job (none for an old job without per-appliance problems and a
+     * single appliance: nothing changes there).
+     *
+     * @return list<string>
+     */
+    private static function appliances(Estimate|Invoice $document): array
+    {
+        $job = $document->job;
+        if ($job === null) {
+            return [];
+        }
+
+        $job->loadMissing('appliances');
+
+        return $job->appliances
+            ->map(fn ($appliance) => collect([$appliance->typeName(), $appliance->pivot?->problem])->filter(fn ($v) => filled($v))->implode(' — '))
+            ->values()
+            ->all();
     }
 
     /**

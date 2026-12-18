@@ -21,6 +21,7 @@ enum ApplianceType: string
     case Cooktop = 'cooktop';
     case Microwave = 'microwave';
     case RangeHood = 'range_hood';
+    case Garburator = 'garburator';
     case Other = 'other';
 
     public function label(): string

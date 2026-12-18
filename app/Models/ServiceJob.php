@@ -279,10 +279,12 @@ class ServiceJob extends Model
     {
         return $this->belongsToMany(Appliance::class, 'job_appliance')
             ->using(JobAppliance::class)
+            ->withPivot(['problem', 'position'])
             ->withTimestamps()
             ->withTrashed()
-            ->orderBy('appliances.type')
-            ->orderBy('appliances.id');
+            // In the order they were picked (December 18 task: several appliances in one booking).
+            ->orderBy('job_appliance.position')
+            ->orderBy('job_appliance.id');
     }
 
     /**

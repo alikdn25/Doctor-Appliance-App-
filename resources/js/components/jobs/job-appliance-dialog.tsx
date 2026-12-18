@@ -18,6 +18,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { useTrans } from '@/lib/i18n';
 import { store, update } from '@/routes/jobs/appliances';
 import type { Option } from '@/types';
@@ -27,6 +28,9 @@ type FormData = {
     manufacturer: string;
     model_number: string;
     serial_number: string;
+    /** The name of an "Other" appliance and its problem on this job (December 18 task). */
+    name: string;
+    problem: string;
 };
 
 const toForm = (a: ApplianceItem | null): FormData => ({
@@ -34,6 +38,8 @@ const toForm = (a: ApplianceItem | null): FormData => ({
     manufacturer: a?.manufacturer ?? '',
     model_number: a?.model_number ?? '',
     serial_number: a?.serial_number ?? '',
+    name: a?.name ?? '',
+    problem: a?.problem ?? '',
 });
 
 /**
@@ -84,11 +90,20 @@ export function JobApplianceDialog({
 
         if (appliance) {
             form.transform(
-                ({ type, manufacturer, model_number, serial_number }) => ({
+                ({
                     type,
                     manufacturer,
                     model_number,
                     serial_number,
+                    name,
+                    problem,
+                }) => ({
+                    type,
+                    manufacturer,
+                    model_number,
+                    serial_number,
+                    name,
+                    problem,
                 }),
             );
             form.put(update([jobId, appliance.id]).url, options);
@@ -216,6 +231,39 @@ export function JobApplianceDialog({
                             <InputError message={errors.type} />
                         </div>
                     )}
+                    {form.data.type === 'other' && (
+                        <FormField
+                            id="job-appliance-name"
+                            label={t('jobs.appliances_form.name')}
+                            error={errors.name}
+                        >
+                            <Input
+                                id="job-appliance-name"
+                                value={form.data.name}
+                                maxLength={100}
+                                placeholder={t('jobs.appliances_form.name_hint')}
+                                onChange={(e) =>
+                                    form.setData('name', e.target.value)
+                                }
+                            />
+                        </FormField>
+                    )}
+                    <FormField
+                        id="job-appliance-problem"
+                        label={t('jobs.appliances_form.problem')}
+                        error={errors.problem}
+                    >
+                        <Textarea
+                            id="job-appliance-problem"
+                            rows={2}
+                            maxLength={2000}
+                            value={form.data.problem}
+                            onChange={(e) =>
+                                form.setData('problem', e.target.value)
+                            }
+                            data-test="job-appliance-problem"
+                        />
+                    </FormField>
                     {field('manufacturer', { list: 'job-appliance-brands' })}
                     <datalist id="job-appliance-brands">
                         {manufacturers.map((m) => (

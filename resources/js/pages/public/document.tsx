@@ -45,8 +45,12 @@ type PrintedDocument = {
     };
     customer: {
         name: string | null;
+        attn?: string | null;
         address: string | null;
     };
+    /** The job's address and tenant beside "Bill to" (a company is billed, or another address). */
+    service?: { address: string; tenant: string | null } | null;
+    appliances?: string[];
     items: {
         id: number;
         description: string;
@@ -370,12 +374,38 @@ function FullDocument({
                         </div>
                     </header>
 
-                    <section className="text-sm">
-                        <p className="text-xs text-muted-foreground uppercase">
-                            {t('documents.bill_to')}
-                        </p>
-                        <p className="font-medium">{doc.customer.name}</p>
-                        {doc.customer.address && <p>{doc.customer.address}</p>}
+                    <section className="grid gap-3 text-sm sm:grid-cols-2">
+                        <div>
+                            <p className="text-xs text-muted-foreground uppercase">
+                                {t('documents.bill_to')}
+                            </p>
+                            <p className="font-medium">{doc.customer.name}</p>
+                            {doc.customer.attn && (
+                                <p>
+                                    {t('documents.attn', {
+                                        name: doc.customer.attn,
+                                    })}
+                                </p>
+                            )}
+                            {doc.customer.address && (
+                                <p>{doc.customer.address}</p>
+                            )}
+                        </div>
+                        {doc.service && (
+                            <div data-test="service-address">
+                                <p className="text-xs text-muted-foreground uppercase">
+                                    {t('documents.service_address')}
+                                </p>
+                                <p>{doc.service.address}</p>
+                                {doc.service.tenant && (
+                                    <p>
+                                        {t('documents.tenant', {
+                                            name: doc.service.tenant,
+                                        })}
+                                    </p>
+                                )}
+                            </div>
+                        )}
                     </section>
 
                     {choosing && doc.items.some((item) => item.optional) && (

@@ -120,7 +120,7 @@ test('another company cannot correct this customer through its own job', functio
 test('appliance types follow the picker order and include a wine cooler', function () {
     expect(array_column(ApplianceType::options(), 'value'))->toBe([
         'refrigerator', 'freezer', 'wine_cooler', 'washer', 'dryer', 'washer_dryer_combo',
-        'dishwasher', 'range', 'oven', 'cooktop', 'microwave', 'range_hood', 'other',
+        'dishwasher', 'range', 'oven', 'cooktop', 'microwave', 'range_hood', 'garburator', 'other',
     ]);
 
     foreach (ApplianceType::cases() as $type) {

@@ -98,6 +98,16 @@ class DocumentRequest extends FormRequest
             'report.photos' => ['nullable', 'array', 'max:40'],
             'report.photos.*.job_photo_id' => ['nullable', 'integer'],
             'report.photos.*.caption' => ['nullable', 'string', 'max:300'],
+            // "Bill to" (December 18 task): null = the job's customer; otherwise a saved company (customer_id) or a new one.
+            'bill_to' => ['sometimes', 'nullable', 'array'],
+            'bill_to.customer_id' => ['nullable', 'integer'],
+            'bill_to.company_name' => ['nullable', 'string', 'max:255'],
+            'bill_to.manager' => ['nullable', 'string', 'max:200'],
+            'bill_to.email' => ['nullable', 'email', 'max:254'],
+            'bill_to.phone' => ['nullable', 'string', 'max:40'],
+            'bill_to.billing' => ['nullable', 'array'],
+            'bill_to.billing.*' => ['nullable', 'string', 'max:255'],
+            'bill_to_always' => ['sometimes', 'boolean'],
             // "Price includes tax" switch under the lines: off = taxes added on top of the line amounts.
             'prices_include_tax' => ['sometimes', 'boolean'],
             'tax_rate_ids' => ['array'],
@@ -161,6 +171,8 @@ class DocumentRequest extends FormRequest
             'due_on' => __('invoices.fields.due_on'),
             'deposit_value' => __('estimates.fields.deposit'),
             'issued_on' => __('billing.fields.issued_on'),
+            'bill_to.email' => __('billing.bill_to.email'),
+            'bill_to.phone' => __('billing.bill_to.phone'),
         ];
     }
 

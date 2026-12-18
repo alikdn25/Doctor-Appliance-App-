@@ -1,3 +1,44 @@
+# December 18 — Owner's task: Invoice from "+", Bill to a company, several appliances in one booking (done)
+
+1. **"+" → Invoice** (`create-fab.tsx`): its own item with a document icon; order Trip, Expense, Charge reader, Task,
+   Invoice, Quick booking / Book customer, Assistant. Shown to everyone who invoices (`can.createInvoices` =
+   `InvoiceController::canStart`: office, sales, technicians on their own jobs). `invoices/create` (`invoices/start.tsx`):
+   search on top (every job, as My Jobs), below the open jobs (not invoiced / awaiting payment / paid / cancelled),
+   today's visits first with a "Today 2:00 p.m." badge; a tap opens a new invoice of that job. At the bottom
+   "New invoice — new customer" (`invoices/new`): an invoice with an empty customer and address; Save creates the
+   customer, the address, a completed job and the invoice (`NewCustomerInvoiceJob`, `POST invoices`).
+2. **Bill to** (`components/billing/bill-to-block.tsx`, `BillTo`): above the lines of an invoice and an estimate; the job's
+   customer by default; "Change" → saved companies with search, "Customer of the job", "New company". A company is a
+   Property manager customer (Company name, Manager, Email, Phone, Billing address), picked again on any invoice; every
+   field can be changed. The document's `customer_id` is the company, so debt, Awaiting payment, payment reminders,
+   receipts and review requests go to it. "Always bill {company} for this customer" (`customers.bill_to_customer_id`)
+   makes the next invoices and estimates of that customer start on the company. Send: the company's (manager's) email
+   first and ticked, the job customer's second and unticked (`SendTargets::forDocument`). PDF and public page: "Bill to"
+   with "Attn: {manager}", billing address, phone, email; beside it "Service address" (job address with unit, tenant);
+   billed to the customer itself, Service address only when it differs from the customer's billing address.
+3. **Several appliances** (`components/jobs/appliance-cards.tsx`, `JobAppliances`): Book customer, Quick booking, New job
+   and Edit job pick several tiles (a second tap removes); a card per appliance in the order picked: name (Other), Brand,
+   Model number, Problem (mic RU | EN), "+ Another {appliance}". New tile Garburator before Other. Each appliance is its
+   own `appliances` row linked through `job_appliance` with new `problem` and `position`; the job description becomes
+   "Dishwasher: loose. Dryer: check." (search, SMS, older screens). Quick booking / SMS / photo / assistant booking
+   (`QuickBookingParser`) and Edit by voice (`BookingEditor`) return `appliances: [{type, brand, model, serial_number,
+   problem}]`, "Check" when no problem is named; notes only parking, access, pets, when to call. Job page Problem card:
+   a row per appliance ("Dishwasher — loose"), a tap edits that appliance (problem and name in the appliance dialog).
+   My Jobs / Today cards: every appliance comma-separated, "+N" past two, the first one's problem; calendar: the first
+   problem too. Booking confirmation SMS/email, report and invoice PDF: all appliances. Statistics: the first
+   appliance. Old one-appliance jobs show as before.
+
+- Tests: `tests/Feature/December18/MultiApplianceBookingTest.php` (three appliances by hand, two of a kind, Other
+  name, job page rows and per-appliance edit, edit job, another company's appliance not linked, Quick booking
+  "Dishwasher loose, also check dryer and garburator" → three entries with own problems and empty notes, Edit by voice
+  keeps the existing appliance, cards), `BillToAndInvoiceStartTest.php` (PDF with Bill to, Attn and Service address,
+  send order, own customer without Service address, Always bill, another tenant's company ignored, "+" → Invoice
+  picker and search, new-customer invoice, technician). Updated `QuickEntryTest`, `JobPageFeedbackTest`.
+- Screenshots: `docs/screenshots/december-18/*-{360,412}.png` ("+" menu, invoice picker, Bill to, appliance cards).
+- Migration: `2026_12_18_000100_add_bill_to_and_appliance_problems` (`job_appliance.problem`, `job_appliance.position`,
+  `appliances.name`, `customers.bill_to_customer_id`).
+- Next: deploy with `php artisan migrate`.
+
 # December 16 — Owner's task: always the light theme, the whole day label between the arrows (done)
 
 1. **Always light** (`hooks/use-appearance.tsx`, `app.blade.php`): the app is light whatever the phone or browser uses;

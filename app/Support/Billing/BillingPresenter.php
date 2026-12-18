@@ -239,6 +239,32 @@ class BillingPresenter
     }
 
     /**
+     * "Bill to" on the estimate / invoice form (December 18 task): who it is billed to (null = the job's customer),
+     * "Always bill …", the saved companies for "Change" and the job's customer as the default.
+     *
+     * @param  array{bill_to: array<string, mixed>|null, always: bool}  $state
+     * @return array<string, mixed>
+     */
+    public static function billToForm(array $state, ServiceJob $job): array
+    {
+        $job->loadMissing(['customer.primaryPhone', 'customer.primaryEmail', 'property']);
+        $customer = $job->customer;
+
+        return [
+            'billTo' => $state['bill_to'],
+            'billToAlways' => $state['always'],
+            'billToOptions' => BillTo::options(),
+            'jobCustomer' => [
+                'id' => $customer?->id,
+                'name' => $customer?->display_name,
+                'phone' => $customer?->primaryPhone?->number,
+                'email' => $customer?->primaryEmail?->email,
+                'address' => $customer?->hasOwnBillingAddress() ? $customer->billingAddress() : $job->property?->fullAddress(),
+            ],
+        ];
+    }
+
+    /**
      * The "Service call" chip of New invoice (December 3 task): the company's text and price (Company → Invoices).
      *
      * @return array{description: string, amount: string}
@@ -307,7 +333,7 @@ class BillingPresenter
      */
     public static function delivery(Estimate|Invoice $document): array
     {
-        $document->loadMissing('customer.primaryEmail');
+        $document->loadMissing(['customer.primaryEmail', 'job.customer']);
         $invoice = $document instanceof Invoice;
 
         return [
@@ -327,7 +353,7 @@ class BillingPresenter
             'viewed_at' => JobPresenter::iso($document->viewed_at),
             'email' => $document->customer?->primaryEmail?->email ?? '',
             // The send window (December 5 task): the customer's emails as ticks, Email and SMS channels.
-            'targets' => SendTargets::for($document->customer),
+            'targets' => SendTargets::forDocument($document),
             'message' => SendDocument::defaultMessage($document),
         ];
     }

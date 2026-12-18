@@ -349,6 +349,9 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
         Route::get('invoices/create', [InvoiceController::class, 'start'])->name('invoices.start');
+        // "+" → Invoice → "New invoice — new customer" (December 18 task): the customer and the job are made on save.
+        Route::get('invoices/new', [InvoiceController::class, 'blank'])->name('invoices.blank');
+        Route::post('invoices', [InvoiceController::class, 'storeBlank'])->name('invoices.store-blank');
         // Debtors: import, Unpaid, soft payment reminders (owner's task of November 19).
         Route::get('invoices/unpaid', [DebtorsController::class, 'unpaid'])->name('invoices.unpaid');
         Route::get('invoices/awaiting-payment', AwaitingPaymentController::class)->name('invoices.awaiting');

@@ -13,6 +13,7 @@ use App\Models\Membership;
 use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\User;
+use App\Support\Jobs\JobAppliances;
 use App\Support\Statistics\ApplianceGuess;
 use Illuminate\Support\Facades\DB;
 
@@ -40,6 +41,7 @@ class SaveJob
      * @param  array<string, string|null>|null  $occupant  Occupant of the job's address (saved on the address).
      * @param  array<string, string|null>|null  $billing  Billing address columns of the customer.
      * @param  bool  $draft  "Save as draft": the booking stays a draft until "Finish booking".
+     * @param  list<array<string, mixed>>|null  $appliances  Appliances with their problems (JobAppliances); replaces the ids and new appliances.
      */
     public function create(
         ?Customer $customer,
@@ -54,8 +56,9 @@ class SaveJob
         ?array $occupant = null,
         ?array $billing = null,
         bool $draft = false,
+        ?array $appliances = null,
     ): ServiceJob {
-        return DB::transaction(function () use ($customer, $attributes, $applianceIds, $newAppliances, $newCustomer, $visit, $user, $bringItems, $newProperty, $occupant, $billing, $draft) {
+        return DB::transaction(function () use ($customer, $attributes, $applianceIds, $newAppliances, $newCustomer, $visit, $user, $bringItems, $newProperty, $occupant, $billing, $draft, $appliances) {
             if ($newCustomer !== null) {
                 $customer = $this->saveCustomer->handle(
                     null,
@@ -94,7 +97,11 @@ class SaveJob
             $job->status = $draft ? JobStatus::Draft : JobStatus::New;
             $job->save();
 
-            $this->syncAppliances($job, $applianceIds, $newAppliances);
+            if ($appliances !== null) {
+                JobAppliances::sync($job, $appliances);
+            } else {
+                $this->syncAppliances($job, $applianceIds, $newAppliances);
+            }
             // No appliance type or brand from an appliance: read them from the problem when the words are clear.
             $job->refresh();
             $job->appliance_category ??= ApplianceGuess::type($job->description);
@@ -121,12 +128,16 @@ class SaveJob
     /**
      * @param  list<array{description: string, quantity: string}>|null  $bringItems
      */
-    public function update(ServiceJob $job, array $attributes, array $applianceIds, array $newAppliances, ?array $bringItems = null): ServiceJob
+    public function update(ServiceJob $job, array $attributes, array $applianceIds, array $newAppliances, ?array $bringItems = null, ?array $appliances = null): ServiceJob
     {
-        return DB::transaction(function () use ($job, $attributes, $applianceIds, $newAppliances, $bringItems) {
+        return DB::transaction(function () use ($job, $attributes, $applianceIds, $newAppliances, $bringItems, $appliances) {
             $job->fill($attributes);
             $job->save();
-            $this->syncAppliances($job, $applianceIds, $newAppliances);
+            if ($appliances !== null) {
+                JobAppliances::sync($job, $appliances);
+            } else {
+                $this->syncAppliances($job, $applianceIds, $newAppliances);
+            }
             $this->syncBringItems($job, $bringItems);
 
             return $job;

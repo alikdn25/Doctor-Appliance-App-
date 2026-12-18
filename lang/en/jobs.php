@@ -60,6 +60,15 @@ return [
         'photos_title' => 'Photos to attach to the job',
         'choose_photo' => 'Choose photo',
     ],
+    // Several appliances in one booking (December 18 task).
+    'appliance_no_problem' => 'Check',
+    'appliances_form' => [
+        'name' => 'Appliance name',
+        'name_hint' => 'e.g. Ice maker',
+        'problem' => 'Problem',
+        'another' => 'Another :appliance',
+        'remove' => 'Remove :appliance',
+    ],
     'quick' => [
         'hint' => 'Phone, name and time are enough. Address and problem help the technician.',
         'address' => 'Address',

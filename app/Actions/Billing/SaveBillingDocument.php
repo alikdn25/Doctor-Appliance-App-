@@ -14,6 +14,7 @@ use App\Models\Service;
 use App\Models\ServiceJob;
 use App\Models\TaxRate;
 use App\Models\User;
+use App\Support\Billing\BillTo;
 use App\Support\Billing\CostAccess;
 use App\Support\Billing\DocumentTotals;
 use App\Support\Billing\Warranties;
@@ -48,6 +49,7 @@ class SaveBillingDocument
         return DB::transaction(function () use ($job, $data, $user) {
             $estimate = new Estimate;
             $this->attachToJob($estimate, $job, $user);
+            $this->billTo($estimate, $job, $data);
             $this->taxMode($estimate, $data);
             $estimate->number = $this->numbers->estimate();
             $this->fill($estimate, $data, $this->taxSnapshot($data['tax_rate_ids'] ?? []), $user);
@@ -71,6 +73,7 @@ class SaveBillingDocument
 
             $invoice = new Invoice;
             $this->attachToJob($invoice, $job, $user);
+            $this->billTo($invoice, $job, $data, $from);
             $this->taxMode($invoice, $data);
             $reserved = is_string($data['reserved_number'] ?? null) ? $data['reserved_number'] : null;
             $invoice->number = $reserved !== null && ! Invoice::query()->withTrashed()->where('number', $reserved)->exists()
@@ -117,6 +120,8 @@ class SaveBillingDocument
 
             $invoice = new Invoice;
             $this->attachToJob($invoice, $estimate->job, $user);
+            // Billed to whoever the estimate was billed to (a property manager …).
+            $invoice->customer_id = $estimate->customer_id;
             $invoice->estimate_id = $estimate->id;
             $invoice->number = $this->numbers->invoice();
             // The invoice keeps the estimate's money settings, even if the company changed them since.
@@ -155,6 +160,10 @@ class SaveBillingDocument
     public function update(Estimate|Invoice $document, array $data, User $user): void
     {
         DB::transaction(function () use ($document, $data, $user) {
+            $job = $document->job()->first();
+            if ($job !== null) {
+                $this->billTo($document, $job, $data);
+            }
             $this->taxMode($document, $data);
             $this->fill($document, $data, $this->taxSnapshot($data['tax_rate_ids'] ?? [], $document->taxes), $user);
 
@@ -180,6 +189,25 @@ class SaveBillingDocument
     {
         if (array_key_exists('prices_include_tax', $data)) {
             $document->prices_include_tax = (bool) $data['prices_include_tax'];
+        }
+    }
+
+    /**
+     * "Bill to" on the form (December 18 task): the job's customer or a company; absent = unchanged (a new document of
+     * an approved estimate is billed like the estimate).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function billTo(Estimate|Invoice $document, ServiceJob $job, array $data, ?Estimate $from = null): void
+    {
+        if (array_key_exists('bill_to', $data)) {
+            $always = array_key_exists('bill_to_always', $data) ? (bool) $data['bill_to_always'] : null;
+            $document->customer_id = BillTo::resolve($job, $data['bill_to'], $always);
+            if ($data['bill_to'] === null && $always === false) {
+                BillTo::forget($job);
+            }
+        } elseif ($from !== null) {
+            $document->customer_id = $from->customer_id;
         }
     }
 

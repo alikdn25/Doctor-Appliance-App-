@@ -56,6 +56,7 @@ return [
         'dishwasher' => 'Dishwasher',
         'microwave' => 'Microwave',
         'range_hood' => 'Range hood',
+        'garburator' => 'Garburator',
         'other' => 'Other',
     ],
 ];

@@ -46,9 +46,9 @@ class JobPresenter
             // For the job card of the approved mockup.
             'customer_icon' => $job->customer?->avatarIcon() ?? 'neutral',
             'phone' => $job->customer?->primaryPhone?->number,
-            'problem' => $job->description,
+            'problem' => self::cardProblem($job),
             'picture' => self::picture($job),
-            'appliance_types' => $job->appliances->map(fn (Appliance $a) => $a->type->label())->values(),
+            'appliance_types' => $job->appliances->map(fn (Appliance $a) => $a->typeName())->values(),
             'visit' => $visit ? [
                 'scheduled_start' => self::iso($visit->scheduled_start),
                 'scheduled_end' => self::iso($visit->scheduled_end),
@@ -102,6 +102,18 @@ class JobPresenter
         $currency = $invoices->first()->currency;
 
         return ['amount' => (int) $invoices->where('currency', $currency)->sum('total'), 'currency' => $currency];
+    }
+
+    /**
+     * The problem on a job card: the first appliance's own problem when the booking saved one per appliance (December
+     * 18 task), otherwise the job's description (older jobs).
+     */
+    public static function cardProblem(ServiceJob $job): ?string
+    {
+        $first = $job->appliances->first();
+        $problem = $first?->pivot?->problem;
+
+        return filled($problem) ? (string) $problem : $job->description;
     }
 
     /**
@@ -161,7 +173,10 @@ class JobPresenter
         return [
             'id' => $appliance->id,
             'type' => $appliance->type->value,
-            'type_label' => $appliance->type->label(),
+            'type_label' => $appliance->typeName(),
+            'name' => $appliance->name,
+            // Its own problem in this job (December 18 task), when loaded through the job.
+            'problem' => $appliance->pivot?->problem,
             'manufacturer' => $appliance->manufacturer,
             'model_number' => $appliance->model_number,
             'serial_number' => $appliance->serial_number,

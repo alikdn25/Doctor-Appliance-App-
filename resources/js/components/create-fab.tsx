@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import {
     Car,
     CreditCard,
+    FileText,
     ListTodo,
     Plus,
     Sparkles,
@@ -17,6 +18,7 @@ import { useTrans } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { create as createCharge } from '@/routes/charges';
 import { create as createExpense } from '@/routes/expenses';
+import { start as startInvoice } from '@/routes/invoices';
 import { index as assistantPage } from '@/routes/assistant';
 import { index as trips } from '@/routes/trips';
 
@@ -29,7 +31,7 @@ type Item = {
 
 /**
  * The round "+" above the bottom bar on every screen (owner's task, Oct 24), volumetric with the blue glow. A tap
- * opens, top to bottom: Trip · Expense · Charge reader · Task, then Quick booking and Book customer side by side (Book
+ * opens, top to bottom: Trip · Expense · Charge reader · Task · Invoice, then Quick booking and Book customer side by side (Book
  * customer on the day the calendar shows), then Assistant. Expense and Trip open the new expense and the mileage form,
  * Task opens the task sheet here (owner's task of November 26).
  * Assistant (Owner, owner's task of November 23) is the first item from the button, below the booking buttons; it
@@ -105,6 +107,14 @@ export function CreateFab() {
                 label: t('nav.create.task'),
                 icon: <ListTodo />,
                 onSelect: () => setTaskOpen(true),
+            },
+            // Invoice (December 18 task): its own item with a document icon, under Task and never next to Charge
+            // reader; opens the job choice (search, open jobs with today's first, "New invoice — new customer").
+            can.createInvoices && {
+                key: 'invoice',
+                label: t('nav.create.invoice'),
+                icon: <FileText />,
+                onSelect: () => router.visit(startInvoice()),
             },
         ] as (Item | false | undefined)[]
     ).filter((item): item is Item => !!item);
