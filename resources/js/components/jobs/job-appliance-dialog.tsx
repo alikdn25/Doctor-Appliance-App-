@@ -241,7 +241,9 @@ export function JobApplianceDialog({
                                 id="job-appliance-name"
                                 value={form.data.name}
                                 maxLength={100}
-                                placeholder={t('jobs.appliances_form.name_hint')}
+                                placeholder={t(
+                                    'jobs.appliances_form.name_hint',
+                                )}
                                 onChange={(e) =>
                                     form.setData('name', e.target.value)
                                 }

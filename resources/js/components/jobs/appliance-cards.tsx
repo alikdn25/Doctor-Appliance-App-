@@ -114,7 +114,8 @@ export function ApplianceCards({
         );
     const update = (key: string, patch: Partial<BookedAppliance>) =>
         onChange(value.map((a) => (a.key === key ? { ...a, ...patch } : a)));
-    const remove = (key: string) => onChange(value.filter((a) => a.key !== key));
+    const remove = (key: string) =>
+        onChange(value.filter((a) => a.key !== key));
     const another = (appliance: BookedAppliance) => {
         const last = value.reduce(
             (index, a, i) => (a.type === appliance.type ? i : index),
@@ -242,6 +243,26 @@ export function ApplianceCards({
                                 />
                             </FormField>
                         </div>
+                        {/* A serial number read from a photo or the message (rating plate). */}
+                        {appliance.serial_number !== '' && (
+                            <FormField
+                                id={`${id}-serial`}
+                                label={t('appliances.fields.serial_number')}
+                            >
+                                <Input
+                                    id={`${id}-serial`}
+                                    value={appliance.serial_number}
+                                    autoComplete="off"
+                                    autoCapitalize="characters"
+                                    onChange={(e) =>
+                                        update(appliance.key, {
+                                            serial_number: e.target.value,
+                                        })
+                                    }
+                                    data-test="appliance-card-serial"
+                                />
+                            </FormField>
+                        )}
                         <FormField
                             id={`${id}-problem`}
                             label={t('jobs.appliances_form.problem')}

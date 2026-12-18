@@ -53,6 +53,8 @@ test('the owner gets Today, Calendar, Map, Jobs, More and the round "+"; Field s
         'Expense',
         'New charge',
         'Task',
+        // Invoice on its own, Task between it and New charge (December 18 task).
+        'Invoice',
         // The owner's Assistant, nearest the "+" (below the booking pair).
         'Assistant',
     ]);

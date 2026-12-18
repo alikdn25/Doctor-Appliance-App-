@@ -69,9 +69,13 @@ test('editing a booked job changes the customer name and appliances are picked f
     await expect(first).toHaveValue('Jane');
     await expect(page.locator('#ce-phone')).not.toHaveValue('');
     await first.fill('Janet');
-    await page.getByRole('button', { name: 'Add appliance' }).click();
-    const tiles = page.getByRole('group', { name: 'Appliance type' });
-    await tiles.getByRole('button', { name: 'Wine cooler' }).click();
+    // Appliances are picked from image tiles, several at once (December 18 task).
+    const tiles = page.getByRole('group', { name: 'Appliances' });
+    const wine = tiles.getByRole('button', { name: 'Wine cooler' });
+    // A second tap removes it: tap only when an earlier run did not pick it already.
+    if ((await wine.getAttribute('aria-pressed')) !== 'true') {
+        await wine.click();
+    }
     await expect(
         tiles.getByRole('button', { name: 'Wine cooler' }),
     ).toHaveAttribute('aria-pressed', 'true');

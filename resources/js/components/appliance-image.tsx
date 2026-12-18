@@ -80,7 +80,9 @@ export function ApplianceTypePicker({
             }
         >
             {shown.map((o) => {
-                const on = values ? values.includes(o.value) : o.value === value;
+                const on = values
+                    ? values.includes(o.value)
+                    : o.value === value;
                 return (
                     <button
                         key={o.value}

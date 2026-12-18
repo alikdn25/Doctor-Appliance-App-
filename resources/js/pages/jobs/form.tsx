@@ -15,10 +15,6 @@ import {
     clearedPlace,
     GEOCODED_FIELDS,
 } from '@/components/customers/address-autocomplete';
-import {
-    ApplianceImage,
-    ApplianceTypePicker,
-} from '@/components/appliance-image';
 import { FormField } from '@/components/form-field';
 import InputError from '@/components/input-error';
 import type { ApplianceItem, Assignable } from '@/components/jobs/types';
@@ -43,7 +39,6 @@ import { CustomerNotes } from '@/components/customers/customer-notes';
 import { ScreenHeader } from '@/components/screen-header';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { DateChips } from '@/components/ui/date-chips';
 import { StickyActionBar } from '@/components/ui/sticky-action-bar';
 import { TimeWindowChips } from '@/components/ui/time-window-chips';

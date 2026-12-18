@@ -41,11 +41,10 @@ export default function StartInvoice({
     const searching = initialSearch.trim() !== '';
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        router.get(
-            start().url,
-            search.trim() === '' ? {} : { search },
-            { preserveState: true, replace: true },
-        );
+        router.get(start().url, search.trim() === '' ? {} : { search }, {
+            preserveState: true,
+            replace: true,
+        });
     };
 
     return (
@@ -74,7 +73,11 @@ export default function StartInvoice({
                     </Button>
                 </form>
                 <h2 className="text-sm font-semibold text-muted-foreground">
-                    {t(searching ? 'invoices.search_results' : 'invoices.open_jobs')}
+                    {t(
+                        searching
+                            ? 'invoices.search_results'
+                            : 'invoices.open_jobs',
+                    )}
                 </h2>
                 <ul className="space-y-3" data-test="invoice-start-jobs">
                     {jobs.map((job) => (
@@ -93,7 +96,9 @@ export default function StartInvoice({
                                             <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
                                                 {t('invoices.today_badge', {
                                                     time: job.visit_start
-                                                        ? time.time(job.visit_start)
+                                                        ? time.time(
+                                                              job.visit_start,
+                                                          )
                                                         : '',
                                                 })}
                                             </span>
@@ -132,7 +137,11 @@ export default function StartInvoice({
                 </ul>
                 {jobs.length === 0 && (
                     <p className="text-sm text-muted-foreground">
-                        {t(searching ? 'invoices.no_jobs' : 'invoices.no_open_jobs')}
+                        {t(
+                            searching
+                                ? 'invoices.no_jobs'
+                                : 'invoices.no_open_jobs',
+                        )}
                     </p>
                 )}
                 <Button

@@ -89,9 +89,9 @@ test('a link to ?photo=1 shows "Choose photo"; photos alone fill the form and sh
         1,
     );
     await expect(page.locator('#booking-name')).toHaveValue('Maria');
-    await expect(
-        page.locator('[data-test="booking-appliance-serial"]'),
-    ).toHaveValue('FD980100123');
+    await expect(page.locator('#booking-appliance-0-serial')).toHaveValue(
+        'FD980100123',
+    );
     await page.locator('[data-test="booking-photo-remove"]').click();
     await expect(page.locator('[data-test="booking-photos"]')).toHaveCount(0);
 

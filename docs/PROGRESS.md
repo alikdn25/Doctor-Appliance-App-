@@ -22,7 +22,7 @@
    own `appliances` row linked through `job_appliance` with new `problem` and `position`; the job description becomes
    "Dishwasher: loose. Dryer: check." (search, SMS, older screens). Quick booking / SMS / photo / assistant booking
    (`QuickBookingParser`) and Edit by voice (`BookingEditor`) return `appliances: [{type, brand, model, serial_number,
-   problem}]`, "Check" when no problem is named; notes only parking, access, pets, when to call. Job page Problem card:
+problem}]`, "Check" when no problem is named; notes only parking, access, pets, when to call. Job page Problem card:
    a row per appliance ("Dishwasher — loose"), a tap edits that appliance (problem and name in the appliance dialog).
    My Jobs / Today cards: every appliance comma-separated, "+N" past two, the first one's problem; calendar: the first
    problem too. Booking confirmation SMS/email, report and invoice PDF: all appliances. Statistics: the first

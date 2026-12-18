@@ -287,7 +287,9 @@ export function BillToBlock({
                     data-test="bill-to-sheet"
                 >
                     <SheetHeader className="p-0 pr-8">
-                        <SheetTitle>{t('billing.bill_to.pick_title')}</SheetTitle>
+                        <SheetTitle>
+                            {t('billing.bill_to.pick_title')}
+                        </SheetTitle>
                         <SheetDescription className="sr-only">
                             {t('billing.bill_to.search')}
                         </SheetDescription>
