@@ -131,37 +131,34 @@ test('quick booking finds an existing customer and shows their preferences', asy
     ).toBeEnabled();
 });
 
-test('New invoice opens from the list and a new caller proceeds directly to invoice prices', async ({
+test('New invoice opens the job picker; "New invoice — new customer" opens an invoice with an empty customer', async ({
     page,
 }, info) => {
     await page.goto('/invoices');
     await page.getByRole('link', { name: 'New invoice', exact: true }).click();
     await expect(page).toHaveURL(/\/invoices\/create$/);
+    // Open jobs, today's first; a tap opens a new invoice of that job (December 18 task).
+    await expect(
+        page.locator('[data-test="invoice-start-job"]').first(),
+    ).toBeVisible();
+    await page.locator('[data-test="invoice-new-customer"]').click();
+    await expect(page).toHaveURL(/\/invoices\/new$/);
     await page
-        .getByRole('link', { name: 'New customer and job', exact: true })
-        .click();
-    await page
-        .locator('#booking-name')
+        .locator('#new-customer-name')
         .fill(`Invoice Caller ${info.project.name}`);
     await page
-        .locator('#booking-phone')
+        .locator('#new-customer-phone')
         .fill(
             info.project.name === 'desktop' ? '+16045550293' : '+16045550294',
         );
-    await fillAddress(page, '14 Invoice Road');
-    await expect(page.locator('#booking-date')).toHaveCount(0);
-    await page
-        .getByRole('button', { name: 'Continue to invoice', exact: true })
-        .click();
-    await expect(page).toHaveURL(/\/jobs\/\d+\/invoices\/create$/);
-    await expect(
-        page.getByRole('heading', { name: 'New invoice', exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Add item' })).toBeVisible();
+    await page.locator('[data-test="service-call-chip"]').click();
     await page.screenshot({
         path: info.outputPath('invoice-entry.png'),
         fullPage: true,
     });
+    // Saving (customer, job and invoice made at once) is covered by BillToAndInvoiceStartTest; not saved here so the
+    // owner's day in the other scenarios keeps its job count.
+    await expect(page.locator('[data-test="document-save"]')).toBeEnabled();
 });
 
 test('"Now" books a caller right away for today, before the technician\'s next job', async ({

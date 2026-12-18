@@ -81,13 +81,36 @@
         </tr>
     </table>
 
-    <div class="section">
-        <div class="muted" style="text-transform: uppercase; font-size: 9px;">{{ __('documents.bill_to') }}</div>
-        <div style="font-weight: bold;">{{ $doc['customer']['name'] }}</div>
-        @foreach (array_filter([$doc['customer']['address'], $doc['customer']['phone'], $doc['customer']['email']]) as $line)
-            <div>{{ $line }}</div>
-        @endforeach
-    </div>
+    {{-- "Bill to" and, beside it, the job's "Service address" with its tenant (December 18 task). --}}
+    <table class="section" style="width: 100%;">
+        <tr>
+            <td style="width: 50%; vertical-align: top; padding: 0;">
+                <div class="muted" style="text-transform: uppercase; font-size: 9px;">{{ __('documents.bill_to') }}</div>
+                <div style="font-weight: bold;">{{ $doc['customer']['name'] }}</div>
+                @if ($doc['customer']['attn'])
+                    <div>{{ __('documents.attn', ['name' => $doc['customer']['attn']]) }}</div>
+                @endif
+                @foreach (array_filter([$doc['customer']['address'], $doc['customer']['phone'], $doc['customer']['email']]) as $line)
+                    <div>{{ $line }}</div>
+                @endforeach
+            </td>
+            <td style="width: 50%; vertical-align: top; padding: 0;">
+                @if ($doc['service'])
+                    <div class="muted" style="text-transform: uppercase; font-size: 9px;">{{ __('documents.service_address') }}</div>
+                    <div>{{ $doc['service']['address'] }}</div>
+                    @if ($doc['service']['tenant'])
+                        <div>{{ __('documents.tenant', ['name' => $doc['service']['tenant']]) }}</div>
+                    @endif
+                @endif
+                @if ($doc['appliances'])
+                    <div class="muted" style="text-transform: uppercase; font-size: 9px; margin-top: 6px;">{{ __('documents.appliances') }}</div>
+                    @foreach ($doc['appliances'] as $line)
+                        <div>{{ $line }}</div>
+                    @endforeach
+                @endif
+            </td>
+        </tr>
+    </table>
 
     <table class="items section">
         <thead>

@@ -140,6 +140,8 @@ class CalendarController extends Controller
                     ? ['lat' => (float) $job->property->latitude, 'lng' => (float) $job->property->longitude]
                     : null,
                 'appliances' => $job->appliances->map(fn (Appliance $a) => $a->label())->values(),
+                // The first appliance's problem (December 18 task).
+                'problem' => JobPresenter::cardProblem($job),
                 'new_messages' => JobPresenter::isOpen($job) ? ($unread[$job->customer_id] ?? 0) : 0,
                 // Booked by the customer from a self-booking link: its own colour.
                 'self_booked' => (bool) $job->self_booked,
@@ -208,6 +210,8 @@ class CalendarController extends Controller
                 'address' => $job->property?->fullAddress(),
                 'nav_address' => $job->property?->hasAddress() ? $job->property->navAddress() : null,
                 'appliances' => $job->appliances->map(fn (Appliance $a) => $a->label())->values(),
+                // The first appliance's problem (December 18 task).
+                'problem' => JobPresenter::cardProblem($job),
             ])
             ->all();
     }

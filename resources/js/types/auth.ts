@@ -51,6 +51,7 @@ export type Permissions = {
     createTasks?: boolean;
     takeCharges?: boolean;
     viewInvoices?: boolean;
+    createInvoices?: boolean;
     viewMyJobs?: boolean;
     viewCalendar?: boolean;
     viewMap?: boolean;

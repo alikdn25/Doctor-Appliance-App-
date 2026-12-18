@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  * @property int $company_id
  * @property int $property_id
  * @property ApplianceType $type
+ * @property string|null $name The appliance's own name when its type is "Other" ("Ice maker")
  * @property string|null $manufacturer
  * @property string|null $model_number
  * @property string|null $serial_number
@@ -132,6 +133,14 @@ class Appliance extends Model
 
     public function label(): string
     {
-        return collect([$this->manufacturer, $this->type->label()])->filter()->implode(' ');
+        return collect([$this->manufacturer, $this->typeName()])->filter()->implode(' ');
+    }
+
+    /**
+     * The type's name, or the name typed for "Other" ("Ice maker").
+     */
+    public function typeName(): string
+    {
+        return $this->type === ApplianceType::Other && filled($this->name) ? (string) $this->name : $this->type->label();
     }
 }

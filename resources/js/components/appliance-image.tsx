@@ -16,6 +16,7 @@ const PICTURED = new Set([
     'cooktop',
     'microwave',
     'range_hood',
+    'garburator',
     'other',
     'multiple',
     'installation',
@@ -49,12 +50,15 @@ export function ApplianceImage({
 export function ApplianceTypePicker({
     options,
     value,
+    values,
     onChange,
     label,
     compact = false,
 }: {
     options: Option[];
     value: string;
+    /** Several tiles picked at once (several appliances in one booking); takes the place of value. */
+    values?: string[];
     onChange: (value: string) => void;
     label: string;
     /** Booking (UX-REDESIGN §7.1): 4 columns, 40 px pictures, 12 px labels, "Other" last. */
@@ -76,7 +80,9 @@ export function ApplianceTypePicker({
             }
         >
             {shown.map((o) => {
-                const on = o.value === value;
+                const on = values
+                    ? values.includes(o.value)
+                    : o.value === value;
                 return (
                     <button
                         key={o.value}

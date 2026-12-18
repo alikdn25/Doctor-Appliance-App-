@@ -48,6 +48,10 @@ export type ApplianceItem = {
     serial_number: string | null;
     under_warranty: boolean;
     removed: boolean;
+    /** The name of an "Other" appliance (December 18 task). */
+    name?: string | null;
+    /** What is wrong with it on this job (job_appliance.problem). */
+    problem?: string | null;
 };
 
 export type Visit = {

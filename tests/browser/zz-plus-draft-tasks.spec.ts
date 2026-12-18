@@ -41,6 +41,8 @@ test('the round "+" is on every screen and opens Job, Expense, Trip and Task', a
         'Expense',
         'New charge',
         'Task',
+        // Invoice on its own, Task between it and New charge (December 18 task).
+        'Invoice',
         // The owner's Assistant, nearest the "+" (below the booking pair).
         'Assistant',
     ]);

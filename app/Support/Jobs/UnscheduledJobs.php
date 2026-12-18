@@ -108,7 +108,7 @@ class UnscheduledJobs
             'phone' => $job->customer?->primaryPhone?->number,
             ...Property::cardFields($job->property),
             'appliances' => $job->appliances->map(fn (Appliance $a) => $a->label())->values()->all(),
-            'appliance_types' => $job->appliances->map(fn (Appliance $a) => $a->type->label())->values()->all(),
+            'appliance_types' => $job->appliances->map(fn (Appliance $a) => $a->typeName())->values()->all(),
             'picture' => JobPresenter::picture($job),
             'problem' => $job->description,
             'assignees' => $job->assignees->pluck('name')->values()->all(),

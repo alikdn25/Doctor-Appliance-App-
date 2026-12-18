@@ -7,7 +7,9 @@ use App\Enums\SmsMode;
 use App\Messaging\Messenger;
 use App\Messaging\ReviewRequests;
 use App\Models\Customer;
+use App\Models\Estimate;
 use App\Models\GoogleProfile;
+use App\Models\Invoice;
 use App\Models\Message;
 use App\Models\ServiceJob;
 use App\Models\User;
@@ -50,6 +52,31 @@ class SendTargets
             'phone' => $phone,
             'sms' => $phone !== null && self::smsAvailable(),
         ];
+    }
+
+    /**
+     * The send window of an estimate or invoice: billed to a company (December 18 task), the manager's emails come
+     * first and ticked, then the job's customer's emails, not ticked.
+     *
+     * @return array{emails: list<array{email: string, primary: bool, checked: bool}>, phone: string|null, sms: bool}
+     */
+    public static function forDocument(Estimate|Invoice $document): array
+    {
+        $targets = self::for($document->customer);
+        $job = $document->job;
+
+        if ($job === null || $document->customer_id === $job->customer_id) {
+            return $targets;
+        }
+
+        $known = array_map(fn (array $row) => mb_strtolower($row['email']), $targets['emails']);
+        foreach (self::for($job->customer)['emails'] as $row) {
+            if (! in_array(mb_strtolower($row['email']), $known, true)) {
+                $targets['emails'][] = [...$row, 'primary' => false, 'checked' => false];
+            }
+        }
+
+        return $targets;
     }
 
     public static function smsAvailable(): bool
@@ -144,7 +171,11 @@ class SendTargets
 
         if ($targets['emails'] !== []) {
             $sendEmails($targets['emails']);
-            self::keep($customer, $targets['emails']);
+            // Billed to a company: the job's customer's own emails stay on the customer, not on the company.
+            $theirs = $job !== null && $customer !== null && $job->customer_id !== $customer->id
+                ? $job->customer()->withTrashed()->first()?->emails()->pluck('email')->map(fn ($e) => mb_strtolower($e))->all() ?? []
+                : [];
+            self::keep($customer, array_values(array_filter($targets['emails'], fn (string $email) => ! in_array($email, $theirs, true))));
         }
 
         return $message;

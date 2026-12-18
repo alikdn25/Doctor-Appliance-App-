@@ -99,7 +99,8 @@ test('Paste from message fills the form; a booking with an occupant asks to send
     );
     await expect(page.locator('#booking-address')).toHaveValue('77 Rental Rd');
     await expect(page.locator('#booking-address-city')).toHaveValue('Surrey');
-    await expect(page.locator('#booking-problem')).toHaveValue(
+    // The dryer gets its own card with its problem (December 18 task).
+    await expect(page.locator('#booking-appliance-0-problem')).toHaveValue(
         'Dryer not heating',
     );
     // The tenant block opens by itself when the message names a tenant (Dec 7).

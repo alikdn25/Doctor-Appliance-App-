@@ -25,6 +25,17 @@ import { NumberHint } from '@/components/billing/number-hint';
 import { depositFor } from '@/components/billing/estimate-approval';
 import { AddItemSheet } from '@/components/billing/add-item-sheet';
 import { ServiceCallChip } from '@/components/billing/service-call-chip';
+import { BillToBlock } from '@/components/billing/bill-to-block';
+import type {
+    BillToCompany,
+    JobCustomer,
+} from '@/components/billing/bill-to-block';
+import {
+    AddressEntry,
+    emptyAddress,
+} from '@/components/customers/address-entry';
+import type { AddressData } from '@/components/customers/address-entry';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { ReportPhotos, ReportText } from '@/components/reports/report-editor';
 import type {
     JobPhotoOption,
@@ -72,7 +83,9 @@ import {
 } from '@/routes/estimates';
 import {
     show as showInvoice,
+    start as startInvoice,
     store as storeInvoice,
+    storeBlank as storeBlankInvoice,
     update as updateInvoice,
 } from '@/routes/invoices';
 import { show as showJob } from '@/routes/jobs';
@@ -96,6 +109,16 @@ type FormData = {
     lock_until_paid: boolean;
     /** "+ Add report": text and photos under the lines (owner's task of November 25). */
     report: { enabled: boolean; text: string; photos: ReportPhotoItem[] };
+    /** "Bill to" (December 18 task): null = the job's customer. */
+    bill_to: BillToCompany | null;
+    bill_to_always: boolean;
+    /** "New invoice — new customer": the customer typed on the invoice. */
+    customer: {
+        name: string;
+        phone: string;
+        email: string;
+        property: AddressData;
+    };
 };
 
 /**
@@ -122,10 +145,21 @@ export default function BillingForm({
     report = { enabled: false, text: '', photos: [] },
     jobPhotos: initialJobPhotos = [],
     serviceCall = null,
+    billTo = null,
+    billToAlways = false,
+    billToOptions = [],
+    jobCustomer = null,
+    newCustomer = false,
 }: {
     kind: DocumentKind;
     document: BillingDocument | null;
-    job: JobSummary;
+    /** Null only for "New invoice — new customer" (the job is made on save). */
+    job: JobSummary | null;
+    billTo?: BillToCompany | null;
+    billToAlways?: boolean;
+    billToOptions?: BillToCompany[];
+    jobCustomer?: JobCustomer | null;
+    newCustomer?: boolean;
     taxRates: TaxOption[];
     today: string;
     defaultDueOn?: string;
@@ -295,6 +329,14 @@ export default function BillingForm({
         notes: document?.notes ?? fromEstimate?.notes ?? '',
         lock_until_paid: document?.lock_until_paid ?? true,
         report,
+        bill_to: billTo,
+        bill_to_always: billToAlways,
+        customer: {
+            name: '',
+            phone: '',
+            email: '',
+            property: emptyAddress(auth.company?.country ?? 'US'),
+        },
         // A saved document keeps its tax mode; an invoice from an estimate takes the estimate's (the company's, see
         // approvedEstimate); any other new document opens with the switch off: taxes on top.
         prices_include_tax:
@@ -535,6 +577,8 @@ export default function BillingForm({
 
         form.transform((d) => ({
             ...d,
+            // Only "New invoice — new customer" sends a customer.
+            customer: newCustomer ? d.customer : undefined,
             report: {
                 enabled: d.report.enabled,
                 text: d.report.text,
@@ -622,6 +666,8 @@ export default function BillingForm({
                 ).url,
                 options,
             );
+        } else if (!job) {
+            form.post(storeBlankInvoice().url, options);
         } else {
             form.post(
                 (kind === 'invoice'
@@ -640,7 +686,9 @@ export default function BillingForm({
         ? kind === 'invoice'
             ? showInvoice(document.id)
             : showEstimate(document.id)
-        : showJob(job.id);
+        : job
+          ? showJob(job.id)
+          : startInvoice();
 
     const datesError =
         errors.issued_on ?? errors.due_on ?? errors.valid_until ?? undefined;
@@ -672,8 +720,8 @@ export default function BillingForm({
             <ScreenHeader
                 title={title}
                 subtitle={[
-                    t('billing.job', { number: job.number }),
-                    job.customer,
+                    job && t('billing.job', { number: job.number }),
+                    job?.customer,
                 ]
                     .filter(Boolean)
                     .join(' · ')}
@@ -717,6 +765,119 @@ export default function BillingForm({
                         })}
                     </p>
                 )}
+
+                {/* "New invoice — new customer" (December 18 task): the customer and the job are made on save. */}
+                {newCustomer && (
+                    <section
+                        className="da-card grid gap-3 p-4"
+                        data-test="invoice-new-customer-fields"
+                    >
+                        <div>
+                            <h2 className="text-base font-semibold">
+                                {t('invoices.new_customer.title')}
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                {t('invoices.new_customer.hint')}
+                            </p>
+                        </div>
+                        <FormField
+                            id="new-customer-name"
+                            label={t('invoices.new_customer.name')}
+                            error={fieldErrors['customer.name']}
+                        >
+                            <Input
+                                id="new-customer-name"
+                                value={data.customer.name}
+                                autoComplete="name"
+                                onChange={(e) =>
+                                    form.setData('customer', {
+                                        ...data.customer,
+                                        name: e.target.value,
+                                    })
+                                }
+                            />
+                        </FormField>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <FormField
+                                id="new-customer-phone"
+                                label={t('invoices.new_customer.phone')}
+                                error={fieldErrors['customer.phone']}
+                            >
+                                <PhoneInput
+                                    id="new-customer-phone"
+                                    value={data.customer.phone}
+                                    country={auth.company?.country}
+                                    onChange={(phone) =>
+                                        form.setData('customer', {
+                                            ...data.customer,
+                                            phone,
+                                        })
+                                    }
+                                />
+                            </FormField>
+                            <FormField
+                                id="new-customer-email"
+                                label={t('invoices.new_customer.email')}
+                                error={fieldErrors['customer.email']}
+                            >
+                                <Input
+                                    id="new-customer-email"
+                                    type="email"
+                                    inputMode="email"
+                                    value={data.customer.email}
+                                    autoComplete="email"
+                                    onChange={(e) =>
+                                        form.setData('customer', {
+                                            ...data.customer,
+                                            email: e.target.value,
+                                        })
+                                    }
+                                />
+                            </FormField>
+                        </div>
+                        <AddressEntry
+                            id="new-customer-address"
+                            label={t('invoices.new_customer.address')}
+                            value={data.customer.property}
+                            errors={fieldErrors}
+                            errorPrefix="customer.property."
+                            onChange={(patch) =>
+                                form.setData('customer', {
+                                    ...data.customer,
+                                    property: {
+                                        ...data.customer.property,
+                                        ...patch,
+                                    },
+                                })
+                            }
+                        />
+                    </section>
+                )}
+
+                {/* "Bill to" above the lines (December 18 task). */}
+                <BillToBlock
+                    value={data.bill_to}
+                    onChange={(value) => form.setData('bill_to', value)}
+                    always={data.bill_to_always}
+                    onAlwaysChange={(value) =>
+                        form.setData('bill_to_always', value)
+                    }
+                    options={billToOptions}
+                    jobCustomer={
+                        newCustomer
+                            ? {
+                                  id: null,
+                                  name:
+                                      data.customer.name.trim() ||
+                                      t('invoices.new_customer.title'),
+                                  phone: null,
+                                  email: data.customer.email || null,
+                                  address: null,
+                              }
+                            : jobCustomer
+                    }
+                    errors={fieldErrors}
+                />
 
                 {/* Dates fold into one line: "Oct 8, 2026 · Due on receipt · Edit". */}
                 {datesOpen || datesError ? (
@@ -1116,7 +1277,8 @@ export default function BillingForm({
                     )}
                 </section>
 
-                {data.report.enabled ? (
+                {/* The report needs the job's photos: not on "New invoice — new customer". */}
+                {!job ? null : data.report.enabled ? (
                     <section
                         className="da-card space-y-3 p-4"
                         data-test="document-report"

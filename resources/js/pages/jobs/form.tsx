@@ -15,14 +15,15 @@ import {
     clearedPlace,
     GEOCODED_FIELDS,
 } from '@/components/customers/address-autocomplete';
-import {
-    ApplianceImage,
-    ApplianceTypePicker,
-} from '@/components/appliance-image';
 import { FormField } from '@/components/form-field';
 import InputError from '@/components/input-error';
 import type { ApplianceItem, Assignable } from '@/components/jobs/types';
-import { applianceTitle } from '@/components/jobs/types';
+import {
+    ApplianceCards,
+    appliancesPayload,
+    newBookedAppliance,
+} from '@/components/jobs/appliance-cards';
+import type { BookedAppliance } from '@/components/jobs/appliance-cards';
 import { BookingParts } from '@/components/jobs/booking-parts';
 import type { BookingPart } from '@/components/jobs/booking-parts';
 import { VisitFields } from '@/components/jobs/visit-fields';
@@ -38,7 +39,6 @@ import { CustomerNotes } from '@/components/customers/customer-notes';
 import { ScreenHeader } from '@/components/screen-header';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { DateChips } from '@/components/ui/date-chips';
 import { StickyActionBar } from '@/components/ui/sticky-action-bar';
 import { TimeWindowChips } from '@/components/ui/time-window-chips';
@@ -89,6 +89,10 @@ type CustomerOption = {
 
 type BringItem = { description: string; quantity: string };
 
+/** Another address: the cards stay, but no longer point at the old address's appliances. */
+const unlinked = (list: BookedAppliance[]) =>
+    list.map((a) => ({ ...a, appliance_id: null }));
+
 type AddressParts = {
     line1: string;
     unit: string;
@@ -111,17 +115,20 @@ type JobData = {
     description: string | null;
     notes: string | null;
     appliance_ids: number[];
+    /** The job's appliances with their own problems (December 18 task). */
+    appliances?: {
+        appliance_id: number;
+        type: string;
+        name: string | null;
+        manufacturer: string | null;
+        model_number: string | null;
+        serial_number: string | null;
+        problem: string | null;
+    }[];
     visit_type: string;
     previous_job_id: number | null;
     bring_items: BringItem[];
     parts: BookingPart[];
-};
-
-type NewAppliance = {
-    type: string;
-    manufacturer: string;
-    model_number: string;
-    serial_number: string;
 };
 
 type FormData = {
@@ -140,8 +147,8 @@ type FormData = {
     property_id: number | null;
     /** Tenant / On-site contact of the job's address (December 7 task). */
     occupant: TenantValue;
-    appliance_ids: number[];
-    new_appliances: NewAppliance[];
+    /** Several appliances, each with its own problem; sent as `appliances`. */
+    appliances: BookedAppliance[];
     new_customer_mode: boolean;
     new_customer: {
         first_name: string;
@@ -262,8 +269,16 @@ export default function JobForm({
             )?.occupant,
             auth.company?.country ?? 'US',
         ),
-        appliance_ids: job?.appliance_ids ?? [],
-        new_appliances: [],
+        appliances: (job?.appliances ?? []).map((a) =>
+            newBookedAppliance(a.type, {
+                appliance_id: a.appliance_id,
+                name: a.name ?? '',
+                manufacturer: a.manufacturer ?? '',
+                model_number: a.model_number ?? '',
+                serial_number: a.serial_number ?? '',
+                problem: a.problem ?? '',
+            }),
+        ),
         new_customer_mode: false,
         new_customer: {
             first_name: '',
@@ -329,6 +344,7 @@ export default function JobForm({
                 description: string;
                 notes: string;
                 appliance_type: string;
+                appliances?: BookedAppliance[];
             }>();
             if (!draft) return;
             form.setData((d) => ({
@@ -345,16 +361,12 @@ export default function JobForm({
                               phone: draft.phone,
                           },
                       }),
-                new_appliances: draft.appliance_type
-                    ? [
-                          {
-                              type: draft.appliance_type,
-                              manufacturer: '',
-                              model_number: '',
-                              serial_number: '',
-                          } as never,
-                      ]
-                    : d.new_appliances,
+                appliances:
+                    (draft.appliances ?? []).length > 0
+                        ? (draft.appliances ?? [])
+                        : draft.appliance_type
+                          ? [newBookedAppliance(draft.appliance_type)]
+                          : d.appliances,
             }));
         }
         // Only when the form opens.
@@ -372,10 +384,22 @@ export default function JobForm({
         form.setData((d) => ({
             ...d,
             previous_job_id: previous?.id ?? null,
-            appliance_ids:
+            appliances:
                 previous && previous.property_id === d.property_id
-                    ? previous.appliance_ids
-                    : d.appliance_ids,
+                    ? (
+                          customer?.properties.find(
+                              (p) => p.id === d.property_id,
+                          )?.appliances ?? []
+                      )
+                          .filter((a) => previous.appliance_ids.includes(a.id))
+                          .map((a) =>
+                              newBookedAppliance(a.type, {
+                                  appliance_id: a.id,
+                                  manufacturer: a.manufacturer ?? '',
+                                  model_number: a.model_number ?? '',
+                              }),
+                          )
+                    : d.appliances,
         }));
     };
 
@@ -537,7 +561,7 @@ export default function JobForm({
                     ?.occupant,
                 auth.company?.country ?? 'US',
             ),
-            appliance_ids: [],
+            appliances: unlinked(d.appliances),
             lead_source: d.lead_source || c.lead_source || '',
             new_customer_mode: false,
         }));
@@ -550,7 +574,7 @@ export default function JobForm({
             customer_id: null,
             property_id: null,
             occupant: noTenant,
-            appliance_ids: [],
+            appliances: unlinked(d.appliances),
         }));
     };
 
@@ -597,17 +621,6 @@ export default function JobForm({
     const setVisit = (patch: Partial<FormData['visit']>) =>
         form.setData('visit', { ...data.visit, ...patch });
 
-    const toggle = (list: number[], id: number, on: boolean) =>
-        on ? [...list, id] : list.filter((x) => x !== id);
-
-    const setNewAppliance = (i: number, patch: Partial<NewAppliance>) =>
-        form.setData(
-            'new_appliances',
-            data.new_appliances.map((a, j) =>
-                j === i ? { ...a, ...patch } : a,
-            ),
-        );
-
     const property = customer?.properties.find(
         (p) => p.id === data.property_id,
     );
@@ -623,6 +636,30 @@ export default function JobForm({
                 sending.current = false;
             },
         };
+
+        // An appliance of that type already at the address is linked instead of added twice.
+        const atAddress = property?.appliances ?? [];
+        form.transform((d) => {
+            const taken = new Set(
+                d.appliances
+                    .map((a) => a.appliance_id)
+                    .filter((id): id is number => id !== null),
+            );
+
+            return {
+                ...d,
+                appliances: appliancesPayload(d.appliances).map((a) => {
+                    if (a.appliance_id !== null) return a;
+                    const known = atAddress.find(
+                        (k) => k.type === a.type && !taken.has(k.id),
+                    );
+                    if (!known || a.type === 'other') return a;
+                    taken.add(known.id);
+
+                    return { ...a, appliance_id: known.id };
+                }),
+            };
+        });
 
         if (job) {
             form.put(update(job.id).url, options);
@@ -1113,7 +1150,7 @@ export default function JobForm({
                                             )?.occupant,
                                             auth.company?.country ?? 'US',
                                         ),
-                                        appliance_ids: [],
+                                        appliances: unlinked(d.appliances),
                                         address_edit: editing
                                             ? (customer.properties.find(
                                                   (p) =>
@@ -1245,158 +1282,22 @@ export default function JobForm({
                             {t('jobs.sections.appliances')}
                         </h2>
 
-                        {property && property.appliances.length > 0 ? (
-                            <div className="space-y-2">
-                                {property.appliances.map((a) => (
-                                    <label
-                                        key={a.id}
-                                        className="flex min-h-11 items-center gap-3 rounded-md border px-3 py-2"
-                                    >
-                                        <Checkbox
-                                            checked={data.appliance_ids.includes(
-                                                a.id,
-                                            )}
-                                            onCheckedChange={(c) =>
-                                                form.setData(
-                                                    'appliance_ids',
-                                                    toggle(
-                                                        data.appliance_ids,
-                                                        a.id,
-                                                        c === true,
-                                                    ),
-                                                )
-                                            }
-                                        />
-                                        <ApplianceImage
-                                            type={a.type}
-                                            className="size-11"
-                                        />
-                                        <span className="text-sm">
-                                            <span className="font-medium">
-                                                {applianceTitle(a)}
-                                            </span>
-                                            {a.model_number && (
-                                                <span className="text-muted-foreground">
-                                                    {' · '}
-                                                    {a.model_number}
-                                                </span>
-                                            )}
-                                        </span>
-                                    </label>
-                                ))}
-                            </div>
-                        ) : (
-                            data.new_appliances.length === 0 && (
-                                <p className="text-sm text-muted-foreground">
-                                    {t('jobs.form.no_appliances')}
-                                </p>
-                            )
-                        )}
-                        <InputError message={errors.appliance_ids} />
-
-                        {data.new_appliances.map((a, i) => (
-                            <div
-                                key={i}
-                                className="grid gap-3 rounded-md border p-3 sm:grid-cols-2"
-                            >
-                                <div className="space-y-2 sm:col-span-2">
-                                    <span className="text-[13px] font-semibold">
-                                        {t('appliances.fields.type')}
-                                    </span>
-                                    <ApplianceTypePicker
-                                        label={t('appliances.fields.type')}
-                                        options={applianceTypes}
-                                        value={a.type}
-                                        onChange={(type) =>
-                                            setNewAppliance(i, { type })
-                                        }
-                                    />
-                                    <InputError
-                                        message={
-                                            errors[`new_appliances.${i}.type`]
-                                        }
-                                    />
-                                </div>
-                                {textField(
-                                    `na-${i}-manufacturer`,
-                                    t('appliances.fields.manufacturer'),
-                                    a.manufacturer,
-                                    (v) =>
-                                        setNewAppliance(i, { manufacturer: v }),
-                                    errors[`new_appliances.${i}.manufacturer`],
-                                    {
-                                        list: 'job-manufacturers',
-                                        autoComplete: 'off',
-                                    },
-                                )}
-                                {textField(
-                                    `na-${i}-model_number`,
-                                    t('appliances.fields.model_number'),
-                                    a.model_number,
-                                    (v) =>
-                                        setNewAppliance(i, { model_number: v }),
-                                    errors[`new_appliances.${i}.model_number`],
-                                    {
-                                        autoCapitalize: 'characters',
-                                        autoComplete: 'off',
-                                    },
-                                )}
-                                {textField(
-                                    `na-${i}-serial_number`,
-                                    t('appliances.fields.serial_number'),
-                                    a.serial_number,
-                                    (v) =>
-                                        setNewAppliance(i, {
-                                            serial_number: v,
-                                        }),
-                                    errors[`new_appliances.${i}.serial_number`],
-                                    {
-                                        autoCapitalize: 'characters',
-                                        autoComplete: 'off',
-                                    },
-                                )}
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    className="justify-self-start"
-                                    onClick={() =>
-                                        form.setData(
-                                            'new_appliances',
-                                            data.new_appliances.filter(
-                                                (_, j) => j !== i,
-                                            ),
-                                        )
-                                    }
-                                >
-                                    <Trash2 /> {t('common.remove')}
-                                </Button>
-                            </div>
-                        ))}
-                        <datalist id="job-manufacturers">
-                            {manufacturers.map((m) => (
-                                <option key={m} value={m} />
-                            ))}
-                        </datalist>
-
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                                form.setData('new_appliances', [
-                                    ...data.new_appliances,
-                                    {
-                                        type: 'washer',
-                                        manufacturer: '',
-                                        model_number: '',
-                                        serial_number: '',
-                                    },
-                                ])
+                        <ApplianceCards
+                            label={t('jobs.sections.appliances')}
+                            options={applianceTypes}
+                            value={data.appliances}
+                            onChange={(value) =>
+                                form.setData('appliances', value)
                             }
-                        >
-                            <Plus /> {t('jobs.form.add_new_appliance')}
-                        </Button>
+                            manufacturers={manufacturers}
+                            idPrefix="job-appliance"
+                            error={
+                                errors.appliances ??
+                                Object.entries(errors).find(([key]) =>
+                                    key.startsWith('appliances.'),
+                                )?.[1]
+                            }
+                        />
                     </section>
                 )}
 
@@ -1656,22 +1557,24 @@ export default function JobForm({
                             ))}
                         </NativeSelect>
                     </FormField>
-                    <FormField
-                        id="description"
-                        label={t('jobs.fields.description')}
-                        hint={t('jobs.fields.description_hint')}
-                        error={errors.description}
-                        className="sm:col-span-2"
-                    >
-                        <Textarea
+                    {data.appliances.length === 0 && (
+                        <FormField
                             id="description"
-                            rows={3}
-                            value={data.description}
-                            onChange={(e) =>
-                                form.setData('description', e.target.value)
-                            }
-                        />
-                    </FormField>
+                            label={t('jobs.fields.description')}
+                            hint={t('jobs.fields.description_hint')}
+                            error={errors.description}
+                            className="sm:col-span-2"
+                        >
+                            <Textarea
+                                id="description"
+                                rows={3}
+                                value={data.description}
+                                onChange={(e) =>
+                                    form.setData('description', e.target.value)
+                                }
+                            />
+                        </FormField>
+                    )}
                     <FormField
                         id="notes"
                         label={t('jobs.fields.notes')}

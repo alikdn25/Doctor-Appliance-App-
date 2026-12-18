@@ -142,7 +142,9 @@ test('quick booking cannot use another company customer brand or technician', fu
 });
 
 test('an empty invoice list leads directly to customer entry then to prices without creating an empty invoice', function () {
-    $this->get(route('invoices.start'))->assertRedirect(route('jobs.create', ['invoice' => 1]));
+    // December 18 task: the picker stays open with "New invoice — new customer" at the bottom.
+    $this->get(route('invoices.start'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('invoices/start')->has('jobs', 0));
     $this->get(route('jobs.create', ['invoice' => 1]))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('jobs/quick-book')->where('booking', false)->where('openInvoice', true));
     $response = $this->post(route('jobs.store'), quickEntryPayload(['add_visit' => false, 'open_invoice' => true]));
@@ -161,7 +163,9 @@ test('invoice entry lists only visible jobs and rejects non-office access', func
     ServiceJob::factory()->create();
     $this->get(route('invoices.start'))->assertOk()->assertInertia(fn (Assert $page) => $page->component('invoices/start')
         ->has('jobs', 1)->where('jobs.0.id', $job->id));
-    $this->actingAs(memberOf($this->company, UserRole::Technician))->get(route('invoices.start'))->assertForbidden();
+    // A technician invoices too (December 18 task), but sees only the jobs they work on.
+    $this->actingAs(memberOf($this->company, UserRole::Technician))->get(route('invoices.start'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('invoices/start')->has('jobs', 0));
 });
 
 test('an address picked on the booking form is saved with unit, place and problem', function () {

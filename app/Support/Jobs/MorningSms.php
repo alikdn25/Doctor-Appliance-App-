@@ -66,7 +66,7 @@ class MorningSms
         foreach ($visits->values() as $i => $visit) {
             $job = $visit->job;
             $what = trim(implode(' ', array_filter([
-                $job->appliances->map(fn ($a) => $a->type->label())->unique()->implode(', '),
+                $job->appliances->map(fn ($a) => $a->typeName())->unique()->implode(', '),
                 $job->description ? '— '.mb_strimwidth((string) $job->description, 0, 60, '…') : null,
             ])));
             $lines[] = ($i + 1).'. '.$time($visit->scheduled_start).'–'.$time($visit->scheduled_end).' '.implode(', ', array_filter([

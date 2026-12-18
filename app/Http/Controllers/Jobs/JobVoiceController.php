@@ -40,7 +40,7 @@ class JobVoiceController extends Controller
         $technicians = Membership::query()->assignable()->with('user')->get()
             ->filter(fn (Membership $m) => $m->user !== null)
             ->map(fn (Membership $m) => ['id' => $m->user->id, 'name' => $m->user->name])->values()->all();
-        $current = collect($data['current'])->only(['date', 'start_time', 'end_time', 'technician', 'first_name', 'last_name', 'phone', 'email', 'address', 'problem', 'notes'])->all();
+        $current = collect($data['current'])->only(['date', 'start_time', 'end_time', 'technician', 'first_name', 'last_name', 'phone', 'email', 'address', 'problem', 'notes', 'appliances'])->all();
 
         return $this->ai(function () use ($editor, $data, $current, $technicians, $request) {
             $changes = $editor->edit($data['text'], $current, $technicians, currentCompany(), $request->user());

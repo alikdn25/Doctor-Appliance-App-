@@ -12,6 +12,7 @@ use App\Models\Estimate;
 use App\Models\ServiceJob;
 use App\Payments\PaymentProviders;
 use App\Support\Billing\BillingPresenter;
+use App\Support\Billing\BillTo;
 use App\Support\Ui\SavedToast;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +32,7 @@ class EstimateController extends Controller
         return Inertia::render('billing/form', [
             'kind' => 'estimate',
             'document' => null,
+            ...BillingPresenter::billToForm(BillTo::forNew($job), $job),
             ...BillingPresenter::reportForm(null, $job),
             'job' => BillingPresenter::job($job),
             'taxRates' => BillingPresenter::taxOptions(),
@@ -84,6 +86,7 @@ class EstimateController extends Controller
         return Inertia::render('billing/form', [
             'kind' => 'estimate',
             'document' => BillingPresenter::document($estimate),
+            ...BillingPresenter::billToForm(BillTo::forDocument($estimate), $estimate->job),
             ...BillingPresenter::reportForm($estimate, $estimate->job),
             'job' => BillingPresenter::job($estimate->job),
             'taxRates' => BillingPresenter::taxOptions($estimate->taxes),

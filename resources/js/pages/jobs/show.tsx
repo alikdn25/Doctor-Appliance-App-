@@ -387,11 +387,75 @@ function WorkDone({ jobId, notes }: { jobId: number; notes: string | null }) {
 function ProblemCard({
     problem,
     onEdit,
+    appliances = [],
+    onEditAppliance = null,
 }: {
     problem: string | null;
     onEdit: (() => void) | null;
+    /** The job's appliances: with problems of their own, one row each ("Dishwasher — loose", December 18 task). */
+    appliances?: ApplianceItem[];
+    onEditAppliance?: ((appliance: ApplianceItem) => void) | null;
 }) {
     const t = useTrans();
+    const heading = t('jobs.sections.problem');
+    const rows = appliances.filter((a) => !a.removed);
+    // Older jobs (one appliance, the problem in the job's description) show as before.
+    if (rows.some((a) => (a.problem ?? '').trim() !== '')) {
+        return (
+            <section
+                className="da-card flex w-full items-start gap-3 border border-amber-300 bg-amber-50 p-4"
+                data-test="job-problem"
+            >
+                <AlertTriangle
+                    className="mt-0.5 size-5 shrink-0 text-amber-600"
+                    aria-hidden
+                />
+                <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold tracking-wide text-amber-800 uppercase">
+                        {heading}
+                    </p>
+                    <ul className="-mx-2 mt-1 divide-y divide-amber-200">
+                        {rows.map((a) => {
+                            const line = (
+                                <>
+                                    <span className="font-semibold">
+                                        {a.type === 'other' && a.name
+                                            ? a.name
+                                            : a.type_label}
+                                    </span>
+                                    {' — '}
+                                    {(a.problem ?? '').trim() ||
+                                        t('jobs.appliance_no_problem')}
+                                </>
+                            );
+
+                            return (
+                                <li key={a.id}>
+                                    {onEditAppliance ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => onEditAppliance(a)}
+                                            className="da-press block min-h-11 w-full rounded-md px-2 py-2 text-left text-lg break-words text-amber-950"
+                                            data-test="job-problem-row"
+                                        >
+                                            {line}
+                                        </button>
+                                    ) : (
+                                        <p
+                                            className="px-2 py-2 text-lg break-words text-amber-950"
+                                            data-test="job-problem-row"
+                                        >
+                                            {line}
+                                        </p>
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+            </section>
+        );
+    }
     const empty = !problem?.trim();
     if (empty && !onEdit) return null;
     const body = (
@@ -402,7 +466,7 @@ function ProblemCard({
             />
             <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold tracking-wide text-amber-800 uppercase">
-                    {t('jobs.sections.problem')}
+                    {heading}
                 </p>
                 {empty ? (
                     <p className="text-base font-semibold text-amber-800">
@@ -1627,6 +1691,13 @@ export default function JobShow({
                 </section>
                 <ProblemCard
                     problem={job.description}
+                    appliances={job.appliances}
+                    onEditAppliance={
+                        can.work
+                            ? (appliance) =>
+                                  setApplianceDialog({ open: true, appliance })
+                            : null
+                    }
                     onEdit={
                         can.update
                             ? () => {
@@ -2313,6 +2384,13 @@ export default function JobShow({
                     }}
                     focusQuickEdit={voiceEdit}
                     focusProblem={editFocus === 'problem'}
+                    appliances={job.appliances.map((a) => ({
+                        type: a.type,
+                        brand: a.manufacturer,
+                        model: a.model_number,
+                        serial_number: a.serial_number,
+                        problem: a.problem ?? null,
+                    }))}
                     tenant={{
                         name: property.site_contact_name,
                         phone: property.site_contact_phone,

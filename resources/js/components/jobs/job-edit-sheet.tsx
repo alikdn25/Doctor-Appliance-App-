@@ -28,6 +28,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { sendJson } from '@/lib/http';
 import { useTrans } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import { details, quickEdit } from '@/routes/jobs';
 import { destroy as destroyVisit } from '@/routes/visits';
 
@@ -60,6 +61,15 @@ type Form = {
  * window and technician, then Save. "Notify client" (off by default) sends the updated confirmation after Save;
  * unticked, nothing is sent.
  */
+/** An appliance as Edit by voice reads and returns it. */
+export type VoiceAppliance = {
+    type: string;
+    brand: string | null;
+    model: string | null;
+    serial_number?: string | null;
+    problem: string | null;
+};
+
 export function JobEditSheet({
     open,
     onOpenChange,
@@ -79,6 +89,7 @@ export function JobEditSheet({
     focusQuickEdit = false,
     focusProblem = false,
     tenant = null,
+    appliances = [],
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -112,6 +123,8 @@ export function JobEditSheet({
     focusProblem?: boolean;
     /** The tenant saved at the job's address (December 7 task). */
     tenant?: SavedTenant;
+    /** The job's appliances with their problems: Edit by voice can add, remove or change them (December 18 task). */
+    appliances?: VoiceAppliance[];
 }) {
     const t = useTrans();
     const { auth } = usePage().props;
@@ -153,6 +166,10 @@ export function JobEditSheet({
     const [needParts, setNeedParts] = useState<{
         parts: { name: string; part_number: string | null }[];
     } | null>(null);
+    // Edit by voice changed the appliances (December 18 task): the whole new list, saved on Save.
+    const [voiceAppliances, setVoiceAppliances] = useState<
+        VoiceAppliance[] | null
+    >(null);
     const quickRef = useRef<HTMLTextAreaElement>(null);
     const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
     const mark = (field: string) =>
@@ -171,6 +188,7 @@ export function JobEditSheet({
             setQuickNote(null);
             setChanged([]);
             setNeedParts(null);
+            setVoiceAppliances(null);
             if (focusQuickEdit) {
                 window.setTimeout(() => quickRef.current?.focus(), 150);
             } else if (focusProblem) {
@@ -216,6 +234,14 @@ export function JobEditSheet({
                     address: currentAddress,
                     problem: form.description,
                     notes: form.notes,
+                    appliances: JSON.stringify(
+                        (voiceAppliances ?? appliances).map((a) => ({
+                            type: a.type,
+                            brand: a.brand ?? '',
+                            model: a.model ?? '',
+                            problem: a.problem ?? '',
+                        })),
+                    ),
                 },
             });
             const body = (await response.json()) as {
@@ -255,6 +281,10 @@ export function JobEditSheet({
                 patch.address = 'new';
                 setAddress((a) => ({ ...a, line1: changes.address as string }));
                 touched.push('address');
+            }
+            if (Array.isArray(changes.appliances)) {
+                setVoiceAppliances(changes.appliances as VoiceAppliance[]);
+                touched.push('appliances');
             }
             if (changes.need_parts === true) {
                 setNeedParts({
@@ -322,6 +352,15 @@ export function JobEditSheet({
         }
         // The tenant goes only when changed here (kept with the address).
         if (occupantChanged) data.occupant = occupant;
+        if (voiceAppliances) {
+            data.appliances = voiceAppliances.map((a) => ({
+                type: a.type,
+                manufacturer: a.brand,
+                model_number: a.model,
+                serial_number: a.serial_number ?? null,
+                problem: a.problem,
+            }));
+        }
         if (needParts) {
             data.need_parts = true;
             data.new_parts = needParts.parts;
@@ -647,6 +686,24 @@ export function JobEditSheet({
                         </FormField>
                     )}
 
+                    {voiceAppliances && (
+                        <ul
+                            className={cn(
+                                'da-card space-y-1 p-3 text-sm',
+                                mark('appliances'),
+                            )}
+                            data-test="edit-voice-appliances"
+                        >
+                            {voiceAppliances.map((a, i) => (
+                                <li key={i}>
+                                    <span className="font-semibold">
+                                        {t(`appliances.types.${a.type}`)}
+                                    </span>
+                                    {a.problem ? ` — ${a.problem}` : ''}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                     <FormField
                         id="edit-problem"
                         label={t('jobs.fields.description')}

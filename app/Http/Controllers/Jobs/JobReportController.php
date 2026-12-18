@@ -293,7 +293,8 @@ class JobReportController extends Controller
             'brand_address_id' => $location?->id,
             'customer_name' => $job->customer?->hasName() ? $job->customer->display_name : '',
             'address' => filled($job->property?->line1) ? $job->property->fullAddress() : '',
-            'appliance_type' => (string) ($appliance?->type->label() ?? $job->appliance_category?->label() ?? ''),
+            // Every appliance of the job (December 18 task).
+            'appliance_type' => (string) ($job->appliances->isNotEmpty() ? $job->appliances->map(fn ($a) => $a->typeName())->implode(', ') : ($job->appliance_category?->label() ?? '')),
             'appliance_brand' => (string) ($appliance?->manufacturer ?? ''),
             'appliance_model' => (string) ($appliance?->model_number ?? ''),
             'appliance_serial' => (string) ($appliance?->serial_number ?? ''),

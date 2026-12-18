@@ -152,10 +152,11 @@ test('the filled form marks the AI fields and offers free windows', async ({
     ).toBeVisible();
     await expect(page.locator('#booking-name')).toHaveValue('Anna');
     await expect(page.locator('#booking-last-name')).toHaveValue('Kim');
-    await expect(page.locator('#booking-problem')).toHaveValue(
+    // The appliance gets its own card with its own problem (December 18 task).
+    await expect(page.locator('#booking-appliance-0-problem')).toHaveValue(
         'Washer not draining',
     );
-    await expect(page.locator('#booking-appliance-model')).toHaveValue(
+    await expect(page.locator('#booking-appliance-0-model')).toHaveValue(
         'WM3900',
     );
     // Unit and Buzzer go to their own address fields, not to the notes.

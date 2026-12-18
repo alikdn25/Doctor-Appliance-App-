@@ -60,6 +60,7 @@ return [
         'expense' => 'Expense',
         'trip' => 'Trip',
         'task' => 'Task',
+        'invoice' => 'Invoice',
         'assistant' => 'Assistant',
     ],
     'more_title' => 'Menu',

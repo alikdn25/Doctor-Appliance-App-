@@ -5,6 +5,7 @@ namespace App\Services\AI;
 use App\Enums\ApplianceType;
 use App\Models\Company;
 use App\Models\User;
+use App\Support\Jobs\JobAppliances;
 use App\Support\Jobs\SpokenTime;
 use App\Support\Locale\UnitAddress;
 use App\Support\Parts\PartNeeded;
@@ -84,6 +85,8 @@ class QuickBookingParser
             'model' => $text,
             'serial_number' => $text,
             'problem' => $text,
+            // Several appliances in one booking (December 18 task), each with its own problem.
+            'appliances' => self::appliancesSchema(),
             'date' => ['type' => 'string', 'description' => 'YYYY-MM-DD, or "" when not given'],
             'arrival_now' => ['type' => 'boolean'],
             'arrival_start' => ['type' => 'string', 'description' => 'HH:MM, 24-hour, or "" when not given'],
@@ -119,6 +122,62 @@ class QuickBookingParser
             'required' => array_keys($properties),
             'additionalProperties' => false,
         ];
+    }
+
+    /**
+     * The list of appliances named in a booking: [{type, brand, model, serial_number, problem}].
+     *
+     * @return array<string, mixed>
+     */
+    public static function appliancesSchema(): array
+    {
+        $text = ['type' => 'string'];
+
+        return [
+            'type' => 'array',
+            'items' => [
+                'type' => 'object',
+                'properties' => [
+                    'type' => ['type' => 'string', 'enum' => array_map(fn (ApplianceType $t) => $t->value, ApplianceType::cases())],
+                    'brand' => $text,
+                    'model' => $text,
+                    'serial_number' => $text,
+                    'problem' => $text,
+                ],
+                'required' => ['type', 'brand', 'model', 'serial_number', 'problem'],
+                'additionalProperties' => false,
+            ],
+            'description' => 'Every appliance named, in the order named, each with its own problem; [] when none',
+        ];
+    }
+
+    /**
+     * The appliances list of an AI answer: known types only, trimmed, the problem "Check" when none was named; at most
+     * 10. Without a list, the single appliance_type / brand / model / problem answer of older prompts becomes one entry.
+     *
+     * @param  array<string, mixed>  $raw
+     * @return list<array{type: string, brand: ?string, model: ?string, serial_number: ?string, problem: string}>
+     */
+    public static function appliances(array $raw): array
+    {
+        $string = fn ($value, int $max = 255) => is_string($value) && trim($value) !== '' ? mb_substr(trim($value), 0, $max) : null;
+        $serial = fn ($value) => ($s = (string) preg_replace('/\s+/u', '', mb_strtoupper((string) $string($value, 100)))) === '' ? null : $s;
+        $rows = is_array($raw['appliances'] ?? null) ? $raw['appliances'] : [];
+        if ($rows === [] && ApplianceType::tryFrom((string) ($raw['appliance_type'] ?? '')) !== null) {
+            $rows = [['type' => $raw['appliance_type'], 'brand' => $raw['brand'] ?? null, 'model' => $raw['model'] ?? null,
+                'serial_number' => $raw['serial_number'] ?? null, 'problem' => $raw['problem'] ?? null]];
+        }
+
+        return collect($rows)
+            ->filter(fn ($row) => is_array($row) && ApplianceType::tryFrom((string) ($row['type'] ?? '')) !== null)
+            ->take(10)
+            ->map(fn (array $row) => [
+                'type' => (string) $row['type'],
+                'brand' => $string($row['brand'] ?? null, 100),
+                'model' => self::modelNumber($string($row['model'] ?? null, 100)),
+                'serial_number' => $serial($row['serial_number'] ?? null),
+                'problem' => $string($row['problem'] ?? null, 2000) ?? JobAppliances::NO_PROBLEM,
+            ])->values()->all();
     }
 
     /**
@@ -169,8 +228,14 @@ class QuickBookingParser
             - appliance_type: one of the listed values. Russian words: духовка/духовой шкаф -> oven, плита -> range,
               холодильник -> refrigerator, посудомойка/посудомоечная машина -> dishwasher, стиралка/стиральная машина -> washer,
               сушилка/сушильная машина -> dryer, варочная панель -> cooktop, микроволновка/микроволновая печь -> microwave,
-              морозилка/морозильник -> freezer, вытяжка -> range_hood, винный холодильник -> wine_cooler. If the appliance is
-              not stated, return "unknown".
+              морозилка/морозильник -> freezer, вытяжка -> range_hood, винный холодильник -> wine_cooler,
+              измельчитель/диспоузер/garbage disposal/garburator -> garburator. If the appliance is not stated, return
+              "unknown". With several appliances, appliance_type, brand, model, serial_number and problem describe the first.
+            - appliances: EVERY appliance the text names, in the order named, each with its own type, brand, model,
+              serial_number and problem ("" when not given). A problem belongs to the appliance it is said about; when no
+              problem is named for an appliance, its problem is "Check". "Dishwasher loose, also check dryer and garburator"
+              -> [{type "dishwasher", problem "Loose"}, {type "dryer", problem "Check"}, {type "garburator", problem "Check"}].
+              Two of the same appliance are two entries. [] when no appliance is named.
             - brand: the manufacturer in its usual English spelling ("элджи" -> "LG", "самсунг" -> "Samsung", "вирпул" -> "Whirlpool").
             - model: only when the text clearly says a model number; "" otherwise (never a guess or a fragment).
               Model and serial numbers: letters said aloud in Russian or English become Latin letters:
@@ -195,7 +260,8 @@ class QuickBookingParser
               supplier named, "" when not given). [] when no part is named. A part never goes into notes or problem as well.
             - need_parts: true when a part is named in parts, or the text says a part is needed or must be ordered ("need a
               part", "part needed", "order a part", "нужна запчасть", "заказать деталь"); false otherwise.
-            - notes: anything else useful for the visit (parking, pets, best time to call) in English; "" when nothing.
+            - notes: only parking, access (gate, lockbox, key), pets and when to call, in English; "" when nothing. Appliances,
+              brands, models and problems NEVER go into notes.
             - uncertain_fields: the names of the fields whose value you are not sure about (an unclear name spelling, a phone
               with a wrong number of digits, a letter of the model number that could be heard two ways, a guessed appliance
               type). "arrival" stands for arrival_now, arrival_start and arrival_end. [] when you are sure of every value.
@@ -211,7 +277,8 @@ class QuickBookingParser
             Text: "Смотри значит забронируй бобби чан только на английском пиши бобби чан телефон двести 30 шесть семь восемь
             восемь пять пять восемь восемь, нужно отремонтировать духовку, номер модели уай джи пять ноль два эс"
             Result: first_name "Bobby", last_name "Chan", phone "2367885588", appliance_type "oven", problem "Oven repair",
-            model "YG502S", every other text field "", arrival_now false, uncertain_fields [].
+            model "YG502S", appliances [{type "oven", brand "", model "YG502S", serial_number "", problem "Oven repair"}],
+            every other text field "", arrival_now false, uncertain_fields [].
             TEXT;
     }
 
@@ -272,6 +339,7 @@ class QuickBookingParser
             'model' => self::modelNumber($model),
             'serial_number' => $serial === '' ? null : $serial,
             'problem' => $string($raw['problem'] ?? null, 5000),
+            'appliances' => self::appliances($raw),
             'date' => $date,
             'arrival_now' => ($raw['arrival_now'] ?? false) === true,
             'arrival_start' => $start,
