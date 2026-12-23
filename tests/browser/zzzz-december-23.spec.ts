@@ -16,6 +16,37 @@ const fixture = JSON.parse(
 const shots = 'test-results/december-23';
 const widths = [360, 412];
 
+/** The job and the invoice of this file: the ones of the fixture are finished by the scenarios before it. */
+const own = { job: '', invoice: '' };
+
+/** Posts a form as the page's user; returns the address it leads to. */
+async function post(page: Page, url: string, data: object) {
+    const xsrf = (await page.context().cookies()).find(
+        (c) => c.name === 'XSRF-TOKEN',
+    );
+    const response = await page.request.post(url, {
+        headers: { 'X-XSRF-TOKEN': decodeURIComponent(xsrf?.value ?? '') },
+        data,
+        maxRedirects: 0,
+    });
+    expect(response.status(), await response.text()).toBeLessThan(400);
+
+    return new URL(response.headers()['location'], page.url()).pathname;
+}
+
+const lines = {
+    issued_on: fixture.today,
+    tax_rate_ids: [],
+    items: [
+        {
+            description: 'Labour',
+            quantity: '1',
+            unit_price: '80.00',
+            taxable: false,
+        },
+    ],
+};
+
 test.beforeEach(async ({ page }, info) => {
     test.skip(info.project.name !== 'mobile', 'phone layout');
     mkdirSync(shots, { recursive: true });
@@ -310,7 +341,42 @@ test('two people on one job: each has a grid with it, "Me" and a name show one s
     page,
     browser,
 }) => {
-    await page.goto(`/jobs/${fixture.job_id}`);
+    await page.goto('/today');
+    await post(page, '/jobs', {
+        quick_booking: true,
+        brand_id: fixture.brand_id,
+        job_type: 'repair',
+        new_customer_mode: true,
+        new_customer: {
+            first_name: 'Toby',
+            last_name: 'Together',
+            phone: '604 555 0177',
+            email: 'toby@example.com',
+            property: {
+                line1: '18 Team Street',
+                city: 'Vancouver',
+                region: 'BC',
+                postal_code: 'V6B 1A1',
+                country: 'CA',
+            },
+        },
+        add_visit: true,
+        visit: {
+            date: fixture.today,
+            start_time: '13:00',
+            end_time: '15:00',
+            assignee_ids: [],
+        },
+    });
+    await page.goto('/jobs?search=Toby');
+    own.job = (await page
+        .locator('[data-test="job-card"] a[href*="/jobs/"], a[href*="/jobs/"]')
+        .filter({ hasText: 'Toby Together' })
+        .first()
+        .getAttribute('href'))!;
+    own.invoice = await post(page, `${own.job}/invoices`, lines);
+
+    await page.goto(own.job);
     await page.locator('[data-test="job-technician-button"]').click();
     const picker = page.locator('[data-test="technician-picker"]');
     // Whoever the earlier scenarios left on the job: both go now.
@@ -379,7 +445,7 @@ test('two people on one job: each has a grid with it, "Me" and a name show one s
         await theirs.goto('/today');
         const card = theirs
             .locator('[data-test="job-card"]')
-            .filter({ hasText: 'Jane Browser' })
+            .filter({ hasText: 'Toby Together' })
             .filter({ has: theirs.locator('[data-test="together"]') })
             .first();
         await expect(card.locator('[data-test="together"]')).toContainText(
@@ -387,7 +453,7 @@ test('two people on one job: each has a grid with it, "Me" and a name show one s
         );
         await expect(
             card.locator('[data-test="contact-phone"]').first(),
-        ).toHaveText('(604) 555-0142');
+        ).toHaveText('(604) 555-0177');
         const button = (await card
             .locator('[data-test="whatsapp"]')
             .first()
@@ -397,7 +463,7 @@ test('two people on one job: each has a grid with it, "Me" and a name show one s
         await readable(theirs, `My Jobs of ${who}`);
         await shoot(theirs, `together-my-jobs-${who}`, card);
         await theirs.goto('/today/summary');
-        await expect(theirs.getByText('Jane Browser').first()).toBeVisible();
+        await expect(theirs.getByText('Toby Together').first()).toBeVisible();
         await readable(theirs, `Today of ${who}`);
         await shoot(theirs, `today-${who}`);
         await context.close();
@@ -448,7 +514,7 @@ test('the week grid fits a 360 px phone and overlapping jobs stand side by side'
 test('Close job, sending an invoice, Take payment and "+" stay light and readable on a dark phone', async ({
     page,
 }) => {
-    await page.goto(`/jobs/${fixture.job_id}`);
+    await page.goto(own.job);
     await page.locator('[data-test="action-sheet-button"]').click();
     await page.locator('[data-test="action-close"]').click();
     await expect(page.locator('[data-test="close-job-sheet"]')).toBeVisible();
@@ -456,7 +522,7 @@ test('Close job, sending an invoice, Take payment and "+" stay light and readabl
     await readable(page, 'Close job');
     await shoot(page, 'close-job-dark-phone');
 
-    await page.goto(`/invoices/${fixture.invoice_id}`);
+    await page.goto(own.invoice);
     await page.locator('[data-test="send-menu"]').click();
     await page.getByRole('button', { name: 'Send by email' }).click();
     await expect(page.locator('[data-test="send-targets"]')).toBeVisible();
@@ -475,29 +541,9 @@ test('Close job, sending an invoice, Take payment and "+" stay light and readabl
     await readable(page, 'Send receipt');
     await shoot(page, 'send-receipt-dark-phone');
 
-    const xsrf = (await page.context().cookies()).find(
-        (c) => c.name === 'XSRF-TOKEN',
+    await page.goto(
+        await post(page, `/jobs/${fixture.edit_job_id}/estimates`, lines),
     );
-    await page.request.post(`/jobs/${fixture.edit_job_id}/estimates`, {
-        headers: { 'X-XSRF-TOKEN': decodeURIComponent(xsrf?.value ?? '') },
-        data: {
-            issued_on: fixture.today,
-            tax_rate_ids: [],
-            items: [
-                {
-                    description: 'Labour',
-                    quantity: '1',
-                    unit_price: '80.00',
-                    taxable: false,
-                },
-            ],
-        },
-    });
-    await page.goto(`/jobs/${fixture.edit_job_id}`);
-    await page
-        .locator('a[href*="/estimates/"]:not([href*="create"])')
-        .first()
-        .click();
     await page.locator('[data-test="send-menu"]').click();
     await page.getByRole('button', { name: 'Send by email' }).click();
     await expect(page.locator('[data-test="send-targets"]')).toBeVisible();

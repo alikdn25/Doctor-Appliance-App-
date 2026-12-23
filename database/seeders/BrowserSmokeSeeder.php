@@ -106,7 +106,7 @@ class BrowserSmokeSeeder extends Seeder
 
             return [
                 'customer_id' => $customer->id, 'job_id' => $job->id, 'waiting_job_id' => $waiting->id, 'finished_job_id' => $finished->id,
-                'edit_job_id' => $editJob->id,
+                'edit_job_id' => $editJob->id, 'brand_id' => $brand->id,
                 'invoice_id' => $invoice->id, 'public_token' => PublicDocument::token($invoice),
                 'gst_id' => $gst->id, 'pst_id' => $pst->id, 'today' => now()->toDateString(),
             ];
