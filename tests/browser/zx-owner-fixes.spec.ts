@@ -212,11 +212,14 @@ test('an estimate: Labour · Part · Material on top, priced items added as one 
 
     await page.getByRole('button', { name: 'Add item' }).click();
     const sheet = page.getByRole('dialog');
-    const custom = await sheet
-        .locator('[data-test="add-custom"]')
-        .boundingBox();
-    const search = await sheet.getByRole('searchbox').boundingBox();
-    expect(custom!.y).toBeLessThan(search!.y);
+    await expect(sheet.locator('[data-test="add-custom"]')).toBeVisible();
+    // Both places in one look: the sheet may still be sliding in.
+    const [custom, search] = await sheet.evaluate((el) =>
+        ['[data-test="add-custom"]', '[type="search"], [role="searchbox"]'].map(
+            (selector) => el.querySelector(selector)!.getBoundingClientRect().y,
+        ),
+    );
+    expect(custom).toBeLessThan(search);
     await expect(
         sheet.getByRole('button', { name: 'Labour', exact: true }),
     ).toBeVisible();
