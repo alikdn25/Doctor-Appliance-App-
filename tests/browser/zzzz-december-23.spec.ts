@@ -266,14 +266,18 @@ test('New job and Edit job have the same role, Bill to and Billing address in si
         await expect(
             scope.getByText(/^Job site address/).first(),
         ).toBeVisible();
-        const top = async (l: Locator) => (await l.first().boundingBox())!.y;
-        const order = [
-            await top(scope.locator('[data-test="customer-role"]')),
-            await top(scope.getByText(/^Job site address/)),
-            await top(scope.locator('[data-test="payer-kinds"]')),
-            await top(scope.locator('[data-test$="-billing-address"]')),
-        ];
-        expect([...order].sort((a, b) => a - b)).toEqual(order);
+        // The sheet may still be sliding in: compare the places once they are still.
+        await expect(async () => {
+            const top = async (l: Locator) =>
+                (await l.first().boundingBox())!.y;
+            const order = [
+                await top(scope.locator('[data-test="customer-role"]')),
+                await top(scope.getByText(/^Job site address/)),
+                await top(scope.locator('[data-test="payer-kinds"]')),
+                await top(scope.locator('[data-test$="-billing-address"]')),
+            ];
+            expect([...order].sort((a, b) => a - b)).toEqual(order);
+        }).toPass({ timeout: 5000 });
     };
 
     await page.goto('/jobs/create?draft=1');
