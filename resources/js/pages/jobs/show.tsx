@@ -50,7 +50,14 @@ import type {
 } from '@/components/customers/customer-avatar';
 import { CustomerNotes } from '@/components/customers/customer-notes';
 import { mapsUrl, telUrl } from '@/components/customers/types';
-import { TenantLine } from '@/components/jobs/tenant-fields';
+import {
+    ContactLines,
+    TogetherLine,
+    WhatsAppButton,
+} from '@/components/jobs/contact-lines';
+import type { JobContact } from '@/components/jobs/contact-lines';
+import type { SavedJobPayer } from '@/components/jobs/payer-fields';
+import { PayerSheet } from '@/components/jobs/payer-sheet';
 import type { PropertyData } from '@/components/customers/types';
 import InputError from '@/components/input-error';
 import {
@@ -227,6 +234,9 @@ type Job = {
         nav_address?: string;
         site_contact_email?: string | null;
     };
+    /** Who booked and who pays; everyone's phones (December 23 task). */
+    bill_to: SavedJobPayer;
+    contacts: JobContact[];
     appliances: (ApplianceItem & { rating_plate_url: string | null })[];
     visits: Visit[];
     photos: JobPhotoData[];
@@ -700,11 +710,11 @@ export default function JobShow({
         technicians.length > 0
             ? technicians.map((a) => a.name).join(', ')
             : t('jobs.technician.not_assigned');
-    const assign = (userId: number | null) => {
+    const assign = (userIds: number[]) => {
         setPickerOpen(false);
         router.put(
             technicianRoute(job.id).url,
-            { user_id: userId },
+            { user_ids: userIds },
             { preserveScroll: true },
         );
     };
@@ -712,6 +722,23 @@ export default function JobShow({
     // Text: the SMS chat with the customer (Automatic), the phone's messages app with the text ready (From
     // technician's phone) or the plain messages app.
     // Call and Text go to the occupant when there is one (they are at the door), otherwise to the customer.
+    const [payerOpen, setPayerOpen] = useState(false);
+    const together =
+        technicians.length > 1 ? technicians.map((a) => a.name) : null;
+    const billToLine = job.bill_to.missing ? (
+        <b className="font-semibold text-amber-800">
+            {t('jobs.payer.missing')}
+        </b>
+    ) : (
+        <>
+            <b className="font-semibold text-foreground">
+                {t('jobs.payer.bill_to')}:
+            </b>{' '}
+            {[job.bill_to.name, job.bill_to.address]
+                .filter(Boolean)
+                .join(' · ')}
+        </>
+    );
     const occupantPhone = property.site_contact_phone || null;
     const textButton = occupantPhone ? (
         <Button asChild variant="outline" className="px-2">
@@ -1298,7 +1325,7 @@ export default function JobShow({
                         </span>
                         {job.refunded && (
                             <span
-                                className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
+                                className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900"
                                 data-test="job-refunded"
                             >
                                 {t('payments.refunds.refunded_label', {
@@ -1351,7 +1378,12 @@ export default function JobShow({
                                         onClick={() => setAddressOpen(true)}
                                         data-test="job-address"
                                     >
-                                        <span>{property.full_address}</span>
+                                        <span>
+                                            <b className="font-semibold text-foreground">
+                                                {t('jobs.payer.job_site_line')}:
+                                            </b>{' '}
+                                            {property.full_address}
+                                        </span>
                                         <Pencil
                                             className="mt-1 size-3.5 shrink-0"
                                             aria-label={t('jobs.address.edit')}
@@ -1359,20 +1391,15 @@ export default function JobShow({
                                     </button>
                                 ) : (
                                     <p className="text-sm leading-relaxed text-muted-foreground">
+                                        <b className="font-semibold text-foreground">
+                                            {t('jobs.payer.job_site_line')}:
+                                        </b>{' '}
                                         {property.full_address}
                                     </p>
                                 )
                             ) : (
                                 <NoAddressBadge className="mt-1" />
                             )}
-                            {/* "Tenant: Anna · (604) 555-1234" under the address (December 7 task). */}
-                            <TenantLine
-                                tenant={{
-                                    name: property.site_contact_name ?? null,
-                                    phone: property.site_contact_phone ?? null,
-                                }}
-                                country={auth.company?.country ?? 'US'}
-                            />
                             <p
                                 className="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold"
                                 data-test="job-when"
@@ -1409,6 +1436,43 @@ export default function JobShow({
                             </Button>
                         )}
                     </div>
+
+                    {/* Every phone in full under the address (a tap calls, a long press copies), WhatsApp beside each. */}
+                    <ContactLines contacts={job.contacts} />
+
+                    {/* Who pays and where the invoice is addressed; a tap changes it (December 23 task). */}
+                    {can.work || can.update ? (
+                        <button
+                            type="button"
+                            className="flex min-h-11 w-full items-center gap-1.5 text-left text-sm leading-relaxed text-muted-foreground underline-offset-4 hover:underline"
+                            onClick={() => setPayerOpen(true)}
+                            data-test="job-bill-to"
+                        >
+                            <span className="min-w-0">{billToLine}</span>
+                            {!job.bill_to.missing && (
+                                <Pencil className="size-3.5 shrink-0" />
+                            )}
+                        </button>
+                    ) : (
+                        <p
+                            className="text-sm text-muted-foreground"
+                            data-test="job-bill-to"
+                        >
+                            {billToLine}
+                        </p>
+                    )}
+                    {job.bill_to.missing && (can.work || can.update) && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="w-full"
+                            onClick={() => setPayerOpen(true)}
+                            data-test="job-add-payer"
+                        >
+                            {t('jobs.payer.add')}
+                        </Button>
+                    )}
+                    <TogetherLine names={together} />
 
                     {reviewPrompt && (
                         <Button
@@ -1459,7 +1523,7 @@ export default function JobShow({
                                     className={cn(
                                         'min-h-11 font-semibold text-link underline-offset-4 hover:underline',
                                         technicians.length === 0 &&
-                                            'text-amber-700 dark:text-amber-400',
+                                            'text-amber-700',
                                     )}
                                     onClick={() => setPickerOpen(true)}
                                     data-test="job-technician-button"
@@ -1674,6 +1738,13 @@ export default function JobShow({
                                                 .join(' · ')}
                                         </span>
                                     </span>
+                                    <WhatsAppButton
+                                        phone={p.number}
+                                        name={
+                                            p.contact_name ??
+                                            job.customer.display_name
+                                        }
+                                    />
                                     <IconButton label={t('jobs.call')} asChild>
                                         <a href={telUrl(p.number)}>
                                             <Phone />
@@ -2343,9 +2414,17 @@ export default function JobShow({
                             : null
                     }
                     excludeVisitIds={job.visits.map((v) => v.id)}
-                    currentId={technicians[0]?.id ?? null}
-                    allowNone
-                    onPick={assign}
+                    currentIds={technicians.map((a) => a.id)}
+                    onSave={assign}
+                />
+            )}
+            {(can.work || can.update) && (
+                <PayerSheet
+                    saved={job.bill_to}
+                    siteAddress={property.full_address}
+                    open={payerOpen}
+                    onOpenChange={setPayerOpen}
+                    startWith={job.bill_to.missing ? 'landlord' : undefined}
                 />
             )}
             {can.update && (
@@ -2371,7 +2450,8 @@ export default function JobShow({
                             : null
                     }
                     today={today}
-                    technicianId={technicians[0]?.id ?? null}
+                    technicianIds={technicians.map((a) => a.id)}
+                    payer={job.bill_to}
                     technicians={
                         can.assign && !worksAlone ? assignableUsers : null
                     }

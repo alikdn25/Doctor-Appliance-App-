@@ -360,7 +360,7 @@ export default function NewCharge(props: Props) {
                                                     'flex size-7 shrink-0 items-center justify-center rounded-lg border-2',
                                                     on
                                                         ? 'border-primary bg-primary text-primary-foreground'
-                                                        : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-transparent',
+                                                        : 'border-slate-300 bg-white',
                                                 )}
                                             >
                                                 {on && (
@@ -490,7 +490,7 @@ export default function NewCharge(props: Props) {
                             <div className="mt-3 grid gap-2">
                                 {found && (
                                     <p
-                                        className="rounded-xl bg-green-50 p-2 text-sm text-green-900 dark:bg-green-950 dark:text-green-100"
+                                        className="rounded-xl bg-green-50 p-2 text-sm text-green-900"
                                         data-test="charge-customer-found"
                                     >
                                         {t('charges.new.found', {

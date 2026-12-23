@@ -392,6 +392,14 @@ class Company extends Model
     }
 
     /**
+     * More than one active person: the company cannot "work alone" (December 23 task).
+     */
+    public function hasTeam(): bool
+    {
+        return $this->exists && Membership::withoutCompanyScope()->where('company_id', $this->id)->where('is_active', true)->count() > 1;
+    }
+
+    /**
      * The person every visit goes to in "work alone" mode: the active Owner (the first one if there are several).
      */
     public function soloWorkerId(): ?int

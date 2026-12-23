@@ -226,7 +226,7 @@ test('a job booked on a day without a time is in the calendar strip, on Today an
     $job = inCompany($this->company, fn () => ServiceJob::sole());
     expect($job->planned_date->toDateString())->toBe($this->today);
 
-    $this->get(route('calendar', ['date' => $this->today]))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('calendar', ['view' => 'day', 'date' => $this->today]))->assertInertia(fn (Assert $page) => $page
         ->has("noTime.{$this->today}", 1)
         ->where("noTime.{$this->today}.0.id", $job->id)
         ->has('noDate', 0));
@@ -243,7 +243,7 @@ test('a job booked on a day without a time is in the calendar strip, on Today an
         ->where('noTime.0.customer', 'Nora Lee'));
 
     // Another day: not there.
-    $this->get(route('calendar', ['date' => CarbonImmutable::parse($this->today)->addDays(2)->toDateString()]))
+    $this->get(route('calendar', ['view' => 'day', 'date' => CarbonImmutable::parse($this->today)->addDays(2)->toDateString()]))
         ->assertInertia(fn (Assert $page) => $page->where('noTime', []));
 
     // In the counters of Not completed jobs and in the morning SMS.

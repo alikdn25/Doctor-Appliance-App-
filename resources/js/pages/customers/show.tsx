@@ -35,6 +35,7 @@ import type {
     CustomerSummary,
     HistoryRow,
 } from '@/components/customers/customer-history';
+import { PhoneLink, WhatsAppButton } from '@/components/jobs/contact-lines';
 import { PropertyDialog } from '@/components/customers/property-dialog';
 import { mapsUrl, telUrl } from '@/components/customers/types';
 import type { PropertyData } from '@/components/customers/types';
@@ -250,12 +251,14 @@ export default function CustomerShow({
                             className="flex flex-wrap items-center gap-2"
                         >
                             <Phone className="size-4 text-muted-foreground" />
-                            <a
-                                href={telUrl(p.number)}
-                                className="underline-offset-4 hover:underline"
-                            >
-                                {phoneText(p.number)}
-                            </a>
+                            <PhoneLink
+                                phone={p.number}
+                                name={p.contact_name ?? customer.display_name}
+                            />
+                            <WhatsAppButton
+                                phone={p.number}
+                                name={p.contact_name ?? customer.display_name}
+                            />
                             <span className="text-xs text-muted-foreground">
                                 {[p.contact_name, p.label_text]
                                     .filter(Boolean)
@@ -428,8 +431,20 @@ export default function CustomerShow({
                                 <User className="size-4 text-muted-foreground" />
                                 {t('properties.site_contact')}:{' '}
                                 {property.site_contact_name}
-                                {property.site_contact_phone &&
-                                    ` · ${phoneText(property.site_contact_phone)}`}
+                                {property.site_contact_phone && (
+                                    <>
+                                        {' · '}
+                                        <PhoneLink
+                                            phone={property.site_contact_phone}
+                                            name={property.site_contact_name}
+                                        />
+                                        <WhatsAppButton
+                                            phone={property.site_contact_phone}
+                                            name={property.site_contact_name}
+                                            className="inline-flex align-middle"
+                                        />
+                                    </>
+                                )}
                             </p>
                         )}
 

@@ -36,7 +36,15 @@ class ServiceJobPolicy
     }
 
     /**
-     * The dispatch calendar (office).
+     * The calendar: the office sees everyone, a technician only their own schedule (December 23 task).
+     */
+    public function viewCalendar(User $user): bool
+    {
+        return $this->isFieldMember($user);
+    }
+
+    /**
+     * Planning everyone's work: moving and assigning (office).
      */
     public function dispatch(User $user): bool
     {

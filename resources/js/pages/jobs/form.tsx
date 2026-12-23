@@ -32,6 +32,20 @@ import {
     TenantFields,
     tenantOf,
 } from '@/components/jobs/tenant-fields';
+import {
+    billToFor,
+    billToForRole,
+    billToOfJob,
+    PayerFields,
+    RoleSwitch,
+} from '@/components/jobs/payer-fields';
+import type {
+    CustomerRole,
+    JobBillTo,
+    SavedJobPayer,
+} from '@/components/jobs/payer-fields';
+import type { BillToCompany } from '@/components/billing/bill-to-block';
+import { Checkbox } from '@/components/ui/checkbox';
 import type { SavedTenant, TenantValue } from '@/components/jobs/tenant-fields';
 import { CustomerAvatar } from '@/components/customers/customer-avatar';
 import type { AvatarIcon } from '@/components/customers/customer-avatar';
@@ -65,6 +79,9 @@ type CustomerOption = {
     notes: string | null;
     phone: string | null;
     lead_source: string | null;
+    billing?: Parameters<typeof billToForRole>[3];
+    /** "Always bill {company} for this customer". */
+    bill_to?: BillToCompany | null;
     properties: {
         id: number;
         label: string | null;
@@ -129,6 +146,9 @@ type JobData = {
     previous_job_id: number | null;
     bring_items: BringItem[];
     parts: BookingPart[];
+    bill_to?: SavedJobPayer;
+    /** Null when the person may not change who goes. */
+    technician_ids?: number[] | null;
 };
 
 type FormData = {
@@ -145,6 +165,11 @@ type FormData = {
     notes: string;
     customer_id: number | null;
     property_id: number | null;
+    /** Who called and who pays, with the billing address (December 23 task). */
+    customer_role: CustomerRole;
+    bill_to: JobBillTo;
+    /** Everyone on the job (Edit job); a new job has them in its visit. */
+    technician_ids: number[];
     /** Tenant / On-site contact of the job's address (December 7 task). */
     occupant: TenantValue;
     /** Several appliances, each with its own problem; sent as `appliances`. */
@@ -232,6 +257,7 @@ export default function JobForm({
     const phoneText = usePhone();
     const { auth } = usePage().props;
     const tracksAppliances = auth.company?.tracks_appliances ?? true;
+    const country = auth.company?.country ?? 'US';
     const editing = job !== null;
     const [customer, setCustomer] = useState<CustomerOption | null>(
         initialCustomer,
@@ -261,6 +287,15 @@ export default function JobForm({
         notes: job?.notes ?? '',
         customer_id: initialCustomer?.id ?? null,
         property_id: job?.property_id ?? primaryPropertyId(initialCustomer),
+        customer_role: job?.bill_to?.role ?? 'owner',
+        bill_to: job
+            ? billToOfJob(job.bill_to, auth.company?.country ?? 'US')
+            : billToFor(
+                  initialCustomer,
+                  'owner',
+                  auth.company?.country ?? 'US',
+              ),
+        technician_ids: job?.technician_ids ?? [],
         occupant: tenantOf(
             initialCustomer?.properties.find(
                 (p) =>
@@ -564,6 +599,7 @@ export default function JobForm({
             appliances: unlinked(d.appliances),
             lead_source: d.lead_source || c.lead_source || '',
             new_customer_mode: false,
+            bill_to: billToFor(c, d.customer_role, country),
         }));
     };
 
@@ -575,8 +611,19 @@ export default function JobForm({
             property_id: null,
             occupant: noTenant,
             appliances: unlinked(d.appliances),
+            bill_to: billToFor(null, d.customer_role, country),
         }));
     };
+
+    // Another role: everything typed stays; only the default payer follows.
+    const setRole = (role: CustomerRole) =>
+        form.setData((d) => ({
+            ...d,
+            customer_role: role,
+            bill_to: customer?.bill_to
+                ? d.bill_to
+                : billToForRole(d.bill_to, role, country, customer?.billing),
+        }));
 
     const setCustomerEdit = (
         patch: Partial<NonNullable<FormData['customer_edit']>>,
@@ -626,6 +673,8 @@ export default function JobForm({
     );
 
     // A double tap fires twice before `processing` re-renders: the ref stops the second job.
+    const payerChanged = useRef(false);
+    const techniciansChanged = useRef(false);
     const sending = useRef(false);
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -646,8 +695,25 @@ export default function JobForm({
                     .filter((id): id is number => id !== null),
             );
 
+            const {
+                customer_role,
+                bill_to,
+                technician_ids,
+                occupant,
+                ...rest
+            } = d;
+
             return {
-                ...d,
+                ...rest,
+                // The tenant who calls is saved as the address's tenant from the customer itself.
+                ...(customer_role === 'tenant' ? {} : { occupant }),
+                // Edit job sends the payer and the people only when they were changed here.
+                ...(!job || payerChanged.current
+                    ? { customer_role, bill_to }
+                    : {}),
+                ...(job && techniciansChanged.current
+                    ? { technician_ids }
+                    : {}),
                 appliances: appliancesPayload(d.appliances).map((a) => {
                     if (a.appliance_id !== null) return a;
                     const known = atAddress.find(
@@ -707,6 +773,13 @@ export default function JobForm({
                     <h2 className="text-base font-medium">
                         {t('jobs.sections.customer')}
                     </h2>
+                    <RoleSwitch
+                        value={data.customer_role}
+                        onChange={(role) => {
+                            payerChanged.current = true;
+                            setRole(role);
+                        }}
+                    />
 
                     {customer && data.customer_edit ? (
                         <div className="space-y-3">
@@ -965,8 +1038,8 @@ export default function JobForm({
                                 </Alert>
                             )}
 
-                            <h3 className="text-sm font-medium">
-                                {t('customers.sections.property')}
+                            <h3 className="text-sm font-semibold">
+                                {t('jobs.payer.job_site')}
                             </h3>
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <FormField
@@ -1131,7 +1204,7 @@ export default function JobForm({
                     {customer && (
                         <FormField
                             id="property_id"
-                            label={t('jobs.fields.property')}
+                            label={t('jobs.payer.job_site')}
                             error={errors.property_id}
                         >
                             <NativeSelect
@@ -1178,22 +1251,6 @@ export default function JobForm({
                             </NativeSelect>
                         </FormField>
                     )}
-
-                    {/* Tenant / On-site contact under the address: the address's tenant, filled in by itself. */}
-                    <div className="flex flex-col" data-test="job-form-tenant">
-                        <TenantFields
-                            id="job-tenant"
-                            value={data.occupant}
-                            onChange={(patch) =>
-                                form.setData('occupant', {
-                                    ...data.occupant,
-                                    ...patch,
-                                })
-                            }
-                            errors={errors}
-                            country={auth.company?.country ?? 'US'}
-                        />
-                    </div>
 
                     {/* The address can be added or corrected here (e.g. a booking taken without one). */}
                     {customer &&
@@ -1273,7 +1330,96 @@ export default function JobForm({
                                 )}
                             </div>
                         )}
+
+                    {/* "Bill to" right under the job site address, then "Billing address". */}
+                    <PayerFields
+                        id="job"
+                        role={data.customer_role}
+                        value={data.bill_to}
+                        onChange={(bill_to) => {
+                            payerChanged.current = true;
+                            form.setData('bill_to', bill_to);
+                        }}
+                        siteAddress={
+                            property?.full_address ??
+                            data.new_customer.property.line1
+                        }
+                        customerBilling={customer?.billing}
+                        errors={errors}
+                    />
+
+                    {/* The tenant of the address, filled in by itself; a tenant who calls is that tenant already. */}
+                    {data.customer_role === 'owner' && (
+                        <div
+                            className="flex flex-col"
+                            data-test="job-form-tenant"
+                        >
+                            <TenantFields
+                                id="job-tenant"
+                                value={data.occupant}
+                                onChange={(patch) =>
+                                    form.setData('occupant', {
+                                        ...data.occupant,
+                                        ...patch,
+                                    })
+                                }
+                                errors={errors}
+                                country={country}
+                            />
+                        </div>
+                    )}
                 </section>
+
+                {/* Edit job: everyone who goes, with ticks (a new job has them with its time below). */}
+                {editing &&
+                    job?.technician_ids != null &&
+                    !auth.company?.works_alone && (
+                        <fieldset
+                            className="space-y-2 rounded-lg border p-4"
+                            data-test="job-form-technicians"
+                        >
+                            <legend className="sr-only">
+                                {t('jobs.technicians')}
+                            </legend>
+                            <h2 className="text-base font-medium">
+                                {t('jobs.technicians')}
+                            </h2>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                {assignableUsers.map((u) => (
+                                    <label
+                                        key={u.id}
+                                        className="flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-sm"
+                                    >
+                                        <Checkbox
+                                            checked={data.technician_ids.includes(
+                                                u.id,
+                                            )}
+                                            onCheckedChange={(c) => {
+                                                techniciansChanged.current = true;
+                                                form.setData(
+                                                    'technician_ids',
+                                                    c === true
+                                                        ? [
+                                                              ...data.technician_ids,
+                                                              u.id,
+                                                          ]
+                                                        : data.technician_ids.filter(
+                                                              (id) =>
+                                                                  id !== u.id,
+                                                          ),
+                                                );
+                                            }}
+                                        />
+                                        {u.name}
+                                    </label>
+                                ))}
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                                {t('jobs.technicians_hint')}
+                            </p>
+                            <InputError message={errors.technician_ids} />
+                        </fieldset>
+                    )}
 
                 {/* Appliances (appliance repair vertical only) */}
                 {tracksAppliances && (customer || data.new_customer_mode) && (
@@ -1414,7 +1560,7 @@ export default function JobForm({
                                             <span
                                                 className={
                                                     line.active
-                                                        ? 'shrink-0 text-emerald-700 dark:text-emerald-400'
+                                                        ? 'shrink-0 text-emerald-700'
                                                         : 'shrink-0 text-muted-foreground'
                                                 }
                                             >

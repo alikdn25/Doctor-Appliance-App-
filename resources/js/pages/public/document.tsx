@@ -595,7 +595,7 @@ function FullDocument({
                     {doc.kind === 'invoice' &&
                         doc.status !== 'void' &&
                         !due && (
-                            <p className="rounded-md bg-green-50 p-3 text-sm text-green-800 dark:bg-green-950 dark:text-green-200">
+                            <p className="rounded-md bg-green-50 p-3 text-sm text-green-800">
                                 {t('documents.public.paid')}
                             </p>
                         )}
@@ -757,7 +757,7 @@ function EstimateStatus({
 
     if (status === 'revised') {
         return (
-            <div className="space-y-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+            <div className="space-y-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
                 <p>{t('estimates.online.revised')}</p>
                 {actions.latest_url && (
                     <a
@@ -781,7 +781,7 @@ function EstimateStatus({
 
     if (status === 'approved') {
         return (
-            <div className="space-y-2 rounded-md bg-green-50 p-3 text-sm text-green-900 dark:bg-green-950 dark:text-green-100">
+            <div className="space-y-2 rounded-md bg-green-50 p-3 text-sm text-green-900">
                 <p className="flex items-center gap-2 font-medium">
                     <CheckCircle2 className="size-4" />
                     {t('estimates.online.approved_notice', {
@@ -809,7 +809,7 @@ function EstimateStatus({
 
     if (approval.expired && !actions.can_approve) {
         return (
-            <p className="flex items-start gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+            <p className="flex items-start gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                 {t('estimates.online.expired', { date: validUntil ?? '' })}
             </p>

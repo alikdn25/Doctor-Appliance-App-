@@ -1248,7 +1248,7 @@ export default function CompanySettingsPage({
                                     </p>
                                     {provider.connected ? (
                                         <>
-                                            <p className="flex items-center gap-1 text-green-700 dark:text-green-400">
+                                            <p className="flex items-center gap-1 text-green-700">
                                                 <CheckCircle2 className="size-4" />
                                                 {t(
                                                     'payments.connect.connected_as',

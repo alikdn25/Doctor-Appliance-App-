@@ -52,7 +52,7 @@ test('the day view shows lanes per person and the day\'s visits in local time', 
     $visit = visitAt('2030-06-12 09:00', 120, [test()->tech]);
     visitAt('2030-06-13 09:00', 120, [test()->tech]);
 
-    $this->get(route('calendar'))
+    $this->get(route('calendar', ['view' => 'day']))
         ->assertInertia(fn (Assert $page) => $page
             ->component('calendar/index')
             ->where('view', 'day')
@@ -60,11 +60,11 @@ test('the day view shows lanes per person and the day\'s visits in local time', 
             ->where('days', ['2030-06-12'])
             ->where('previous', '2030-06-11')
             ->where('next', '2030-06-13')
-            // People with work that day first, then the others who go on calls, then Unassigned (§9.2).
+            // Me first, then the others who go on calls by name, then Unassigned (December 23 task).
             ->where('lanes', [
-                ['id' => $this->tech->id, 'name' => 'Tom Tech', 'inactive' => false],
-                ['id' => $this->owner->id, 'name' => 'Alex Owner', 'inactive' => false],
-                ['id' => null, 'name' => null, 'inactive' => false],
+                ['id' => $this->owner->id, 'name' => 'Alex Owner', 'inactive' => false, 'me' => true],
+                ['id' => $this->tech->id, 'name' => 'Tom Tech', 'inactive' => false, 'me' => false],
+                ['id' => null, 'name' => null, 'inactive' => false, 'me' => false],
             ])
             ->has('visits', 1)
             ->where('visits.0.id', $visit->id)
@@ -256,15 +256,23 @@ test('a person who left the team keeps a lane while they still have visits', fun
     DB::table('company_user')->where('user_id', $former->id)->update(['is_active' => false]);
 
     expect(collect(calendarProps()['lanes'])->firstWhere('id', $former->id))
-        ->toBe(['id' => $former->id, 'name' => 'Fred Former', 'inactive' => true]);
+        ->toBe(['id' => $former->id, 'name' => 'Fred Former', 'inactive' => true, 'me' => false]);
 });
 
-test('technicians have no calendar and cannot move visits', function () {
+test('technicians see only their own schedule and cannot move visits', function () {
     $visit = visitAt('2030-06-12 09:00', 120, [test()->tech]);
+    visitAt('2030-06-12 11:00', 60, [test()->owner]);
+    visitAt('2030-06-12 13:00', 60);
 
     $this->actingAs($this->tech);
 
-    $this->get(route('calendar'))->assertForbidden();
+    foreach (['day', 'week', 'map'] as $view) {
+        $this->get(route('calendar', ['view' => $view]))->assertInertia(fn (Assert $page) => $page
+            ->where('canDispatch', false)
+            ->where('lanes', [['id' => $this->tech->id, 'name' => 'Tom Tech', 'inactive' => false, 'me' => true]])
+            ->has('visits', 1)->where('visits.0.id', $visit->id)->where('visits.0.movable', false)
+            ->where('assignableUsers', [])->where('unscheduled', []));
+    }
     $this->put(route('visits.move', $visit), ['date' => '2030-06-13', 'start_time' => '09:00'])->assertForbidden();
 });
 
@@ -286,7 +294,7 @@ test('a brand-limited admin sees and moves only their brands\' visits', function
 
 test('an invalid date falls back to today', function () {
     expect(calendarProps(['date' => '2030-02-31'])['date'])->toBe('2030-06-12')
-        ->and(calendarProps(['date' => 'nonsense', 'view' => 'month'])['view'])->toBe('day');
+        ->and(calendarProps(['date' => 'nonsense', 'view' => 'month'])['view'])->toBe('week');
 });
 
 test('the map shows only the selected local day and retains addresses without coordinates', function () {
@@ -318,7 +326,7 @@ test('map coordinates respect brand and tenant permissions', function () {
     $this->actingAs($admin);
     expect(collect(calendarProps(['view' => 'map'])['visits'])->pluck('id')->all())->toBe([$mine->id]);
     $this->actingAs($this->tech);
-    $this->get(route('calendar', ['view' => 'map']))->assertForbidden();
+    expect(calendarProps(['view' => 'map'])['visits'])->toBe([]);
 });
 
 test('lanes are the people who go on calls; an office admin shows only with a job of their own', function () {
@@ -329,7 +337,7 @@ test('lanes are the people who go on calls; an office admin shows only with a jo
 
     visitAt('2030-06-12 13:00', 60, [$admin]);
 
-    expect($lanes())->toBe(['Olivia Office', 'Alex Owner', 'Tom Tech', null]);
+    expect($lanes())->toBe(['Alex Owner', 'Olivia Office', 'Tom Tech', null]);
 });
 
 test('booking from an empty calendar slot brings the time and the person', function () {

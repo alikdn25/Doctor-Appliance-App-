@@ -15,6 +15,7 @@ use App\Notifications\Alerts;
 use App\Notifications\AppAlert;
 use App\Support\Billing\Money;
 use App\Support\Billing\Warranties;
+use App\Support\Jobs\CrewNotifier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -114,7 +115,7 @@ class CloseJob
     {
         $this->validateReason(JobOutcome::Cancelled, $reason);
 
-        DB::transaction(function () use ($job, $reason, $note, $user) {
+        CrewNotifier::track($job, $user, fn () => DB::transaction(function () use ($job, $reason, $note, $user) {
             $job = ServiceJob::query()->lockForUpdate()->findOrFail($job->id);
 
             if ($job->status->isLocked() || $job->status === JobStatus::Cancelled) {
@@ -132,7 +133,7 @@ class CloseJob
             $this->record($job, JobOutcome::Cancelled, $reason, $note, $user);
             $this->changeStatus->handle($job, JobStatus::Cancelled, $user, null, $this->historyNote(JobOutcome::Cancelled, $reason, $note));
             $this->syncBilling->handle($job, $user);
-        });
+        }));
     }
 
     /**

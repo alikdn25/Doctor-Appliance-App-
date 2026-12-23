@@ -48,7 +48,7 @@ class MessageContext
         $context = self::for($job->customer, $job, $visit, $tech);
         $property = $job->property;
 
-        if ($property !== null && (filled($property->site_contact_phone) || filled($property->site_contact_email))) {
+        if ($property !== null && ! $job->bookedByTenant() && (filled($property->site_contact_phone) || filled($property->site_contact_email))) {
             $name = trim((string) $property->site_contact_name);
             $context['customer_name'] = $name;
             $context['customer_first_name'] = $name === '' ? '' : (string) strtok($name, ' ');

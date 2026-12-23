@@ -7,6 +7,7 @@ use App\Enums\VisitStatus;
 use App\Models\JobVisit;
 use App\Models\ServiceJob;
 use App\Models\User;
+use App\Support\Jobs\CrewNotifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -35,7 +36,7 @@ class SaveVisit
             $assigneeIds = [$solo];
         }
 
-        return DB::transaction(function () use ($job, $visit, $attributes, $assigneeIds, $user) {
+        return CrewNotifier::track($job, $user, fn () => DB::transaction(function () use ($job, $visit, $attributes, $assigneeIds, $user) {
             $creating = $visit === null;
 
             $visit ??= new JobVisit;
@@ -60,7 +61,7 @@ class SaveVisit
             }
 
             return $visit;
-        });
+        }));
     }
 
     /**
@@ -102,14 +103,14 @@ class SaveVisit
             throw ValidationException::withMessages(['visit' => __('jobs.errors.visit_started')]);
         }
 
-        DB::transaction(function () use ($visit, $user) {
-            $job = $visit->job;
+        $job = $visit->job;
+        CrewNotifier::track($job, $user, fn () => DB::transaction(function () use ($visit, $job, $user) {
             $visit->delete();
 
             if ($job->status === JobStatus::Scheduled
                 && ! $job->visits()->whereIn('status', VisitStatus::openValues())->exists()) {
                 $this->changeStatus->handle($job, JobStatus::New, $user);
             }
-        });
+        }));
     }
 }

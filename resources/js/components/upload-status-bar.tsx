@@ -26,7 +26,7 @@ export function UploadStatusBar() {
             className={
                 failed
                     ? 'flex items-center gap-2 bg-destructive/10 px-4 py-2 text-sm text-destructive'
-                    : 'flex items-center gap-2 bg-amber-100 px-4 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100'
+                    : 'flex items-center gap-2 bg-amber-100 px-4 py-2 text-sm text-amber-900'
             }
         >
             <CloudUpload className="size-4 shrink-0" />

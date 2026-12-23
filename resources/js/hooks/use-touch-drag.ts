@@ -30,7 +30,8 @@ const EDGE = 60;
  * drop zone. A quick swipe still scrolls the calendar as usual.
  *
  * Drop zones are elements with data-drop-date and data-drop-lane ("" for unassigned);
- * data-drop-mode="time" zones also need data-hour-start to turn the finger position into a time.
+ * data-drop-mode="time" zones also need data-hour-start to turn the finger position into a time (data-hour-px when the
+ * grid has its own height of an hour).
  */
 export function useTouchDrag<T>({
     hourPx,
@@ -59,7 +60,13 @@ export function useTouchDrag<T>({
                 return null;
             }
 
-            const { dropLane, dropDate, dropMode, hourStart } = el.dataset;
+            const {
+                dropLane,
+                dropDate,
+                dropMode,
+                hourStart,
+                hourPx: ownHourPx,
+            } = el.dataset;
             const lane = dropLane ? Number(dropLane) : null;
             let minutes: number | null = null;
 
@@ -67,7 +74,7 @@ export function useTouchDrag<T>({
                 const rect = el.getBoundingClientRect();
                 minutes =
                     Number(hourStart ?? 0) * 60 +
-                    ((y - rect.top) / hourPx) * 60;
+                    ((y - rect.top) / (Number(ownHourPx) || hourPx)) * 60;
             }
 
             return { lane, date: dropDate ?? '', minutes };

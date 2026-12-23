@@ -1,14 +1,13 @@
 import { usePage } from '@inertiajs/react';
 import { Navigation } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CalendarVisit, Lane } from '@/components/calendar/types';
+import type { CalendarVisit } from '@/components/calendar/types';
 import { isFinishedJob } from '@/components/jobs/types';
 import { cn } from '@/lib/utils';
 import { isDraftJob } from '@/lib/status';
 import { DraftChip } from '@/components/ui/status-badge';
-import { dayOrder, inLane, routeUrl } from '@/components/calendar/types';
+import { dayOrder, routeUrl } from '@/components/calendar/types';
 import { Button } from '@/components/ui/button';
-import { FilterChips } from '@/components/ui/filter-chips';
 import {
     googleMapsKeyRejected,
     loadGoogleMapsLibrary,
@@ -43,11 +42,12 @@ type MarkerLibrary = {
 /** Ordered visits, including addresses that cannot yet be placed on the map. */
 export function DayMap({
     visits,
-    lanes,
+    everyone,
     onOpen,
 }: {
+    /** The visits of the person chosen above the map, or everyone's (a job done together is one stop). */
     visits: CalendarVisit[];
-    lanes: Lane[];
+    everyone: boolean;
     onOpen: (visit: CalendarVisit) => void;
 }) {
     const t = useTrans();
@@ -56,24 +56,21 @@ export function DayMap({
     const key = auth.company?.google_maps_key;
     const mapId = auth.company?.google_maps_map_id ?? 'DEMO_MAP_ID';
     const element = useRef<HTMLDivElement>(null);
-    const [person, setPerson] = useState('all');
     const [state, setState] = useState<
         'loading' | 'ready' | 'unavailable' | 'rejected'
     >(googleMapsKeyRejected() ? 'rejected' : 'loading');
     useEffect(() => onGoogleMapsKeyRejected(() => setState('rejected')), []);
-    const stops = useMemo(() => {
-        const lane = lanes.find((item) => String(item.id) === person);
-        const shown = visits.filter(
-            (visit) => person === 'all' || (lane && inLane(visit, lane)),
-        );
-
-        // One person's day follows the order saved on the Map tab.
-        return person === 'all'
-            ? shown.sort(
-                  (a, b) => a.start_minutes - b.start_minutes || a.id - b.id,
-              )
-            : dayOrder(shown);
-    }, [visits, lanes, person]);
+    const stops = useMemo(
+        () =>
+            // One person's day follows the order saved on the Map tab.
+            everyone
+                ? [...visits].sort(
+                      (a, b) =>
+                          a.start_minutes - b.start_minutes || a.id - b.id,
+                  )
+                : dayOrder(visits),
+        [visits, everyone],
+    );
     const placed = stops.filter((visit) => visit.job.coordinates !== null);
     // Server configuration details are only for the platform admin who can fix them.
     const isAdmin = auth.user?.is_super_admin === true;
@@ -181,18 +178,6 @@ export function DayMap({
 
     return (
         <section className="da-card space-y-3 p-3">
-            <FilterChips
-                label={t('calendar.map_person')}
-                selected={[person]}
-                onChange={setPerson}
-                chips={[
-                    { value: 'all', label: t('calendar.all_people') },
-                    ...lanes.map((lane) => ({
-                        value: String(lane.id),
-                        label: lane.name ?? t('calendar.unassigned'),
-                    })),
-                ]}
-            />
             {stops.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                     {t('calendar.no_visits')}
@@ -258,12 +243,14 @@ export function DayMap({
                                             {visit.job.address}
                                         </span>
                                         <span className="block text-xs text-muted-foreground">
-                                            {visit.assignees
-                                                .map(
-                                                    (assignee) => assignee.name,
-                                                )
-                                                .join(', ') ||
-                                                t('calendar.unassigned')}
+                                            {visit.together
+                                                ? t('jobs.together', {
+                                                      names: visit.together.join(
+                                                          ', ',
+                                                      ),
+                                                  })
+                                                : (visit.assignees[0]?.name ??
+                                                  t('calendar.unassigned'))}
                                         </span>
                                         {!visit.job.coordinates && (
                                             <span className="text-xs text-muted-foreground">

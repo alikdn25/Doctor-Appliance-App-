@@ -6,6 +6,7 @@ use App\Enums\JobStatus;
 use App\Models\ServiceJob;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\Jobs\CrewNotifier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -41,7 +42,7 @@ class ReopenJob
             throw ValidationException::withMessages(['status' => __('jobs.reopen.not_closed')]);
         }
 
-        DB::transaction(function () use ($job, $visit, $day, $user) {
+        CrewNotifier::track($job, $user, fn () => DB::transaction(function () use ($job, $visit, $day, $user) {
             $from = $job->status;
             CloseJob::reopen($job);
             $job->forceFill(['reopened_at' => now(), 'planned_date' => $visit === null ? $day : null])->save();
@@ -53,6 +54,6 @@ class ReopenJob
             }
 
             $this->audit->record('job.reopened', $job, ['number' => $job->number, 'from' => $from->value]);
-        });
+        }));
     }
 }

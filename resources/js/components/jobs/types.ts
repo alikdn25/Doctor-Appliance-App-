@@ -1,4 +1,5 @@
 import type { AvatarIcon } from '@/components/customers/customer-avatar';
+import type { JobContact } from '@/components/jobs/contact-lines';
 
 export type JobRow = {
     id: number;
@@ -26,7 +27,11 @@ export type JobRow = {
         scheduled_end: string;
         strict_arrival: boolean;
         assignees: string[];
+        /** Everyone's names when several people go together. */
+        together?: string[] | null;
     } | null;
+    contacts?: JobContact[];
+    tenant?: { name: string | null; phone: string | null } | null;
     /** Invoiced so far, for people who see invoices. */
     total?: { amount: number; currency: string } | null;
     /** The day of a job without a time ("No time"). */
@@ -71,6 +76,7 @@ export type Visit = {
     assignees: { id: number; name: string }[];
     strict_arrival: boolean;
     is_mine: boolean;
+    together?: string[] | null;
 };
 
 export type Assignable = { id: number; name: string; role: string };

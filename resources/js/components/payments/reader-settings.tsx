@@ -154,7 +154,7 @@ export function SquareReaderSettings({
                 )}
                 {reconnect && (
                     <div
-                        className="grid gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                        className="grid gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900"
                         data-test="square-reconnect"
                     >
                         <p>{t('charges.settings.reconnect')}</p>

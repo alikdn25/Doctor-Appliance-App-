@@ -72,7 +72,7 @@ export default function BookingBot({
 
                 {newToken && (
                     <div
-                        className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm shadow-sm dark:bg-amber-950/30"
+                        className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm shadow-sm"
                         data-test="new-bot-token"
                     >
                         <p className="font-medium">

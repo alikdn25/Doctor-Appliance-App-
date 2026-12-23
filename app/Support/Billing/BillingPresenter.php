@@ -13,6 +13,7 @@ use App\Models\Payment;
 use App\Models\Service;
 use App\Models\ServiceJob;
 use App\Models\TaxRate;
+use App\Support\Jobs\JobPayer;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Messaging\SendTargets;
 use App\Support\Payments\ReceiptSender;
@@ -254,12 +255,14 @@ class BillingPresenter
             'billTo' => $state['bill_to'],
             'billToAlways' => $state['always'],
             'billToOptions' => BillTo::options(),
+            // Booked by a tenant and nobody chosen to pay yet: the form says so.
+            'billToMissing' => $state['bill_to'] === null && JobPayer::missing($job),
             'jobCustomer' => [
                 'id' => $customer?->id,
                 'name' => $customer?->display_name,
                 'phone' => $customer?->primaryPhone?->number,
                 'email' => $customer?->primaryEmail?->email,
-                'address' => $customer?->hasOwnBillingAddress() ? $customer->billingAddress() : $job->property?->fullAddress(),
+                'address' => JobPayer::address($customer, $job, $job->property),
             ],
         ];
     }

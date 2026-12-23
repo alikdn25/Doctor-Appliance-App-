@@ -5,7 +5,6 @@ namespace App\Support\Jobs;
 use App\Enums\JobStatus;
 use App\Enums\VisitStatus;
 use App\Models\Appliance;
-use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -58,7 +57,7 @@ class UnscheduledJobs
             ->whereNotNull('planned_date')
             ->where('planned_date', '>=', $from->toDateString())
             ->where('planned_date', '<', $to->toDateString())
-            ->with(['customer.primaryPhone', 'property', 'appliances', 'assignees'])
+            ->with(['customer.primaryPhone', 'billToCustomer.primaryPhone', 'property', 'appliances', 'assignees'])
             ->orderBy('planned_date')
             ->orderBy('id')
             ->limit(self::LIMIT)
@@ -83,7 +82,7 @@ class UnscheduledJobs
     public static function noDate(?User $user, bool $onlyOwn = false): Collection
     {
         return self::noDateQuery($user, $onlyOwn)
-            ->with(['customer.primaryPhone', 'property', 'appliances', 'assignees'])
+            ->with(['customer.primaryPhone', 'billToCustomer.primaryPhone', 'property', 'appliances', 'assignees'])
             ->orderBy('id')
             ->limit(self::LIMIT)
             ->get();
@@ -106,12 +105,13 @@ class UnscheduledJobs
             'customer' => $job->customer?->display_name,
             'customer_icon' => $job->customer?->avatarIcon() ?? 'neutral',
             'phone' => $job->customer?->primaryPhone?->number,
-            ...Property::cardFields($job->property),
+            ...JobPayer::cardFields($job),
             'appliances' => $job->appliances->map(fn (Appliance $a) => $a->label())->values()->all(),
             'appliance_types' => $job->appliances->map(fn (Appliance $a) => $a->typeName())->values()->all(),
             'picture' => JobPresenter::picture($job),
             'problem' => $job->description,
             'assignees' => $job->assignees->pluck('name')->values()->all(),
+            'together' => JobPresenter::together($job->assignees),
             'assignee_ids' => $job->assignees->pluck('id')->values()->all(),
         ];
     }

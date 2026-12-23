@@ -74,6 +74,13 @@ class Membership extends Model
                 $membership->shows_in_calendar = true;
             }
         });
+
+        // More than one active person: the company no longer works alone (December 23 task), whoever added them.
+        static::saved(function (Membership $membership) {
+            if ($membership->is_active && self::withoutCompanyScope()->where('company_id', $membership->company_id)->where('is_active', true)->count() > 1) {
+                Company::query()->whereKey($membership->company_id)->where('works_alone', true)->update(['works_alone' => false]);
+            }
+        });
     }
 
     /**

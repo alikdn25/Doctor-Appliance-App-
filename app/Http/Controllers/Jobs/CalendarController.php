@@ -14,6 +14,7 @@ use App\Models\Membership;
 use App\Models\ServiceJob;
 use App\Models\User;
 use App\Support\Jobs\DispatchConflicts;
+use App\Support\Jobs\JobPayer;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Jobs\UnscheduledJobs;
 use Carbon\CarbonImmutable;
@@ -31,12 +32,14 @@ class CalendarController extends Controller
 {
     public function __invoke(Request $request): Response
     {
-        Gate::authorize('dispatch', ServiceJob::class);
+        Gate::authorize('viewCalendar', ServiceJob::class);
 
         $user = $request->user();
+        // The office sees everyone; a technician only their own schedule (December 23 task).
+        $office = $user->can('dispatch', ServiceJob::class);
         $company = currentCompany();
         $timezone = $company->timezone;
-        $view = in_array($request->query('view'), ['day', 'week', 'map'], true) ? $request->query('view') : 'day';
+        $view = in_array($request->query('view'), ['day', 'week', 'map'], true) ? $request->query('view') : 'week';
         $today = CarbonImmutable::now($timezone)->startOfDay();
         $anchor = $this->date($request->query('date'), $timezone) ?? $today;
         $from = $view === 'week' ? $anchor->startOfWeek(CarbonImmutable::MONDAY) : $anchor;
@@ -49,7 +52,8 @@ class CalendarController extends Controller
             ->where('scheduled_start', '<', $to->utc())
             // Awaiting payment is off the schedule (owner's task of November 25).
             ->whereHas('job', fn ($q) => $q->visibleTo($user)->where('status', '!=', JobStatus::AwaitingPayment->value))
-            ->with(['assignees', 'job.customer', 'job.property', 'job.appliances'])
+            ->when(! $office, fn ($q) => $q->whereHas('assignees', fn ($a) => $a->where('users.id', $user->id)))
+            ->with(['assignees', 'job.customer.primaryPhone', 'job.billToCustomer.primaryPhone', 'job.property', 'job.appliances'])
             ->orderBy('scheduled_start')
             ->orderBy('id')
             ->get();
@@ -60,7 +64,17 @@ class CalendarController extends Controller
 
         // The same search as Jobs (owner's task of November 25): any job, every status, with or without a time,
         // deleted ones marked.
-        $search = trim((string) $request->query('search', ''));
+        $search = $office ? trim((string) $request->query('search', '')) : '';
+
+        // Jobs with a day but no time, and with neither (above today until they get a day).
+        $noTime = UnscheduledJobs::noTime($user, $from, $to, onlyOwn: ! $office);
+        $noDate = $today->greaterThanOrEqualTo($from) && $today->lessThan($to)
+            ? UnscheduledJobs::noDate($user, onlyOwn: ! $office)
+            : collect();
+        // Working alone there is no "Unassigned", unless something really has nobody.
+        $unassigned = ! $company->works_alone
+            || $visits->contains(fn (JobVisit $visit) => $visit->assignees->isEmpty())
+            || $noTime->concat($noDate)->contains(fn (ServiceJob $job) => $job->assignees->isEmpty());
 
         return Inertia::render('calendar/index', [
             'search' => $search,
@@ -75,29 +89,30 @@ class CalendarController extends Controller
             'next' => ($view === 'week' ? $anchor->addWeek() : $anchor->addDay())->format('Y-m-d'),
             'hours' => $this->hours($company, $from, $to, $visits, $timezone),
             'travelBuffer' => $company->travel_buffer_minutes,
-            'lanes' => $this->lanes($visits),
+            'lanes' => $office
+                ? $this->lanes($visits, $user, $unassigned)
+                : [['id' => $user->id, 'name' => $user->name, 'inactive' => false, 'me' => true]],
+            'canDispatch' => $office,
             // The red "now" line (§9.2): minutes since the company's midnight, on today's day view.
             'nowMinutes' => (int) $today->diffInMinutes(CarbonImmutable::now($timezone)),
             // Tasks ("+ → Task") of the shown days, in their own colour.
-            'tasks' => TaskController::between($user, $from, $to),
+            'tasks' => TaskController::between($user, $from, $to, onlyOwn: ! $office),
             'visits' => $visits->map(fn (JobVisit $visit) => [
                 ...$this->visit($visit, $timezone, $unread),
                 'conflict' => in_array($visit->id, $conflicts, true),
-                'movable' => $visit->status === VisitStatus::Scheduled
+                'movable' => $office && $visit->status === VisitStatus::Scheduled
                     && $visit->job->status->allowsVisitWork()
                     && ($brandIds === [] || in_array($visit->job->brand_id, $brandIds, true)),
             ])->values(),
-            'unscheduled' => $this->unscheduled($user),
+            'unscheduled' => $office ? $this->unscheduled($user) : [],
             // Jobs with a day but no time: a "No time" strip above the hours of their day (owner's task of November 25).
-            'noTime' => UnscheduledJobs::noTime($user, $from, $to)
+            'noTime' => $noTime
                 ->groupBy(fn (ServiceJob $job) => $job->planned_date->toDateString())
                 ->map(fn ($jobs) => $jobs->map(fn (ServiceJob $job) => UnscheduledJobs::card($job))->values())
                 ->all(),
             // Jobs with no day and no time: in the strip above today until they get a day.
-            'noDate' => $today->greaterThanOrEqualTo($from) && $today->lessThan($to)
-                ? UnscheduledJobs::noDate($user)->map(fn (ServiceJob $job) => UnscheduledJobs::card($job))->values()->all()
-                : [],
-            'assignableUsers' => Membership::query()->assignable()->with('user')->get()
+            'noDate' => $noDate->map(fn (ServiceJob $job) => UnscheduledJobs::card($job))->values()->all(),
+            'assignableUsers' => ! $office ? [] : Membership::query()->assignable()->with('user')->get()
                 ->filter(fn (Membership $m) => $m->user !== null)
                 ->sortBy(fn (Membership $m) => mb_strtolower($m->user->name))
                 ->map(fn (Membership $m) => ['id' => $m->user->id, 'name' => $m->user->name, 'role' => $m->role->label()])
@@ -134,8 +149,7 @@ class CalendarController extends Controller
                 'status_label' => $job->status->label(),
                 'job_type_label' => $job->job_type->label(),
                 'customer' => $job->customer?->display_name,
-                'address' => $job->property?->fullAddress(),
-                'nav_address' => $job->property?->hasAddress() ? $job->property->navAddress() : null,
+                ...JobPayer::cardFields($job),
                 'coordinates' => $job->property?->latitude !== null && $job->property?->longitude !== null
                     ? ['lat' => (float) $job->property->latitude, 'lng' => (float) $job->property->longitude]
                     : null,
@@ -150,39 +164,34 @@ class CalendarController extends Controller
     }
 
     /**
-     * Lanes (UX-REDESIGN §9.2): the people who go on calls ("Shows in calendar"), plus anyone else with a shown
-     * visit (so no visit disappears; marked inactive when they can no longer be assigned), plus "unassigned" last.
-     * People with work in the shown days come first.
+     * The people of the calendar (December 23 task): me first, then everyone who goes on calls ("Shows in calendar")
+     * and anyone else with a shown visit (so no visit disappears; marked inactive when they can no longer be assigned)
+     * by name, and "unassigned" last. The page shows a button for each and, in "All", a grid for those with work.
      *
      * @param  Collection<int, JobVisit>  $visits
-     * @return list<array{id: int|null, name: string|null, inactive: bool}>
+     * @return list<array{id: int|null, name: string|null, inactive: bool, me: bool}>
      */
-    private function lanes(Collection $visits): array
+    private function lanes(Collection $visits, User $me, bool $unassigned): array
     {
         $assignable = Membership::query()->assignable()->with('user')->get()
             ->filter(fn (Membership $m) => $m->user !== null);
         $onCalls = $assignable->where('shows_in_calendar', true)->map(fn (Membership $m) => $m->user);
         $busy = $visits->flatMap(fn (JobVisit $v) => $v->assignees)->unique('id');
 
-        $lanes = $onCalls
+        $lanes = collect([$me])
+            ->concat($onCalls)
             ->concat($busy->reject(fn (User $u) => $onCalls->contains('id', $u->id)))
             ->unique('id')
             ->map(fn (User $u) => [
                 'id' => $u->id,
                 'name' => $u->name,
-                'inactive' => ! $assignable->contains('user_id', $u->id),
-                'busy' => $busy->contains('id', $u->id),
+                'inactive' => $u->id !== $me->id && ! $assignable->contains('user_id', $u->id),
+                'me' => $u->id === $me->id,
             ])
-            ->sortBy(fn (array $lane) => [$lane['busy'] ? 0 : 1, mb_strtolower($lane['name'])])
-            ->map(fn (array $lane) => ['id' => $lane['id'], 'name' => $lane['name'], 'inactive' => $lane['inactive']])
+            ->sortBy(fn (array $lane) => [$lane['me'] ? 0 : 1, mb_strtolower($lane['name'])])
             ->values();
 
-        // Working alone there is nobody to leave a job to: no "Unassigned" lane unless a visit is in it.
-        if (currentCompany()->works_alone && $visits->every(fn (JobVisit $v) => $v->assignees->isNotEmpty())) {
-            return $lanes->all();
-        }
-
-        return $lanes->push(['id' => null, 'name' => null, 'inactive' => false])->all();
+        return $unassigned ? $lanes->push(['id' => null, 'name' => null, 'inactive' => false, 'me' => false])->all() : $lanes->all();
     }
 
     /**

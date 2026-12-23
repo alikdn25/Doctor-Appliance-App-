@@ -38,6 +38,7 @@ return [
         'team' => 'Team',
         'solo_hint' => 'Every job is yours: no technician to choose, no Transfer, no Team section.',
         'team_hint' => 'Jobs go to technicians: choose who goes, Transfer jobs, manage the Team.',
+        'has_team' => 'More than one person works here, so the company is a team. Deactivate the others in Team to work alone.',
         'saved_solo' => 'Solo: every job is yours.',
         'saved_team' => 'Team: technicians, Transfer and Team are on.',
     ],

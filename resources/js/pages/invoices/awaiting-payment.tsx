@@ -102,7 +102,7 @@ export default function AwaitingPayment({
                                                   )}
                                         </span>
                                     </div>
-                                    <span className="shrink-0 text-right font-semibold text-orange-700 tabular-nums dark:text-orange-300">
+                                    <span className="shrink-0 text-right font-semibold text-orange-700 tabular-nums">
                                         {row.balance}
                                     </span>
                                     <ChevronRight className="size-4 shrink-0 text-muted-foreground" />

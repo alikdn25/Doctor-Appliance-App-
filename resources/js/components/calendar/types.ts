@@ -1,3 +1,4 @@
+import type { JobContact } from '@/components/jobs/contact-lines';
 import type { Visit } from '@/components/jobs/types';
 
 export type CalendarVisit = Visit & {
@@ -23,6 +24,7 @@ export type CalendarVisit = Visit & {
         /** The first appliance's problem (December 18 task). */
         problem?: string | null;
         new_messages?: number;
+        contacts?: JobContact[];
         /** Booked by the customer from a self-booking link. */
         self_booked?: boolean;
     };
@@ -32,6 +34,8 @@ export type Lane = {
     id: number | null;
     name: string | null;
     inactive: boolean;
+    /** The person looking at the calendar. */
+    me?: boolean;
 };
 
 export type UnscheduledJob = {
@@ -45,6 +49,7 @@ export type UnscheduledJob = {
     appliances: string[];
     /** The day of a job without a time ("No time"); null for "No date". */
     planned_date?: string | null;
+    assignee_ids?: number[];
 };
 
 /** What is being dragged: an existing visit (from a lane) or a job waiting to be scheduled. */
@@ -63,6 +68,51 @@ export const inLane = (visit: CalendarVisit, lane: Lane) =>
     lane.id === null
         ? visit.assignee_ids.length === 0
         : visit.assignee_ids.includes(lane.id);
+
+/** Jobs without a time of a lane: the people kept on the job, or nobody. */
+export const jobInLane = (job: UnscheduledJob, lane: Lane) => {
+    const people = job.assignee_ids ?? [];
+
+    return lane.id === null ? people.length === 0 : people.includes(lane.id);
+};
+
+/**
+ * Visits of one person's day, side by side where they overlap: each gets its column and how many columns its group of
+ * overlapping visits has, so a visit alone keeps the whole width.
+ */
+export function sideBySide<
+    V extends { start_minutes: number; end_minutes: number },
+>(
+    visits: V[],
+    minMinutes = 0,
+    endOf: (visit: V) => number = (visit) => visit.end_minutes,
+): { visit: V; column: number; count: number }[] {
+    const placed: { visit: V; column: number; count: number }[] = [];
+    let group: typeof placed = [];
+    let ends: number[] = [];
+    const close = () => {
+        group.forEach((item) => (item.count = ends.length));
+        placed.push(...group);
+        group = [];
+        ends = [];
+    };
+
+    for (const visit of [...visits].sort(
+        (a, b) =>
+            a.start_minutes - b.start_minutes || a.end_minutes - b.end_minutes,
+    )) {
+        if (ends.length > 0 && Math.max(...ends) <= visit.start_minutes) {
+            close();
+        }
+        let column = ends.findIndex((end) => end <= visit.start_minutes);
+        if (column === -1) column = ends.push(0) - 1;
+        ends[column] = Math.max(endOf(visit), visit.start_minutes + minMinutes);
+        group.push({ visit, column, count: 1 });
+    }
+    close();
+
+    return placed;
+}
 
 /**
  * One person's day in order: by the window, with the visits put in order on the map ("Apply") in their saved order

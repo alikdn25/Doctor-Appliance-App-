@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import { ContactLines } from '@/components/jobs/contact-lines';
 import type { JobRow } from '@/components/jobs/types';
 import { useCompanyTime } from '@/lib/datetime';
 import { useTrans } from '@/lib/i18n';
@@ -6,12 +7,10 @@ import { cn } from '@/lib/utils';
 import { index, show } from '@/routes/jobs';
 
 const STATUS_CLASS: Record<string, string> = {
-    open: 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200',
-    completed:
-        'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200',
-    paid: 'bg-violet-100 text-violet-800 dark:bg-violet-500/20 dark:text-violet-200',
-    cancelled:
-        'bg-zinc-200 text-zinc-700 dark:bg-zinc-500/20 dark:text-zinc-300',
+    open: 'bg-sky-100 text-sky-800',
+    completed: 'bg-emerald-100 text-emerald-800',
+    paid: 'bg-violet-100 text-violet-800',
+    cancelled: 'bg-zinc-200 text-zinc-700',
 };
 
 /**
@@ -115,6 +114,12 @@ export function JobSearchResults({
                                     )}
                                 </div>
                             </Link>
+                            {(job.contacts?.length ?? 0) > 0 && (
+                                <ContactLines
+                                    contacts={job.contacts}
+                                    className="-mt-2 px-3 pb-1"
+                                />
+                            )}
                         </li>
                     );
                 })}

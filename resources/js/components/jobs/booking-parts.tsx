@@ -41,7 +41,7 @@ export function BookingParts({
     const statusChip =
         onNeedPartsChange === undefined ? null : needParts ? (
             <div
-                className="flex min-h-11 items-center gap-2 rounded-2xl bg-amber-100 px-3 text-sm font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
+                className="flex min-h-11 items-center gap-2 rounded-2xl bg-amber-100 px-3 text-sm font-semibold text-amber-900"
                 data-test="booking-need-parts"
             >
                 <Package className="size-5 shrink-0" />

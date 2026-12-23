@@ -148,6 +148,7 @@ export default function BillingForm({
     billTo = null,
     billToAlways = false,
     billToOptions = [],
+    billToMissing = false,
     jobCustomer = null,
     newCustomer = false,
 }: {
@@ -158,6 +159,7 @@ export default function BillingForm({
     billTo?: BillToCompany | null;
     billToAlways?: boolean;
     billToOptions?: BillToCompany[];
+    billToMissing?: boolean;
     jobCustomer?: JobCustomer | null;
     newCustomer?: boolean;
     taxRates: TaxOption[];
@@ -734,7 +736,7 @@ export default function BillingForm({
             >
                 {!document && existingInvoices.length > 0 && (
                     <p
-                        className="da-warning rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
+                        className="da-warning rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
                         role="status"
                         data-test="second-invoice"
                     >
@@ -756,7 +758,7 @@ export default function BillingForm({
                 )}
                 {fromEstimate && (
                     <p
-                        className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100"
+                        className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900"
                         role="status"
                         data-test="from-approved-estimate"
                     >
@@ -854,6 +856,16 @@ export default function BillingForm({
                     </section>
                 )}
 
+                {/* A tenant booked and nobody is chosen to pay yet (December 23 task). */}
+                {billToMissing && data.bill_to === null && (
+                    <p
+                        className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"
+                        data-test="bill-to-missing"
+                    >
+                        <b>{t('jobs.payer.missing')}.</b>{' '}
+                        {t('jobs.payer.missing_send')}
+                    </p>
+                )}
                 {/* "Bill to" above the lines (December 18 task). */}
                 <BillToBlock
                     value={data.bill_to}

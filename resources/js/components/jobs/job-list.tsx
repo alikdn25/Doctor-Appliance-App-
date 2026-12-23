@@ -40,6 +40,7 @@ export function JobList({ jobs, empty }: { jobs: JobRow[]; empty: string }) {
                                 : show(job.id)
                         }
                         assignees={job.visit?.assignees ?? []}
+                        together={job.visit?.together}
                         overdue={job.backlog_reason === 'overdue'}
                         time={
                             job.visit
@@ -76,7 +77,7 @@ export function JobList({ jobs, empty }: { jobs: JobRow[]; empty: string }) {
                                     )}
                                     {job.outcome_label &&
                                         job.outcome !== 'repaired' && (
-                                            <span className="text-amber-700 dark:text-amber-400">
+                                            <span className="text-amber-700">
                                                 {job.outcome_label}
                                             </span>
                                         )}

@@ -141,7 +141,7 @@ export default function Paid(props: Props) {
                     <p className="text-4xl font-bold" data-test="paid-amount">
                         {payment.amount}
                     </p>
-                    <p className="text-base font-semibold text-green-700 dark:text-green-400">
+                    <p className="text-base font-semibold text-green-700">
                         {t('charges.paid.title')} · {payment.method}
                     </p>
                     {payment.reference && (

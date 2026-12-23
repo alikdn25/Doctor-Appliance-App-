@@ -47,13 +47,13 @@ class BookingTextParser
                     effort: 'low',
                 )->json();
 
-                return ['source' => 'ai', 'fields' => $this->normalize($answer, $company, $text)];
+                return ['source' => 'ai', 'fields' => $this->normalize($answer, $company, $text, $user)];
             } catch (AiUnavailable $e) {
                 Log::warning('AI booking parser unavailable, using the basic parser', ['company' => $company->id, 'error' => $e->getMessage()]);
             }
         }
 
-        return ['source' => 'basic', 'fields' => $this->normalize($this->basic($text), $company, $text)];
+        return ['source' => 'basic', 'fields' => $this->normalize($this->basic($text), $company, $text, $user)];
     }
 
     /**
@@ -87,6 +87,8 @@ class BookingTextParser
             'appliance_type' => ['type' => 'string', 'enum' => [...array_map(fn (ApplianceType $t) => $t->value, ApplianceType::cases()), 'unknown']],
             'appliance_brand' => $text,
             'problem' => $text,
+            // Who called and who pays (December 23 task).
+            ...SpokenPayer::schema(),
         ];
 
         return [
@@ -99,6 +101,8 @@ class BookingTextParser
 
     private function instructions(Company $company): string
     {
+        $payer = str_replace("\n", "\n            ", SpokenPayer::rules());
+
         return <<<TEXT
             You fill in a booking form of an appliance repair company from a message the office pasted (an SMS, an email or call notes).
             The customer is the person or company who calls or writes and pays (for example a landlord or property manager). The
@@ -112,6 +116,7 @@ class BookingTextParser
             appliance_type is one of the listed values. If the appliance is not stated, return "unknown". problem is a short
             description of what is wrong, in the message's words. Use "" (an empty string) for anything not in the message; never
             invent details.
+            {$payer}
             TEXT;
     }
 
@@ -274,7 +279,7 @@ class BookingTextParser
      * @param  array<string, mixed>  $raw
      * @return array<string, mixed>
      */
-    private function normalize(array $raw, Company $company, string $text = ''): array
+    private function normalize(array $raw, Company $company, string $text = '', ?User $user = null): array
     {
         $string = fn ($value, int $max = 255) => is_string($value) && trim($value) !== '' ? mb_substr(trim($value), 0, $max) : null;
         $phone = fn ($value) => ($v = $string($value, 32)) !== null && PhoneNumber::isPossible($v, $company->country) ? PhoneNumber::normalize($v, $company->country) : null;
@@ -294,8 +299,13 @@ class BookingTextParser
             ];
         };
         $email = $string($raw['email'] ?? null);
+        // The payer's own address is the billing address of "Bill to".
+        if (blank($raw['bill_to_address']['line1'] ?? null) && is_array($raw['billing_address'] ?? null)) {
+            $raw['bill_to_address'] = $raw['billing_address'];
+        }
 
         return [
+            ...SpokenPayer::read($raw, $text, $company, $user),
             'first_name' => $string($raw['first_name'] ?? null, 100),
             'last_name' => $string($raw['last_name'] ?? null, 100),
             'company_name' => $string($raw['company_name'] ?? null),

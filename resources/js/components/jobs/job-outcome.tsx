@@ -36,8 +36,8 @@ export function OutcomeCard({
     const time = useCompanyTime();
     const tone =
         outcome === 'repaired'
-            ? 'border-emerald-600/40 bg-emerald-50 dark:bg-emerald-950'
-            : 'border-amber-600/40 bg-amber-50 dark:bg-amber-950';
+            ? 'border-emerald-600/40 bg-emerald-50'
+            : 'border-amber-600/40 bg-amber-50';
 
     return (
         <section className={`space-y-1 rounded-lg border p-3 text-sm ${tone}`}>

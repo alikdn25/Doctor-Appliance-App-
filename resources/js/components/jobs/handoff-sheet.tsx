@@ -2,6 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { Send, UserPlus, UserRoundCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { xsrfToken } from '@/lib/http';
 import { useTrans } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -50,12 +51,16 @@ export function HandoffSheet({
     } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    // "Hand over" (the job goes to the person) or "Go together" (they join, everyone on it stays).
+    const [mode, setMode] = useState<'hand_over' | 'together'>('hand_over');
     const [textTechnician, setTextTechnician] = useState(true);
     const [textCustomer, setTextCustomer] = useState(false);
 
     if (handoffOptions.length === 0 && !job.handed_to) return null;
 
     const picked = handoffOptions.find((option) => option.key === to);
+    // Somebody outside the app cannot be on the job here: it can only be handed over to them.
+    const together = mode === 'together' && !picked?.outside;
     const techHasPhone = Boolean(picked?.phone);
     const sendTechnician = textTechnician && techHasPhone;
     const sendCustomer = textCustomer && preview?.customer != null;
@@ -101,6 +106,7 @@ export function HandoffSheet({
     const close = () => {
         setOpen(false);
         setTo(null);
+        setMode('hand_over');
         setPreview(null);
         setError(null);
     };
@@ -161,6 +167,36 @@ export function HandoffSheet({
                                     </button>
                                 ))}
                             </div>
+                            {picked && !picked.outside && (
+                                <div className="space-y-1.5">
+                                    <SegmentedControl
+                                        label={t('handoff.title')}
+                                        className="flex w-full"
+                                        value={mode}
+                                        onChange={setMode}
+                                        options={[
+                                            {
+                                                value: 'hand_over',
+                                                label: t('handoff.hand_over'),
+                                            },
+                                            {
+                                                value: 'together',
+                                                label: t('handoff.together'),
+                                            },
+                                        ]}
+                                    />
+                                    <p
+                                        className="text-xs text-muted-foreground"
+                                        data-test="handoff-mode-hint"
+                                    >
+                                        {t(
+                                            together
+                                                ? 'handoff.together_hint'
+                                                : 'handoff.hand_over_hint',
+                                        )}
+                                    </p>
+                                </div>
+                            )}
                             {noOthers && auth.can?.manageTeam && (
                                 <Button
                                     variant="tertiary"
@@ -263,6 +299,9 @@ export function HandoffSheet({
                                         handoff.store(jobId).url,
                                         {
                                             to,
+                                            mode: together
+                                                ? 'together'
+                                                : 'hand_over',
                                             text_technician: sendTechnician,
                                             text_customer: sendCustomer,
                                         },

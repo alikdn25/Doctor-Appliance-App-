@@ -197,7 +197,7 @@ export default function QuickBooking() {
                 {error && (
                     <p
                         role="alert"
-                        className="rounded-2xl border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100"
+                        className="rounded-2xl border border-red-300 bg-red-50 p-3 text-sm text-red-900"
                         data-test="quick-booking-error"
                     >
                         {error}

@@ -1,5 +1,9 @@
 import { Mail, MessageSquare, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { router } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
+import type { PayerKind } from '@/components/jobs/payer-fields';
+import { PayerSheet } from '@/components/jobs/payer-sheet';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { useTrans } from '@/lib/i18n';
@@ -12,6 +16,8 @@ export type SendTargetsSetup = {
     phone: string | null;
     /** SMS from the company number is possible (Automatic mode and a phone). */
     sms: boolean;
+    /** A tenant booked and nobody is chosen to pay: asked first, nothing can be sent yet (December 23 task). */
+    payer_missing?: { url: string; tenant: string | null };
 };
 
 export type SendTargetsState = {
@@ -32,6 +38,9 @@ export function initialTargets(
     fallbackEmail = '',
 ): SendTargetsState {
     const s = setup ?? EMPTY;
+    if (s.payer_missing) {
+        return { checked: [], extra: '', email: false, sms: false };
+    }
     const checked = s.emails.filter((e) => e.checked).map((e) => e.email);
     const extra =
         s.emails.length === 0 && fallbackEmail.trim() !== ''
@@ -106,8 +115,24 @@ export function SendTargets({
                 ? [...value.checked, email]
                 : value.checked.filter((e) => e !== email),
         });
+    // Somebody was chosen to pay: the ticks start over with their emails and phone.
+    const missing = s.payer_missing ?? null;
+    const wasMissing = useRef(missing !== null);
+    useEffect(() => {
+        if (wasMissing.current && missing === null) {
+            onChange(initialTargets(setup));
+            setAdding((setup?.emails.length ?? 0) === 0);
+        }
+        wasMissing.current = missing !== null;
+        // Only when the answer changes.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [missing === null]);
     const emailError =
         errors.emails ?? errors.email ?? errors['emails.0'] ?? undefined;
+
+    if (missing) {
+        return <PayerQuestion missing={missing} />;
+    }
 
     return (
         <div className="min-w-0 space-y-3" data-test="send-targets">
@@ -240,6 +265,89 @@ export function SendTargets({
                     )}
                 </div>
             )}
+        </div>
+    );
+}
+
+/**
+ * "Who pays for this job?" before a document of a tenant's job is sent: Add landlord, Add company or Bill the tenant.
+ */
+export function PayerQuestion({
+    missing,
+}: {
+    missing: { url: string; tenant: string | null };
+}) {
+    const t = useTrans();
+    const [kind, setKind] = useState<PayerKind | null>(null);
+    const [busy, setBusy] = useState(false);
+
+    return (
+        <div
+            className="da-card min-w-0 space-y-3 p-4"
+            data-test="payer-question"
+        >
+            <div>
+                <p className="font-semibold">{t('jobs.payer.who_pays')}</p>
+                <p className="text-sm text-muted-foreground">
+                    {t('jobs.payer.who_pays_hint')}
+                </p>
+            </div>
+            <div className="grid gap-2">
+                <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setKind('landlord')}
+                    data-test="payer-add-landlord"
+                >
+                    {t('jobs.payer.add_landlord')}
+                </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setKind('company')}
+                    data-test="payer-add-company"
+                >
+                    {t('jobs.payer.add_company')}
+                </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    loading={busy}
+                    onClick={() => {
+                        setBusy(true);
+                        router.put(
+                            missing.url,
+                            { bill_to: { kind: 'tenant', same_as_site: true } },
+                            {
+                                preserveScroll: true,
+                                preserveState: true,
+                                onFinish: () => setBusy(false),
+                            },
+                        );
+                    }}
+                    data-test="payer-bill-tenant"
+                >
+                    {t('jobs.payer.bill_tenant')}
+                    {missing.tenant ? ` · ${missing.tenant}` : ''}
+                </Button>
+            </div>
+            <PayerSheet
+                saved={{
+                    role: 'tenant',
+                    missing: true,
+                    kind: null,
+                    name: null,
+                    address: null,
+                    same_as_site: true,
+                    always: false,
+                    payer: null,
+                    customer_billing: null,
+                    url: missing.url,
+                }}
+                startWith={kind ?? undefined}
+                open={kind !== null}
+                onOpenChange={(open) => !open && setKind(null)}
+            />
         </div>
     );
 }

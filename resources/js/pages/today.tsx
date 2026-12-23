@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import {
     Banknote,
     CalendarDays,
@@ -8,7 +8,8 @@ import {
     Package,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { TenantLine } from '@/components/jobs/tenant-fields';
+import { ContactLines, TogetherLine } from '@/components/jobs/contact-lines';
+import type { JobContact } from '@/components/jobs/contact-lines';
 import { ScreenHeader } from '@/components/screen-header';
 import { useCompanyTime } from '@/lib/datetime';
 import { useTrans } from '@/lib/i18n';
@@ -34,6 +35,8 @@ type UntimedJob = {
     access?: string | null;
     status_label: string;
     assignees: string[];
+    together?: string[] | null;
+    contacts?: JobContact[];
     problem: string | null;
 };
 
@@ -53,6 +56,8 @@ type Summary = {
         start: string;
         end: string;
         technicians: string[];
+        together?: string[] | null;
+        contacts?: JobContact[];
         status_label: string;
     }[];
     no_address: JobLine[];
@@ -102,7 +107,6 @@ function Block({
 export default function Today({ summary }: { summary: Summary }) {
     const t = useTrans();
     const time = useCompanyTime();
-    const country = usePage().props.auth.company?.country ?? 'US';
     const empty = (
         <p className="px-4 py-3 text-sm text-muted-foreground">
             {t('automation.today.nothing')}
@@ -132,14 +136,24 @@ export default function Today({ summary }: { summary: Summary }) {
 
     const noDate = summary.no_date ?? [];
     const noTime = summary.no_time ?? [];
+    // Under the address, outside the row's link: every phone (a tap calls) with its WhatsApp button.
+    const below = (job: {
+        contacts?: JobContact[];
+        together?: string[] | null;
+    }) => (
+        <div className="px-4 pb-1">
+            <ContactLines contacts={job.contacts} />
+            <TogetherLine names={job.together} className="pb-1" />
+        </div>
+    );
     const untimedRow = (job: UntimedJob, label: string) => (
         <li key={`untimed-${job.id}`}>
             <Link
                 href={showJob(job.id)}
-                className="flex min-h-14 items-start gap-3 px-4 py-2 hover:bg-muted/40"
+                className="flex min-h-14 items-start gap-3 px-4 pt-2 hover:bg-muted/40"
                 data-test="today-untimed-job"
             >
-                <span className="mt-0.5 shrink-0 rounded-full bg-amber-200 px-2 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-800 dark:text-amber-50">
+                <span className="mt-0.5 shrink-0 rounded-full bg-amber-200 px-2 py-0.5 text-xs font-bold text-amber-900">
                     {label}
                 </span>
                 <span className="min-w-0 flex-1 text-sm">
@@ -157,7 +171,7 @@ export default function Today({ summary }: { summary: Summary }) {
                             </b>
                         )}
                     </span>
-                    {job.assignees.length > 0 && (
+                    {!job.together && job.assignees.length > 0 && (
                         <span className="block text-xs text-muted-foreground">
                             {job.assignees.join(', ')}
                         </span>
@@ -167,6 +181,7 @@ export default function Today({ summary }: { summary: Summary }) {
                     {job.status_label}
                 </span>
             </Link>
+            {below(job)}
         </li>
     );
 
@@ -220,7 +235,7 @@ export default function Today({ summary }: { summary: Summary }) {
                                 <li key={`${job.id}-${i}`}>
                                     <Link
                                         href={showJob(job.id)}
-                                        className="flex min-h-14 items-start gap-3 px-4 py-2 hover:bg-muted/40"
+                                        className="flex min-h-14 items-start gap-3 px-4 pt-2 hover:bg-muted/40"
                                     >
                                         <span className="da-soft mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-bold">
                                             {i + 1}
@@ -246,17 +261,17 @@ export default function Today({ summary }: { summary: Summary }) {
                                                     </b>
                                                 )}
                                             </span>
-                                            <TenantLine
-                                                tenant={job.tenant}
-                                                country={country}
-                                            />
-                                            {job.technicians.length > 0 && (
-                                                <span className="block text-xs text-muted-foreground">
-                                                    {job.technicians.join(', ')}
-                                                </span>
-                                            )}
+                                            {!job.together &&
+                                                job.technicians.length > 0 && (
+                                                    <span className="block text-xs text-muted-foreground">
+                                                        {job.technicians.join(
+                                                            ', ',
+                                                        )}
+                                                    </span>
+                                                )}
                                         </span>
                                     </Link>
+                                    {below(job)}
                                 </li>
                             ))}
                         </ol>

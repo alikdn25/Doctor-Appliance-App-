@@ -52,14 +52,14 @@ export function NoTimeStrip({
                 onTouchStart={(e) => onTouchStart(e, job)}
                 onContextMenu={(e) => e.preventDefault()}
                 onClick={() => onOpen(job)}
-                className="da-raised block min-h-11 w-full cursor-grab rounded-xl border border-amber-300 bg-amber-50 p-2 text-left text-xs select-none [-webkit-touch-callout:none] hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950 dark:hover:bg-amber-900"
+                className="da-raised block min-h-11 w-full cursor-grab rounded-xl border border-amber-300 bg-amber-50 p-2 text-left text-xs select-none [-webkit-touch-callout:none] hover:bg-amber-100"
                 data-test="no-time-job"
             >
                 <span className="flex items-center justify-between gap-2">
                     <span className="min-w-0 truncate font-semibold">
                         #{job.number} {job.customer}
                     </span>
-                    <span className="shrink-0 rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-800 dark:text-amber-50">
+                    <span className="shrink-0 rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
                         {label}
                     </span>
                 </span>

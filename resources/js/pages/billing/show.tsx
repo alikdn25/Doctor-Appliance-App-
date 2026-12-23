@@ -511,7 +511,7 @@ export default function BillingShow({
                 <div className="min-w-0 space-y-4">
                     {delivery?.edited_after_send_at && send.canSend && (
                         <section
-                            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950 dark:text-amber-50"
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 text-amber-950"
                             data-test="document-resend"
                         >
                             <p className="text-sm font-semibold">
@@ -885,7 +885,7 @@ export default function BillingShow({
                     </section>
 
                     {doc.online_approval && (
-                        <section className="space-y-2 rounded-lg border border-green-600/40 bg-green-50 p-3 text-sm dark:bg-green-950">
+                        <section className="space-y-2 rounded-lg border border-green-600/40 bg-green-50 p-3 text-sm">
                             {doc.online_approval.signature ? (
                                 <img
                                     src={doc.online_approval.signature}
@@ -919,7 +919,7 @@ export default function BillingShow({
                         </section>
                     )}
                     {doc.revised_from && !delivery?.sent_at && (
-                        <p className="rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm dark:bg-amber-950">
+                        <p className="rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm">
                             {t('estimates.send_revision', {
                                 number: doc.revised_from,
                             })}

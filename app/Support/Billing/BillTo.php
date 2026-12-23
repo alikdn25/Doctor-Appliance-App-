@@ -28,7 +28,9 @@ class BillTo
     /**
      * The company as the form edits it; null for a residential customer (= the job's customer).
      *
-     * @return array{customer_id: int, company_name: string, manager: string, email: string, phone: string, billing: array<string, string>}|null
+     * "kind" says a landlord (a person) from a company: a landlord is a residential customer.
+     *
+     * @return array{customer_id: int, kind: string, company_name: string, manager: string, email: string, phone: string, billing: array<string, string>}|null
      */
     public static function payload(?Customer $customer): ?array
     {
@@ -41,8 +43,10 @@ class BillTo
 
         return [
             'customer_id' => $customer->id,
-            'company_name' => (string) ($customer->company_name ?: $customer->display_name),
-            'manager' => trim("{$customer->first_name} {$customer->last_name}"),
+            'kind' => in_array($customer->type, self::TYPES, true) ? 'company' : 'landlord',
+            'company_name' => $customer->hasName() ? (string) ($customer->company_name ?: $customer->display_name) : '',
+            // A landlord's name is the name itself.
+            'manager' => in_array($customer->type, self::TYPES, true) ? trim("{$customer->first_name} {$customer->last_name}") : '',
             'email' => (string) $customer->primaryEmail?->email,
             'phone' => PhoneNumber::display($customer->primaryPhone?->number, $country) ?: '',
             'billing' => collect(Customer::BILLING_FIELDS)
@@ -79,6 +83,13 @@ class BillTo
     public static function forNew(ServiceJob $job, ?Estimate $from = null): array
     {
         $customer = $job->customer()->withTrashed()->first();
+        // Chosen when the job was booked (December 23 task): the landlord, the company or the customer.
+        if ($job->bill_to_kind !== null && ($from === null || $from->customer_id === $job->customer_id)) {
+            $payer = in_array($job->bill_to_kind, ['landlord', 'company'], true) ? $job->billToCustomer : null;
+
+            return ['bill_to' => self::payload($payer), 'always' => $payer !== null && $customer?->bill_to_customer_id === $payer->id];
+        }
+
         $always = $customer?->bill_to_customer_id !== null ? Customer::query()->find($customer->bill_to_customer_id) : null;
         $company = $from !== null && $from->customer_id !== $job->customer_id
             ? Customer::query()->withTrashed()->find($from->customer_id)
@@ -121,7 +132,8 @@ class BillTo
                 return (int) $job->customer_id;
             }
 
-            $company ??= new Customer(['type' => CustomerType::PropertyManager->value]);
+            $landlord = ($data['kind'] ?? 'company') === 'landlord';
+            $company ??= new Customer(['type' => ($landlord ? CustomerType::Residential : CustomerType::PropertyManager)->value]);
             self::fill($company, $data);
 
             $customer = $job->customer()->withTrashed()->first();
@@ -146,7 +158,8 @@ class BillTo
      */
     private static function hasContent(array $data): bool
     {
-        return isset($data['customer_id']) || filled($data['company_name'] ?? null) || filled($data['manager'] ?? null);
+        return isset($data['customer_id']) || filled($data['company_name'] ?? null) || filled($data['manager'] ?? null)
+            || filled($data['phone'] ?? null) || filled($data['email'] ?? null);
     }
 
     /**
@@ -157,15 +170,24 @@ class BillTo
     private static function fill(Customer $company, array $data): void
     {
         $country = currentCompany()->country;
-        $manager = preg_split('/\s+/u', trim((string) ($data['manager'] ?? '')), 2) ?: [];
+        $landlord = ($data['kind'] ?? 'company') === 'landlord' && ! in_array($company->type, self::TYPES, true);
+        $manager = preg_split('/\s+/u', trim((string) ($data[$landlord ? 'company_name' : 'manager'] ?? '')), 2) ?: [];
         $billing = is_array($data['billing'] ?? null) ? $data['billing'] : [];
 
-        if (! in_array($company->type, self::TYPES, true)) {
-            $company->type = CustomerType::PropertyManager;
+        if ($landlord) {
+            // A person: the one name field is their first and last name.
+            if (filled($manager[0] ?? null)) {
+                $company->first_name = $manager[0];
+                $company->last_name = filled($manager[1] ?? null) ? $manager[1] : null;
+            }
+        } else {
+            if (! in_array($company->type, self::TYPES, true)) {
+                $company->type = CustomerType::PropertyManager;
+            }
+            $company->company_name = filled($data['company_name'] ?? null) ? trim((string) $data['company_name']) : $company->company_name;
+            $company->first_name = filled($manager[0] ?? null) ? $manager[0] : null;
+            $company->last_name = filled($manager[1] ?? null) ? $manager[1] : null;
         }
-        $company->company_name = filled($data['company_name'] ?? null) ? trim((string) $data['company_name']) : $company->company_name;
-        $company->first_name = filled($manager[0] ?? null) ? $manager[0] : null;
-        $company->last_name = filled($manager[1] ?? null) ? $manager[1] : null;
         foreach (Customer::BILLING_FIELDS as $field) {
             if (array_key_exists($field, $billing)) {
                 $value = trim((string) $billing[$field]);

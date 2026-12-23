@@ -31,6 +31,7 @@ use App\Support\Audit\ActionSource;
 use App\Support\Billing\ChargeLines;
 use App\Support\Billing\Money;
 use App\Support\Billing\PublicDocument;
+use App\Support\Jobs\JobPayer;
 use App\Support\Locale\Currencies;
 use App\Support\Statistics\ApplianceGuess;
 use Carbon\CarbonImmutable;
@@ -250,6 +251,11 @@ class VoiceCloser
             ->where('status', '!=', InvoiceStatus::Void->value)->latest('id')->first();
         if ($invoice === null || $invoice->customer_id === null) {
             return ['type' => 'info', 'message' => $saved.' '.__('automation.voice_close.nothing_to_send')];
+        }
+
+        // A tenant booked and nobody is chosen to pay (December 23 task): nothing goes until somebody is.
+        if (JobPayer::missing($job)) {
+            return ['type' => 'error', 'message' => $saved.' '.__('jobs.payer.missing_send')];
         }
 
         $message = $this->text($invoice, $user);

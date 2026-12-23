@@ -22,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -70,7 +71,10 @@ class JobHandoffController extends Controller
         $request->validate([
             'text_technician' => ['sometimes', 'boolean'],
             'text_customer' => ['sometimes', 'boolean'],
+            // "Hand over" (the job goes to the person) or "Go together" (they join, whoever is on it stays).
+            'mode' => ['sometimes', Rule::in(['hand_over', 'together'])],
         ]);
+        $together = $request->input('mode') === 'together' && str_starts_with($who['key'], 'user:');
         $user = $request->user();
 
         // The job is handed over whatever is texted: no phone, no time or both switches off only skip the texts.
@@ -81,14 +85,17 @@ class JobHandoffController extends Controller
         $customer = $textCustomer ? $messenger->sms(MessageKind::Handoff, $job->customer, $job, $texts['customer'], $user) : null;
 
         if (str_starts_with($who['key'], 'user:')) {
-            $assign->assign($job, (int) substr($who['key'], 5), $user);
+            $id = (int) substr($who['key'], 5);
+            $together ? $assign->join($job, $id, $user) : $assign->assign($job, $id, $user);
         }
-        $job->forceFill(['handed_to' => $who['name'], 'handed_at' => now()])->save();
-        $audit->record('job.handed_off', $job, ['to' => $who['name'], 'text_technician' => $textTechnician, 'text_customer' => $textCustomer]);
+        if (! $together) {
+            $job->forceFill(['handed_to' => $who['name'], 'handed_at' => now()])->save();
+        }
+        $audit->record('job.handed_off', $job, ['to' => $who['name'], 'together' => $together, 'text_technician' => $textTechnician, 'text_customer' => $textCustomer]);
 
         $sent = collect([$tech, $customer])->filter();
         $blocked = $sent->filter(fn ($m) => $m->status === 'blocked')->map->status_reason->unique()->implode(' ');
-        $message = __('handoff.done', ['name' => $who['name']])
+        $message = __($together ? 'handoff.joined' : 'handoff.done', ['name' => $who['name']])
             .($sent->isNotEmpty() && $blocked === '' ? ' '.__('handoff.texts_sent') : '')
             .($blocked === '' ? '' : ' '.$blocked);
         Inertia::flash('toast', ['type' => $blocked === '' ? 'success' : 'warning', 'message' => $message]);

@@ -13,6 +13,7 @@ use App\Models\ReviewRequest;
 use App\Models\ReviewRequestSend;
 use App\Models\ServiceJob;
 use App\Models\User;
+use App\Support\Jobs\JobPayer;
 use App\Support\Mail\MailThread;
 use App\Support\Messaging\SendTargets;
 use App\Support\Reviews\ReviewText;
@@ -47,7 +48,7 @@ class ReviewRequests
             'url' => route('invoices.review-request', $invoice),
             'history' => self::history($job),
             'email' => $invoice->customer?->primaryEmail?->email ?? $invoice->customer?->emails()->value('email'),
-            'targets' => SendTargets::for($invoice->customer),
+            'targets' => SendTargets::for($invoice->customer, null, $job),
             'profiles' => $profiles->map(fn (GoogleProfile $p) => [
                 'id' => $p->id,
                 'label' => $p->label,
@@ -81,18 +82,20 @@ class ReviewRequests
     public function promptForJob(ServiceJob $job): array
     {
         $job->loadMissing(['customer.primaryEmail', 'brand']);
+        // The request goes to whoever pays for the job (December 23 task).
+        $payer = JobPayer::customer($job);
         $profiles = GoogleProfile::query()->orderBy('label')->get();
         $default = $job->brand?->google_profile_id;
 
         return [
             'url' => route('jobs.review-request', $job),
             'history' => self::history($job),
-            'email' => $job->customer?->primaryEmail?->email ?? $job->customer?->emails()->value('email'),
-            'targets' => SendTargets::for($job->customer),
+            'email' => $payer?->primaryEmail?->email ?? $payer?->emails()->value('email'),
+            'targets' => SendTargets::for($payer, null, $job),
             'profiles' => $profiles->map(fn (GoogleProfile $p) => [
                 'id' => $p->id,
                 'label' => $p->label,
-                'text' => self::text($job->customer, $job->brand?->name, $p),
+                'text' => self::text($payer, $job->brand?->name, $p),
                 'review_url' => $p->review_url,
             ])->values()->all(),
             'default_profile_id' => match (true) {

@@ -7,6 +7,7 @@ import {
     PackageCheck,
     Play,
     Search,
+    User,
     UserX,
     Mic,
     Plus,
@@ -76,7 +77,11 @@ type MyVisit = Visit & {
 type Tab = 'day' | 'completed';
 
 /** A job without a time (owner's task of November 25): it opens the job to set a time. */
-type UntimedJob = JobCardData & { id: number; assignees: string[] };
+type UntimedJob = JobCardData & {
+    id: number;
+    assignees: string[];
+    together?: string[] | null;
+};
 
 type Feed = 'all' | 'jobs' | 'todo';
 
@@ -221,7 +226,7 @@ export default function MyJobs({
     const [status, setStatus] = useState('');
     // "Not assigned" (office, team mode): one tap opens the technician choice.
     const canAssign =
-        (auth.can?.viewCalendar ?? false) && !auth.company?.works_alone;
+        (auth.can?.viewJobs ?? false) && !auth.company?.works_alone;
     const [assigning, setAssigning] = useState<MyVisit | null>(null);
     // A job booked without an address: Navigate and On my way open the address entry first.
     const [addressFor, setAddressFor] = useState<number | null>(null);
@@ -375,6 +380,7 @@ export default function MyJobs({
             accent={visit.id === next?.id}
             overdue={tab === 'day' && overdue(visit)}
             action={step(visit)}
+            together={visit.together}
             onAddAddress={
                 visit.can_work ? () => setAddressFor(visit.job.id) : undefined
             }
@@ -394,6 +400,25 @@ export default function MyJobs({
                             {t('automation.quick_edit.open')}
                         </Link>
                     )}
+                    {/* Who goes: one tap opens the choice, several people can go together (December 23 task). */}
+                    {visit.assignees.length > 0 &&
+                        canAssign &&
+                        tab === 'day' && (
+                            <button
+                                type="button"
+                                className="mx-3 mb-2 flex min-h-10 min-w-0 items-center gap-1.5 text-left text-sm font-semibold text-link underline-offset-4 hover:underline"
+                                onClick={() => setAssigning(visit)}
+                                data-test="card-technician"
+                            >
+                                <User className="size-4 shrink-0" />
+                                <span className="truncate">
+                                    {t('jobs.technician.label')}:{' '}
+                                    {visit.assignees
+                                        .map((a) => a.name)
+                                        .join(', ')}
+                                </span>
+                            </button>
+                        )}
                     {visit.assignees.length === 0 &&
                         !auth.company?.works_alone &&
                         (canAssign ? (
@@ -793,6 +818,7 @@ export default function MyJobs({
                                                 href={show(job.id)}
                                                 time={label}
                                                 assignees={job.assignees}
+                                                together={job.together}
                                             />
                                         ))}
                                     </ul>
@@ -885,12 +911,13 @@ export default function MyJobs({
                         end: assigning.end_time,
                     }}
                     excludeVisitIds={[assigning.id]}
-                    onPick={(userId) => {
+                    currentIds={assigning.assignees.map((a) => a.id)}
+                    onSave={(userIds) => {
                         const jobId = assigning.job.id;
                         setAssigning(null);
                         router.put(
                             technician(jobId).url,
-                            { user_id: userId },
+                            { user_ids: userIds },
                             { preserveScroll: true },
                         );
                     }}

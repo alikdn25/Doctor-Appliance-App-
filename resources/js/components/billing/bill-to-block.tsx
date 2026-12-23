@@ -24,6 +24,8 @@ import { usePhone } from '@/lib/phone';
 
 /** A company to bill (a property manager, strata, a commercial customer): sent as `bill_to`. */
 export type BillToCompany = {
+    /** A landlord (a person) or a company; a company when not said. */
+    kind?: 'landlord' | 'company';
     customer_id: number | null;
     company_name: string;
     manager: string;
@@ -89,6 +91,7 @@ export function BillToBlock({
     options,
     jobCustomer,
     errors = {},
+    companyOnly = false,
 }: {
     value: BillToCompany | null;
     onChange: (value: BillToCompany | null) => void;
@@ -98,6 +101,8 @@ export function BillToBlock({
     /** Null on a new invoice for a new customer (the customer is typed below). */
     jobCustomer: JobCustomer | null;
     errors?: Record<string, string | undefined>;
+    /** In a booking: only companies are offered, and the billing address is a field of its own below. */
+    companyOnly?: boolean;
 }) {
     const t = useTrans();
     const phoneText = usePhone();
@@ -130,11 +135,19 @@ export function BillToBlock({
         <section className="da-card space-y-3 p-4" data-test="bill-to">
             <div className="flex items-start gap-3">
                 <span className="da-soft flex size-10 shrink-0 items-center justify-center rounded-full [&_svg]:size-5">
-                    {value ? <Building2 /> : <User />}
+                    {value && value.kind !== 'landlord' ? (
+                        <Building2 />
+                    ) : (
+                        <User />
+                    )}
                 </span>
                 <div className="min-w-0 flex-1">
                     <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                        {t('billing.bill_to.title')}
+                        {t(
+                            companyOnly
+                                ? 'jobs.payer.company'
+                                : 'billing.bill_to.title',
+                        )}
                     </h2>
                     {value ? (
                         <p
@@ -183,7 +196,11 @@ export function BillToBlock({
                 <div className="grid gap-3" data-test="bill-to-fields">
                     <FormField
                         id="bill-to-company"
-                        label={t('billing.bill_to.company_name')}
+                        label={t(
+                            value.kind === 'landlord'
+                                ? 'jobs.payer.landlord_name'
+                                : 'billing.bill_to.company_name',
+                        )}
                         error={errors['bill_to.company_name']}
                     >
                         <Input
@@ -195,18 +212,22 @@ export function BillToBlock({
                             }
                         />
                     </FormField>
-                    <FormField
-                        id="bill-to-manager"
-                        label={t('billing.bill_to.manager')}
-                        error={errors['bill_to.manager']}
-                    >
-                        <Input
+                    {value.kind !== 'landlord' && (
+                        <FormField
                             id="bill-to-manager"
-                            value={value.manager}
-                            autoComplete="name"
-                            onChange={(e) => set({ manager: e.target.value })}
-                        />
-                    </FormField>
+                            label={t('billing.bill_to.manager')}
+                            error={errors['bill_to.manager']}
+                        >
+                            <Input
+                                id="bill-to-manager"
+                                value={value.manager}
+                                autoComplete="name"
+                                onChange={(e) =>
+                                    set({ manager: e.target.value })
+                                }
+                            />
+                        </FormField>
+                    )}
                     <div className="grid gap-3 sm:grid-cols-2">
                         <FormField
                             id="bill-to-email"
@@ -235,30 +256,33 @@ export function BillToBlock({
                             />
                         </FormField>
                     </div>
-                    <AddressEntry
-                        id="bill-to-address"
-                        label={t('billing.bill_to.billing_address')}
-                        value={toAddress(value.billing, country)}
-                        onChange={(patch) =>
-                            set({
-                                billing: {
-                                    ...value.billing,
-                                    ...Object.fromEntries(
-                                        Object.entries(patch).filter(([key]) =>
-                                            [
-                                                'line1',
-                                                'unit',
-                                                'city',
-                                                'region',
-                                                'postal_code',
-                                                'country',
-                                            ].includes(key),
+                    {!companyOnly && (
+                        <AddressEntry
+                            id="bill-to-address"
+                            label={t('billing.bill_to.billing_address')}
+                            value={toAddress(value.billing, country)}
+                            onChange={(patch) =>
+                                set({
+                                    billing: {
+                                        ...value.billing,
+                                        ...Object.fromEntries(
+                                            Object.entries(patch).filter(
+                                                ([key]) =>
+                                                    [
+                                                        'line1',
+                                                        'unit',
+                                                        'city',
+                                                        'region',
+                                                        'postal_code',
+                                                        'country',
+                                                    ].includes(key),
+                                            ),
                                         ),
-                                    ),
-                                },
-                            })
-                        }
-                    />
+                                    },
+                                })
+                            }
+                        />
+                    )}
                     {jobCustomer && (
                         <label className="flex min-h-11 items-center gap-3 text-sm">
                             <Checkbox
@@ -301,7 +325,7 @@ export function BillToBlock({
                         placeholder={t('billing.bill_to.search')}
                     />
                     <ul className="divide-y rounded-2xl border">
-                        {jobCustomer && (
+                        {jobCustomer && !companyOnly && (
                             <li>
                                 <button
                                     type="button"

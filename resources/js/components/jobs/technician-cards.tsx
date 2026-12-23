@@ -1,4 +1,4 @@
-import { Star, UserX } from 'lucide-react';
+import { Check, Star, UserX } from 'lucide-react';
 import { useInitials } from '@/hooks/use-initials';
 import { useTrans } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -18,7 +18,8 @@ export type TechnicianCard = {
 /**
  * Who goes (Book customer): one horizontal row of raised cards, avatar and name. "Me" comes first with a gold border
  * and a star, then the team by name, Unassigned last. A dot says free (green) or busy (red) in the chosen window; a
- * busy person can still be picked.
+ * busy person can still be picked. Every card is a tick: several people go on the job together (December 23 task);
+ * Unassigned clears them.
  */
 export function TechnicianCards({
     label,
@@ -28,27 +29,31 @@ export function TechnicianCards({
 }: {
     label: string;
     cards: TechnicianCard[];
-    value: number | null;
-    onChange: (id: number | null) => void;
+    /** Everyone who goes; none = Unassigned. */
+    value: number[];
+    onChange: (ids: number[]) => void;
 }) {
     const t = useTrans();
     const initials = useInitials();
 
     return (
         <div
-            role="radiogroup"
+            role="group"
             aria-label={label}
             className="-mx-4 flex snap-x [scrollbar-width:none] gap-2 overflow-x-auto px-4 pt-1.5 pb-2 [&::-webkit-scrollbar]:hidden"
             data-test="technician-cards"
         >
             {cards.map((card) => {
-                const chosen = value === card.id;
+                const chosen =
+                    card.id === null
+                        ? value.length === 0
+                        : value.includes(card.id);
 
                 return (
                     <button
                         key={card.id ?? 'none'}
                         type="button"
-                        role="radio"
+                        role="checkbox"
                         aria-checked={chosen}
                         title={card.hint}
                         data-test={
@@ -58,7 +63,15 @@ export function TechnicianCards({
                                   ? 'technician-unassigned'
                                   : 'technician-card'
                         }
-                        onClick={() => onChange(card.id)}
+                        onClick={() =>
+                            onChange(
+                                card.id === null
+                                    ? []
+                                    : chosen
+                                      ? value.filter((id) => id !== card.id)
+                                      : [...value, card.id],
+                            )
+                        }
                         className={cn(
                             'da-chip da-press relative flex w-20 shrink-0 snap-start flex-col items-center gap-1 rounded-2xl px-1.5 pt-2.5 pb-2 text-center',
                             card.me && 'ring-2 ring-amber-400',
@@ -79,7 +92,9 @@ export function TechnicianCards({
                                         : 'bg-primary/12 text-link',
                                 )}
                             >
-                                {card.id === null ? (
+                                {chosen && card.id !== null ? (
+                                    <Check className="size-5" />
+                                ) : card.id === null ? (
                                     <UserX className="size-5" />
                                 ) : (
                                     initials(card.name)

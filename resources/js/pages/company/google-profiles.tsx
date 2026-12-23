@@ -326,7 +326,7 @@ function ReviewImageCard({
                     {t('reviews.image.description')}
                 </p>
                 {!hasLink && (
-                    <p className="text-sm text-amber-700 dark:text-amber-400">
+                    <p className="text-sm text-amber-700">
                         {t('reviews.image.no_link')}
                     </p>
                 )}

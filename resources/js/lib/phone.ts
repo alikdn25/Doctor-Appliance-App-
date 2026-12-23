@@ -59,6 +59,34 @@ export function isPossiblePhone(value: string, country: string): boolean {
     return !!parsed && parsed.isPossible();
 }
 
+/**
+ * The number for a WhatsApp link (https://wa.me/{number}): international, digits only. A number without "+" is read in
+ * the company's country; ten digits elsewhere than such a country are a US or Canadian number (+1). Null when there is
+ * no number or it is not a whole one: no button then.
+ */
+export function whatsAppNumber(
+    value: string | null | undefined,
+    country: string,
+): string | null {
+    if (!value) {
+        return null;
+    }
+
+    const region = isSupportedCountry(country)
+        ? (country as CountryCode)
+        : 'US';
+    let parsed = parsePhoneNumberFromString(value, region);
+    if (
+        !parsed?.isPossible() &&
+        !value.trim().startsWith('+') &&
+        value.replace(/\D/g, '').length === 10
+    ) {
+        parsed = parsePhoneNumberFromString(value, 'US');
+    }
+
+    return parsed?.isPossible() ? parsed.number.replace(/\D/g, '') : null;
+}
+
 /** Formatter bound to the current company's country. */
 export function usePhone() {
     const { auth } = usePage().props;

@@ -68,6 +68,7 @@ use App\Http\Controllers\Jobs\JobMessageController;
 use App\Http\Controllers\Jobs\JobMessageFillController;
 use App\Http\Controllers\Jobs\JobNoteController;
 use App\Http\Controllers\Jobs\JobPartsController;
+use App\Http\Controllers\Jobs\JobPayerController;
 use App\Http\Controllers\Jobs\JobReopenController;
 use App\Http\Controllers\Jobs\JobReportController;
 use App\Http\Controllers\Jobs\JobReviewRequestController;
@@ -310,6 +311,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::put('jobs/{job}/address', JobAddressController::class)->name('jobs.address');
         Route::post('jobs/{job}/fill-from-message', JobMessageFillController::class)->middleware('throttle:30,1')->name('jobs.fill-from-message');
         Route::put('jobs/{job}/details', JobDetailsController::class)->name('jobs.details');
+        Route::put('jobs/{job}/payer', JobPayerController::class)->name('jobs.payer');
+        Route::get('bill-to-companies', [JobPayerController::class, 'companies'])->name('jobs.payer.companies');
         Route::put('jobs/{job}/statistics', JobStatsFieldsController::class)->name('jobs.statistics');
         // Voice (owner's task of November 18): quick edit of a booking, close by voice. Nothing saved without Save / Confirm.
         Route::post('jobs/{job}/quick-edit', [JobVoiceController::class, 'quickEdit'])->middleware('throttle:assistant')->name('jobs.quick-edit');

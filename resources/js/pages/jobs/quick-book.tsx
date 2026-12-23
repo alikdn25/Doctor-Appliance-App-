@@ -34,6 +34,18 @@ import {
     TenantFields,
     tenantOf,
 } from '@/components/jobs/tenant-fields';
+import {
+    billToFor,
+    billToForRole,
+    PayerFields,
+    RoleSwitch,
+    spokenBillTo,
+} from '@/components/jobs/payer-fields';
+import type {
+    CustomerRole,
+    SpokenBillTo,
+} from '@/components/jobs/payer-fields';
+import type { BillToCompany } from '@/components/billing/bill-to-block';
 import type { TechnicianCard } from '@/components/jobs/technician-cards';
 import { ScreenHeader } from '@/components/screen-header';
 import { ActionSheet } from '@/components/ui/action-sheet';
@@ -93,6 +105,8 @@ type CustomerChoice = {
     phone: string | null;
     email?: string | null;
     billing?: BillingParts | null;
+    /** "Always bill {company} for this customer". */
+    bill_to?: BillToCompany | null;
     notes: string | null;
     jobs_count?: number;
     properties: {
@@ -133,6 +147,9 @@ type Parsed = {
         appliance_type: string | null;
         appliance_brand: string | null;
         problem: string | null;
+        customer_role?: CustomerRole | null;
+        bill_to?: SpokenBillTo | null;
+        together_ids?: number[];
     };
 };
 
@@ -183,6 +200,10 @@ type QuickResult = {
             part_number: string | null;
             supplier: string | null;
         }[];
+        /** Who called, who pays, who goes together (server: SpokenPayer). */
+        customer_role?: CustomerRole | null;
+        bill_to?: SpokenBillTo | null;
+        together_ids?: number[];
         /** Fields the AI is not sure about (QuickBookingParser::FIELDS). */
         uncertain_fields: string[];
     };
@@ -191,12 +212,11 @@ type QuickResult = {
 };
 
 /** How a field filled by the AI is marked until the person checks the form. */
-const AI_FILLED =
-    'rounded-2xl bg-amber-50 p-2 ring-2 ring-amber-300 dark:bg-amber-950/40 dark:ring-amber-700';
+const AI_FILLED = 'rounded-2xl bg-amber-50 p-2 ring-2 ring-amber-300';
 
 /** A field the AI is not sure about: yellow, with a raised "Check" tab (its text comes from --check-label on the form). */
 const AI_UNSURE =
-    'relative rounded-2xl bg-yellow-100 p-2 ring-2 ring-yellow-400 dark:bg-yellow-950/50 dark:ring-yellow-600 after:pointer-events-none after:absolute after:-top-2.5 after:right-3 after:rounded-full after:bg-yellow-400 after:px-2 after:text-[11px] after:leading-5 after:font-semibold after:text-yellow-950 after:shadow-md after:content-(--check-label)';
+    'relative rounded-2xl bg-yellow-100 p-2 ring-2 ring-yellow-400 after:pointer-events-none after:absolute after:-top-2.5 after:right-3 after:rounded-full after:bg-yellow-400 after:px-2 after:text-[11px] after:leading-5 after:font-semibold after:text-yellow-950 after:shadow-md after:content-(--check-label)';
 
 /** The form key (what hl() marks) for each field name in uncertain_fields. */
 const UNSURE_KEYS: Record<string, string> = {
@@ -264,16 +284,6 @@ const initialPrimary = (customer: CustomerChoice | null) => {
 
     return usable.find((p) => p.is_primary) ?? usable[0];
 };
-
-/** The customer's own billing address, or empty (= the same as the primary address). */
-const billingOf = (customer: CustomerChoice | null, country: string) => ({
-    ...emptyAddress(customer?.billing?.country ?? country),
-    line1: customer?.billing?.line1 ?? '',
-    unit: customer?.billing?.unit ?? '',
-    city: customer?.billing?.city ?? '',
-    region: customer?.billing?.region ?? '',
-    postal_code: customer?.billing?.postal_code ?? '',
-});
 
 /** Customers found by phone or name, with [Use]. */
 function Matches({
@@ -469,8 +479,9 @@ export default function QuickBook({
         },
         // The tenant of the job address: saved with the address and filled in next time.
         occupant: occupantOf(initialPrimary(initialCustomer)),
-        // The payer's billing address (empty = the same as the job / primary address).
-        billing: billingOf(initialCustomer, country),
+        // Who called and who pays, with the billing address (December 23 task).
+        customer_role: 'owner' as CustomerRole,
+        bill_to: billToFor(initialCustomer, 'owner', country),
         // Address typed for a customer from the book who has none yet.
         new_property: emptyAddress(country),
         description: '',
@@ -500,7 +511,6 @@ export default function QuickBook({
     // "New address" for a customer from the book: typed in place and saved to the customer.
     const [newAddress, setNewAddress] = useState(false);
     const needsAddress = existing && (addresses.length === 0 || newAddress);
-    const occupantOn = data.occupant.enabled;
     const [calendarOpen, setCalendarOpen] = useState(false);
     const [pasteOpen, setPasteOpen] = useState(false);
     const [pasteText, setPasteText] = useState('');
@@ -511,6 +521,7 @@ export default function QuickBook({
     } | null>(null);
     const isToday = data.visit.date === today;
     const technicianId = data.visit.assignee_ids[0] ?? null;
+    const chosenKey = data.visit.assignee_ids.join(',');
 
     // "Now" (§25): from this minute until the technician's next job today, or one hour.
     const nowRange = (userId: number | null): Window => {
@@ -594,7 +605,7 @@ export default function QuickBook({
             customer_id: choice.id,
             property_id: property?.id ?? null,
             occupant: occupantOf(property),
-            billing: billingOf(choice, country),
+            bill_to: billToFor(choice, d.customer_role, country),
         }));
     };
     const pickProperty = (id: number) => {
@@ -614,13 +625,38 @@ export default function QuickBook({
             customer_id: null,
             property_id: null,
             occupant: occupantOf(undefined),
-            billing: emptyAddress(country),
+            bill_to: billToFor(null, d.customer_role, country),
         }));
     };
     const setOccupant = (changes: Partial<typeof data.occupant>) =>
         form.setData('occupant', { ...data.occupant, ...changes });
-    const setBilling = (changes: Partial<typeof data.billing>) =>
-        form.setData('billing', { ...data.billing, ...changes });
+    // Another role: the name, phone, email and everything typed stay; only the default payer follows.
+    const setRole = (role: CustomerRole) =>
+        form.setData((d) => ({
+            ...d,
+            customer_role: role,
+            bill_to: customer?.bill_to
+                ? d.bill_to
+                : billToForRole(d.bill_to, role, country, customer?.billing),
+        }));
+    // What the AI read about the caller and the payer, over the customer's own defaults.
+    const spoken = (
+        f: {
+            customer_role?: CustomerRole | null;
+            bill_to?: SpokenBillTo | null;
+            together_ids?: number[];
+        },
+        choice: CustomerChoice | null,
+    ) => {
+        const role = f.customer_role ?? 'owner';
+
+        return {
+            customer_role: role,
+            bill_to: f.bill_to
+                ? spokenBillTo(f.bill_to, country, choice?.billing)
+                : billToFor(choice, role, country),
+        };
+    };
 
     // "Paste from message": the server reads the text (the company's AI, or a basic reading) and the form is
     // filled for the person to check. A phone already in the book brings that customer.
@@ -638,7 +674,8 @@ export default function QuickBook({
                   }
                 : null;
         const jobAddress = address(f.job_address);
-        const billing = address(f.billing_address);
+        const payer = spoken(f, parsed.customer);
+        const together = f.together_ids ?? [];
         const occupant =
             f.occupant_name || f.occupant_phone || f.occupant_email
                 ? {
@@ -686,7 +723,11 @@ export default function QuickBook({
                     !property && jobAddress ? jobAddress : d.new_property,
                 description: f.problem ?? d.description,
                 occupant: occupant ?? occupantOf(property),
-                billing: billing ?? billingOf(choice, country),
+                ...payer,
+                visit:
+                    together.length > 0
+                        ? { ...d.visit, assignee_ids: together }
+                        : d.visit,
             }));
 
             return;
@@ -705,7 +746,11 @@ export default function QuickBook({
             },
             description: f.problem ?? d.description,
             occupant: occupant ?? d.occupant,
-            billing: billing ?? d.billing,
+            ...payer,
+            visit:
+                together.length > 0
+                    ? { ...d.visit, assignee_ids: together }
+                    : d.visit,
         }));
     };
     const readMessage = () => {
@@ -841,6 +886,17 @@ export default function QuickBook({
                   }
                 : null;
         if (tenant) filled.add('tenant');
+        if (f.bill_to) filled.add('bill_to');
+        if (f.customer_role) filled.add('role');
+        // "We go together with Alex": everybody named is ticked.
+        const together = f.together_ids ?? [];
+        if (together.length > 0) {
+            filled.add('technician');
+            form.setData((d) => ({
+                ...d,
+                visit: { ...d.visit, assignee_ids: together },
+            }));
+        }
         if (f.parts && f.parts.length > 0) {
             setParts(
                 f.parts.map((p) => ({
@@ -904,7 +960,7 @@ export default function QuickBook({
                 description: description || d.description,
                 notes: notes || d.notes,
                 occupant: tenant ?? occupantOf(property),
-                billing: billingOf(choice, country),
+                ...spoken(f, choice),
             }));
         } else {
             mark('phone', f.phone);
@@ -928,6 +984,7 @@ export default function QuickBook({
                 description: description || d.description,
                 notes: notes || d.notes,
                 occupant: tenant ?? d.occupant,
+                ...spoken(f, null),
             }));
         }
 
@@ -1074,6 +1131,12 @@ export default function QuickBook({
     const typedAddress = data.customer_id
         ? data.new_property
         : data.new_customer.property;
+    const siteAddress = data.property_id
+        ? customer?.properties.find((p) => p.id === data.property_id)
+              ?.full_address
+        : [typedAddress.line1, typedAddress.unit, typedAddress.city]
+              .filter(Boolean)
+              .join(', ');
     const nearbyQuery = data.property_id
         ? `property_id=${data.property_id}`
         : typedAddress.latitude && typedAddress.longitude
@@ -1113,13 +1176,15 @@ export default function QuickBook({
     const freeWindows = useMemo(() => {
         const options: { date: string; slot: Slot; label: string }[] = [];
         // For the chosen technician; Unassigned: free for anyone.
+        const chosen = chosenKey ? chosenKey.split(',').map(Number) : [];
         const people =
-            technicianId !== null
-                ? [technicianId]
-                : bookingTechnicians.map((p) => p.id);
+            chosen.length > 0 ? chosen : bookingTechnicians.map((p) => p.id);
+        // People going together must all be free.
+        const some = (test: (id: number) => boolean) =>
+            chosen.length > 0 ? people.every(test) : people.some(test);
         const free = (date: string, w: Window) =>
             people.length === 0 ||
-            people.some(
+            some(
                 (id) =>
                     !(busy[id] ?? []).some(
                         (b) =>
@@ -1173,7 +1238,7 @@ export default function QuickBook({
         busy,
         closedDays,
         nowTime,
-        technicianId,
+        chosenKey,
         today,
     ]);
 
@@ -1211,12 +1276,10 @@ export default function QuickBook({
             return { ...a, appliance_id: known.id };
         });
         setSaveMode(mode);
-        form.transform(({ new_property, billing, ...d }) => ({
+        form.transform(({ new_property, ...d }) => ({
             ...d,
             draft: booking && mode === 'draft',
             ...(needsAddress ? { new_property, property_id: null } : {}),
-            // The billing address goes with the switch: off = the job address is the customer's own.
-            ...(occupantOn ? { billing } : {}),
             // "No time" keeps the day: the job shows under No time on that day (owner's task of November 25).
             add_visit: booking,
             visit:
@@ -1407,7 +1470,7 @@ export default function QuickBook({
                 data-test="booking-form"
             >
                 {brands.length === 0 && (
-                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
                         <p>
                             {t(
                                 auth.can.manageCompany
@@ -1492,7 +1555,7 @@ export default function QuickBook({
                         )}
                         {quickInfo.address === 'unverified' && (
                             <p
-                                className="text-amber-700 dark:text-amber-300"
+                                className="text-amber-700"
                                 data-test="quick-booking-address-unverified"
                             >
                                 {t('jobs.quick_booking.address_unverified')}
@@ -1553,12 +1616,17 @@ export default function QuickBook({
                                 {t('jobs.quick.change')}
                             </Button>
                         </div>
+                        <RoleSwitch
+                            value={data.customer_role}
+                            onChange={setRole}
+                            className={hl('role')}
+                        />
                         <CustomerNotes notes={customer.notes} />
                         {addresses.length > 0 && (
-                            <Step title={t('jobs.quick.job_address')}>
+                            <Step title={t('jobs.payer.job_site')}>
                                 <div
                                     role="radiogroup"
-                                    aria-label={t('jobs.quick.job_address')}
+                                    aria-label={t('jobs.payer.job_site')}
                                     className="space-y-2"
                                     data-test="booking-properties"
                                 >
@@ -1610,7 +1678,7 @@ export default function QuickBook({
                             <div className={hl('address')}>
                                 <AddressEntry
                                     id="booking-address"
-                                    label={t('jobs.quick.job_address')}
+                                    label={t('jobs.payer.job_site')}
                                     value={data.new_property}
                                     errors={errors}
                                     errorPrefix="new_property."
@@ -1677,6 +1745,11 @@ export default function QuickBook({
                                 />
                             )}
                         </FormField>
+                        <RoleSwitch
+                            value={data.customer_role}
+                            onChange={setRole}
+                            className={hl('role')}
+                        />
                         <div className="grid grid-cols-2 gap-3">
                             <FormField
                                 id="booking-name"
@@ -1766,7 +1839,7 @@ export default function QuickBook({
                         <div className={hl('address')}>
                             <AddressEntry
                                 id="booking-address"
-                                label={t('jobs.quick.job_address')}
+                                label={t('jobs.payer.job_site')}
                                 value={data.new_customer.property}
                                 errors={errors}
                                 errorPrefix="new_customer.property."
@@ -1777,31 +1850,34 @@ export default function QuickBook({
                     </>
                 )}
 
-                {/* Tenant / On-site contact (December 7 task): under the job address, "+ Add tenant" opens it; open by
-                    itself when the address has a tenant. The customer above is the landlord: their billing address. */}
-                <section className="flex flex-col" data-test="booking-occupant">
-                    <TenantFields
-                        id="booking-occupant"
-                        value={data.occupant}
-                        onChange={setOccupant}
-                        errors={errors}
-                        country={country}
-                        highlight={hl('tenant')}
+                {/* "Bill to" right under the job site address, then "Billing address" (December 23 task). */}
+                <PayerFields
+                    id="booking"
+                    role={data.customer_role}
+                    value={data.bill_to}
+                    onChange={(bill_to) => form.setData('bill_to', bill_to)}
+                    siteAddress={siteAddress}
+                    customerBilling={customer?.billing}
+                    errors={errors}
+                    highlight={hl('bill_to')}
+                />
+
+                {/* An owner may name the tenant of the address; a tenant who calls is that tenant already. */}
+                {data.customer_role === 'owner' && (
+                    <section
+                        className="flex flex-col"
+                        data-test="booking-occupant"
                     >
-                        <AddressEntry
-                            id="booking-billing"
-                            label={t('jobs.quick.billing_address')}
-                            value={data.billing}
+                        <TenantFields
+                            id="booking-occupant"
+                            value={data.occupant}
+                            onChange={setOccupant}
                             errors={errors}
-                            errorPrefix="billing."
-                            optional
-                            onChange={setBilling}
+                            country={country}
+                            highlight={hl('tenant')}
                         />
-                        <p className="-mt-1 text-xs text-muted-foreground">
-                            {t('jobs.quick.billing_hint')}
-                        </p>
-                    </TenantFields>
-                </section>
+                    </section>
+                )}
 
                 {tracksAppliances && (
                     <Step
@@ -1847,15 +1923,17 @@ export default function QuickBook({
                 )}
 
                 {booking && showTechnicians && (
-                    <Step title={t('jobs.quick.technician')}>
+                    <Step
+                        title={t('jobs.quick.technician')}
+                        hint={t('jobs.technicians_hint')}
+                        className={hl('technician')}
+                    >
                         <TechnicianCards
                             label={t('jobs.quick.technician')}
                             cards={technicianCards}
-                            value={technicianId}
-                            onChange={(id) =>
-                                setVisit({
-                                    assignee_ids: id === null ? [] : [id],
-                                })
+                            value={data.visit.assignee_ids}
+                            onChange={(assignee_ids) =>
+                                setVisit({ assignee_ids })
                             }
                         />
                         <InputError message={assigneeError} />

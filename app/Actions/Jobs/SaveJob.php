@@ -14,6 +14,7 @@ use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\User;
 use App\Support\Jobs\JobAppliances;
+use App\Support\Jobs\JobPayer;
 use App\Support\Statistics\ApplianceGuess;
 use Illuminate\Support\Facades\DB;
 
@@ -42,6 +43,8 @@ class SaveJob
      * @param  array<string, string|null>|null  $billing  Billing address columns of the customer.
      * @param  bool  $draft  "Save as draft": the booking stays a draft until "Finish booking".
      * @param  list<array<string, mixed>>|null  $appliances  Appliances with their problems (JobAppliances); replaces the ids and new appliances.
+     * @param  string|null  $role  Who booked: "owner" (owner / landlord) or "tenant" (JobPayer).
+     * @param  array<string, mixed>|null  $billTo  Who pays (JobPayer).
      */
     public function create(
         ?Customer $customer,
@@ -57,8 +60,10 @@ class SaveJob
         ?array $billing = null,
         bool $draft = false,
         ?array $appliances = null,
+        ?string $role = null,
+        ?array $billTo = null,
     ): ServiceJob {
-        return DB::transaction(function () use ($customer, $attributes, $applianceIds, $newAppliances, $newCustomer, $visit, $user, $bringItems, $newProperty, $occupant, $billing, $draft, $appliances) {
+        return DB::transaction(function () use ($customer, $attributes, $applianceIds, $newAppliances, $newCustomer, $visit, $user, $bringItems, $newProperty, $occupant, $billing, $draft, $appliances, $role, $billTo) {
             if ($newCustomer !== null) {
                 $customer = $this->saveCustomer->handle(
                     null,
@@ -96,6 +101,7 @@ class SaveJob
             $job->created_by = $user->id;
             $job->status = $draft ? JobStatus::Draft : JobStatus::New;
             $job->save();
+            JobPayer::save($job, $role, $billTo);
 
             if ($appliances !== null) {
                 JobAppliances::sync($job, $appliances);

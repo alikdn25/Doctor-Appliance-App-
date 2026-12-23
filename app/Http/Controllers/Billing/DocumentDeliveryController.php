@@ -16,6 +16,7 @@ use App\Models\Invoice;
 use App\Models\ServiceJob;
 use App\Support\Billing\DocumentPdf;
 use App\Support\Billing\PublicDocument;
+use App\Support\Jobs\JobPayer;
 use App\Support\Messaging\SendTargets;
 use App\Support\Payments\ReceiptSender;
 use Illuminate\Http\JsonResponse;
@@ -74,6 +75,7 @@ class DocumentDeliveryController extends Controller
         abort_unless(currentCompany()->sms_mode === SmsMode::Automatic, 404);
 
         $document->loadMissing(['customer', 'job']);
+        JobPayer::required($document->job);
         $message = $messenger->sms(
             MessageKind::EstimateLink,
             $document->customer,
@@ -155,8 +157,9 @@ class DocumentDeliveryController extends Controller
      */
     private function receipts(Request $request, Collection $invoices, ReceiptSender $receipts): RedirectResponse
     {
-        $targets = SendTargets::read($request);
         $first = $invoices->first()->loadMissing(['customer', 'job']);
+        JobPayer::required($first->job);
+        $targets = SendTargets::read($request);
 
         $sms = SendTargets::deliver($targets, $first->customer, $first->job, MessageKind::Receipt,
             fn () => ReceiptSender::smsText($invoices),
@@ -183,6 +186,7 @@ class DocumentDeliveryController extends Controller
     private function send(Request $request, Estimate|Invoice $document, SendDocument $send): RedirectResponse
     {
         Gate::authorize('view', $document);
+        JobPayer::required($document->job);
 
         $request->validate(['message' => ['nullable', 'string', 'max:5000']], [], ['message' => __('documents.message')]);
         // The email needs its message; an SMS-only send has none.

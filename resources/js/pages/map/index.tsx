@@ -22,6 +22,8 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { ContactLines, TogetherLine } from '@/components/jobs/contact-lines';
+import type { JobContact } from '@/components/jobs/contact-lines';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useClock } from '@/lib/datetime';
 import {
@@ -57,6 +59,8 @@ export type MapStop = {
     end_time: string;
     assignees: { id: number; name: string }[];
     person_id: number | null;
+    contacts?: JobContact[];
+    together?: string[] | null;
     position: number;
 };
 
@@ -773,7 +777,8 @@ export default function MapPage({
                         )}
                         <ol className="space-y-2" data-test="map-list">
                             {shownOrder.map((stop) => (
-                                <li key={stop.id}>
+                                // A job done together is in the day of everyone who goes on it.
+                                <li key={`${stop.id}-${stop.person_id ?? ''}`}>
                                     <button
                                         type="button"
                                         className={cn(
@@ -810,6 +815,18 @@ export default function MapPage({
                                                 {!stop.coordinates &&
                                                     ` · ${t('map.not_on_map')}`}
                                             </span>
+                                            {stop.together && (
+                                                <span
+                                                    className="block text-xs font-semibold text-violet-800"
+                                                    data-test="together"
+                                                >
+                                                    {t('jobs.together', {
+                                                        names: stop.together.join(
+                                                            ', ',
+                                                        ),
+                                                    })}
+                                                </span>
+                                            )}
                                         </span>
                                         <StatusBadge
                                             status={stop.job_status}
@@ -851,6 +868,8 @@ export default function MapPage({
                                     {opened.address ?? t('map.not_on_map')}
                                 </SheetDescription>
                             </SheetHeader>
+                            <ContactLines contacts={opened.contacts} />
+                            <TogetherLine names={opened.together} />
                             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
                                 <dt className="text-muted-foreground">
                                     {t('map.window')}
