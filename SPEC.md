@@ -1288,6 +1288,36 @@ RU / EN, independent of the keyboard.**
   button beside each number opens an empty chat (`https://wa.me/{digits}`); the Android app opens the installed WhatsApp
   or WhatsApp Business, or says "WhatsApp is not installed on this phone". No button without a whole number.
 
+### 7.32 Technician's cabinet and payouts (owner's task of December 24)
+
+- **Share, %**: each technician has their own percent, 0–100 with decimals, set by the Owner only. It fills itself in on
+  every job of the technician at closing. Share = percent of the job's profit (invoices without taxes − the job's
+  costs). For one job the Owner types another percent or an amount until it is paid out. A new percent counts for jobs
+  closed after the change; "Apply to all unpaid jobs" (with a confirmation) gives it to every unpaid job, typed shares
+  too. The first percent also fills the unpaid jobs without a share. A job opened again loses the filled share and gets
+  the percent of its next closing. Without a percent the Owner sees "Set share".
+- **Shared job**: each technician has a share of the same profit; together over 100% is a warning, never a refusal.
+- **Review received** (Owner; a closed job, on the job page and in the technician's Jobs): date, bonus, note, all
+  optional; on a shared job who gets it and how much. The bonus is its own line of the payout, can change until paid
+  out and, after a payout, goes to the next one. The technician gets one push: "New review! +$20" or "New review!".
+- **My cabinet** (technician, view only; second in More, a card with the amount on Today; replaces My earnings): Ready to
+  be paid (shares + bonuses + money back for parts, for all unpaid time), Waiting for customer payment, "Need to close:
+  N" or "All done", statistics, My jobs (All, Waiting for customer, Ready, Paid out), Payout history. The server sends
+  the technician only their own share, bonuses and money back: no profit, costs, percent or other technicians.
+- **Need to close**: a job not closed after its day (Close job), finished without an invoice (Create invoice), an invoice
+  not sent (Send invoice) or without an amount (Add amount). Jobs waiting for parts, the customer or on hold are left
+  out, and so are jobs closed without a repair or charge.
+- **Statistics**: Records (best day, Monday–Sunday week and month: shares of jobs the customer paid, by the closing day,
+  without bonuses and money back; a new one is congratulated once), Reviews, Jobs done with medals (10, 25, 50, 100, 250,
+  500, 1000) and "7 more to 50", Total earned (shares and bonuses). A block without data is hidden. Never shown:
+  comparisons, drops, red, callbacks, ratings between technicians, missed goals.
+- **Technicians** (More, Owner only): the total to pay out and a card per technician; inside Overview (what the technician
+  sees, and Share, %), Jobs (money of every job; share and bonus) and Payouts (everything unpaid, a period is optional;
+  "Paid out" with ticked jobs, date, amount, method). A payout freezes its amounts; the same tap sent twice pays once.
+  Team → Payouts opens the same screen.
+- A share and the money back for parts are ready when the customer has paid and the job is closed (or its share was
+  typed); on a job closed without a charge the money back is ready at once. A bonus is ready at once.
+
 ## 8. Google review requests
 
 - A company can have **several Google profiles (locations)**, named by the company itself (e.g. Surrey, Burnaby).

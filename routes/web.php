@@ -88,7 +88,10 @@ use App\Http\Controllers\Onboarding\CompanyController as OnboardingCompanyContro
 use App\Http\Controllers\Parts\PartsController;
 use App\Http\Controllers\Parts\SupplierController;
 use App\Http\Controllers\PaymentWebhookController;
+use App\Http\Controllers\Payouts\MyCabinetController;
 use App\Http\Controllers\Payouts\PayoutController;
+use App\Http\Controllers\Payouts\ReviewReceivedController;
+use App\Http\Controllers\Payouts\TechnicianController;
 use App\Http\Controllers\PublicDocumentController;
 use App\Http\Controllers\PushActionController;
 use App\Http\Controllers\Reports\ReportController;
@@ -437,6 +440,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('invoices/{invoice}/receipt', [DocumentDeliveryController::class, 'sendReceipt'])->middleware('throttle:30,1')->name('invoices.receipt');
         Route::post('jobs/{job}/receipt', [DocumentDeliveryController::class, 'sendJobReceipt'])->middleware('throttle:30,1')->name('jobs.receipt');
         Route::post('jobs/{job}/review-request', JobReviewRequestController::class)->middleware('throttle:30,1')->name('jobs.review-request');
+        // "Review received" on a closed job, with an optional bonus for the technician (Owner only).
+        Route::put('jobs/{job}/review-received', [ReviewReceivedController::class, 'update'])->name('jobs.review-received');
+        Route::delete('jobs/{job}/review-received', [ReviewReceivedController::class, 'destroy'])->name('jobs.review-received.destroy');
         Route::post('invoices/{invoice}/review-request', InvoiceReviewRequestController::class)->middleware('throttle:30,1')->name('invoices.review-request');
         Route::post('jobs/{job}/sms', [JobMessageController::class, 'sms'])->middleware('throttle:30,1')->name('jobs.sms');
         Route::get('jobs/{job}/booking-confirmation', [BookingConfirmationController::class, 'show'])->name('jobs.booking-confirmation.show');
@@ -470,8 +476,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('shopping-list/clear-bought', [ShoppingListController::class, 'clearBought'])->name('shopping-list.clear-bought');
         Route::patch('shopping-list/{item}', [ShoppingListController::class, 'update'])->name('shopping-list.update');
         Route::delete('shopping-list/{item}', [ShoppingListController::class, 'destroy'])->name('shopping-list.destroy');
-        // A technician's share and payouts, view only (December 3 task).
-        Route::get('my-earnings', [PayoutController::class, 'earnings'])->name('earnings.index');
+        // My cabinet of a technician, view only (December 24 task); My earnings before it.
+        Route::get('my-cabinet', [MyCabinetController::class, 'show'])->name('cabinet.index');
+        Route::get('my-cabinet/need-to-close', [MyCabinetController::class, 'needToClose'])->name('cabinet.need-to-close');
+        Route::post('my-cabinet/records-seen', [MyCabinetController::class, 'recordsSeen'])->name('cabinet.records-seen');
+        Route::redirect('my-earnings', '/my-cabinet');
         Route::put('settings/menu-mode', MenuModeController::class)->name('menu-mode.update');
         Route::put('settings/dictation-language', DictationLanguageController::class)->name('dictation-language.update');
         Route::get('expenses-and-taxes', ExpensesHubController::class)->name('expenses-hub');
@@ -535,7 +544,12 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('team/{membership}/transfer-jobs', [MemberTransitionController::class, 'transfer'])->name('team.transfer-jobs');
             Route::post('team/{membership}/replace', [MemberTransitionController::class, 'replace'])->middleware('throttle:6,1')->name('team.replace');
             Route::delete('team/{membership}', [TeamController::class, 'destroy'])->name('team.destroy');
-            // Payouts of a technician (Owner only).
+            // The technicians' cabinets, shares and payouts (Owner only).
+            Route::get('technicians', [TechnicianController::class, 'index'])->name('technicians.index');
+            Route::get('technicians/{membership}', [TechnicianController::class, 'show'])->name('technicians.show');
+            Route::get('technicians/{membership}/need-to-close', [TechnicianController::class, 'needToClose'])->name('technicians.need-to-close');
+            Route::put('technicians/{membership}/percent', [TechnicianController::class, 'percent'])->name('technicians.percent');
+            Route::post('technicians/{membership}/percent/apply', [TechnicianController::class, 'applyPercent'])->name('technicians.percent.apply');
             Route::get('team/{membership}/payouts', [PayoutController::class, 'show'])->name('team.payouts');
             Route::put('team/{membership}/payouts/jobs/{job}', [PayoutController::class, 'share'])->name('team.payouts.share');
             Route::post('team/{membership}/payouts', [PayoutController::class, 'store'])->name('team.payouts.store');

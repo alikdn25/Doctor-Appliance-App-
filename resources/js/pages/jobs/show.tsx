@@ -78,6 +78,8 @@ import { NoAddressBadge } from '@/components/jobs/no-address-badge';
 import { PartCard } from '@/components/jobs/part-card';
 import type { PartItem, SupplierOption } from '@/components/parts/types';
 import { VoiceCloseSheet } from '@/components/jobs/voice-close-sheet';
+import { ReviewReceivedButton } from '@/components/cabinet/review-received';
+import type { ReviewReceived } from '@/components/cabinet/types';
 import { CloseJobSheet } from '@/components/jobs/close-job-sheet';
 import type { CloseSheetSetup } from '@/components/jobs/close-job-sheet';
 import type {
@@ -300,6 +302,8 @@ type Props = {
     possibleWarranty: PossibleWarranty;
     /** "Request review" on a closed job, any number of times (December 3 task). */
     reviewPrompt?: ReviewPrompt;
+    /** "Review received" with a bonus: the Owner, on a closed job. */
+    reviewReceived?: ReviewReceived | null;
     /** Invoices with money owed that this person may mark as paid. */
     payable: {
         id: number;
@@ -614,6 +618,7 @@ export default function JobShow({
     otherAddresses,
     possibleWarranty,
     reviewPrompt = null,
+    reviewReceived = null,
     suppliers = [],
 }: Props & { suppliers?: SupplierOption[] }) {
     const t = useTrans();
@@ -626,9 +631,18 @@ export default function JobShow({
     const time = useCompanyTime();
     const [statusOpen, setStatusOpen] = useState(false);
     const [reopenOpen, setReopenOpen] = useState(false);
-    const [closeOpen, setCloseOpen] = useState(false);
+    // "Close job" in Need to close opens the job with its closing window.
+    const closeNow =
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('close') === '1' &&
+        !job.outcome;
+    const [closeOpen, setCloseOpen] = useState(
+        closeNow && !closeSheet && can.close,
+    );
     // "Complete" and "⋯ → Close job" open one window (owner's task of November 26).
-    const [closeSheetOpen, setCloseSheetOpen] = useState(false);
+    const [closeSheetOpen, setCloseSheetOpen] = useState(
+        closeNow && !!closeSheet,
+    );
     const [confirmationOpen, setConfirmationOpen] = useState(false);
     const draft = isDraftJob(job.status);
     const [finishing, setFinishing] = useState(false);
@@ -1088,6 +1102,13 @@ export default function JobShow({
                         </span>
                     )}
                 </p>
+            )}
+            {reviewReceived && (
+                <ReviewReceivedButton
+                    jobId={job.id}
+                    review={reviewReceived}
+                    className="w-full"
+                />
             )}
             {/* Several invoices with money owed: Mark as paid for each (the bar takes the first). */}
             {payable.length > 1 &&

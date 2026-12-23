@@ -13,6 +13,7 @@ use App\Enums\VisitType;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\RecordsChanges;
 use App\Support\Jobs\JobPayer;
+use App\Support\Payouts\TechnicianPayouts;
 use App\Support\PhoneNumber;
 use App\Support\Statistics\ApplianceGuess;
 use Database\Factories\ServiceJobFactory;
@@ -142,6 +143,8 @@ class ServiceJob extends Model
         ];
     }
 
+    private const FINISHED = [JobStatus::Completed, JobStatus::Invoiced, JobStatus::AwaitingPayment, JobStatus::Paid];
+
     /** Days a deleted job can still be restored. */
     public const RESTORE_DAYS = 30;
 
@@ -178,6 +181,13 @@ class ServiceJob extends Model
 
             Customer::withoutCompanyScope()->where('company_id', $job->company_id)->whereKey($job->customer_id)->whereNull('lead_source')
                 ->update(['lead_source' => LeadSource::RepeatCustomer->value]);
+        });
+
+        // Closed: every technician of the job gets their share by their own percent; reopened: it goes away.
+        static::updated(function (ServiceJob $job) {
+            if ($job->wasChanged(['closed_at', 'status'])) {
+                TechnicianPayouts::syncClosed($job);
+            }
         });
 
         static::deleted(function (ServiceJob $job) {
@@ -248,6 +258,23 @@ class ServiceJob extends Model
         if ($this->isDirty(['appliance_category', 'appliance_brand'])) {
             $this->save();
         }
+    }
+
+    /** The work is over: closed, or completed / invoiced / awaiting payment / paid. */
+    public function isFinished(): bool
+    {
+        return $this->closed_at !== null || in_array($this->status, self::FINISHED, true);
+    }
+
+    /**
+     * Jobs whose work is over (isFinished), cancelled ones left out.
+     *
+     * @param  Builder<ServiceJob>  $query
+     */
+    public function scopeFinished(Builder $query): void
+    {
+        $query->where('service_jobs.status', '!=', JobStatus::Cancelled->value)
+            ->where(fn (Builder $q) => $q->whereNotNull('service_jobs.closed_at')->orWhereIn('service_jobs.status', self::FINISHED));
     }
 
     public function displayNumber(): string

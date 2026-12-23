@@ -13,6 +13,7 @@ import {
     Plus,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { ReadyToBePaidCard } from '@/components/cabinet/ready-card';
 import type { AvatarIcon } from '@/components/customers/customer-avatar';
 import { InboxHeaderButton } from '@/components/inbox-header-button';
 import { cardButton, JobCard } from '@/components/jobs/job-card';
@@ -116,6 +117,7 @@ export default function MyJobs({
     canTasks = false,
     noTime = [],
     noDate = [],
+    readyToBePaid = null,
     searchResults = null,
     searchTasks = [],
 }: {
@@ -127,6 +129,8 @@ export default function MyJobs({
     noTime?: UntimedJob[];
     /** Jobs with no day yet (today only, marked No date). */
     noDate?: UntimedJob[];
+    /** A technician's "Ready to be paid", on today's list only. */
+    readyToBePaid?: string | null;
     canTasks?: boolean;
     tasks?: TaskItem[];
     othersOnDay?: number;
@@ -580,6 +584,9 @@ export default function MyJobs({
 
                 {!searchResults && (
                     <>
+                        {readyToBePaid && (
+                            <ReadyToBePaidCard amount={readyToBePaid} />
+                        )}
                         {/* One row: [Day | Completed] and right next to it ‹ day › (plain text) and Today; no calendar icon. */}
                         <div
                             className="flex items-center gap-1"

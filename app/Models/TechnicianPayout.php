@@ -21,12 +21,13 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $period_start
  * @property Carbon|null $period_end
  * @property int|null $created_by
+ * @property string|null $request_key The same tap sent twice is saved once
  */
 class TechnicianPayout extends Model
 {
     use BelongsToCompany;
 
-    protected $fillable = ['user_id', 'paid_on', 'amount', 'currency', 'method', 'period_start', 'period_end', 'created_by'];
+    protected $fillable = ['user_id', 'paid_on', 'amount', 'currency', 'method', 'period_start', 'period_end', 'created_by', 'request_key'];
 
     protected function casts(): array
     {
@@ -37,6 +38,18 @@ class TechnicianPayout extends Model
     public function shares(): HasMany
     {
         return $this->hasMany(TechnicianPayoutShare::class);
+    }
+
+    /** @return HasMany<TechnicianReviewBonus, $this> */
+    public function bonuses(): HasMany
+    {
+        return $this->hasMany(TechnicianReviewBonus::class);
+    }
+
+    /** @return HasMany<BusinessExpense, $this> */
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(BusinessExpense::class)->withTrashed();
     }
 
     /** @return BelongsTo<User, $this> */

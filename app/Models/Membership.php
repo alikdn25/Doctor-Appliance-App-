@@ -26,6 +26,8 @@ use Illuminate\Support\Carbon;
  * @property string $morning_summary_time HH:MM, company time
  * @property Carbon|null $morning_summary_sent_on
  * @property Carbon|null $day_route_drafted_on
+ * @property string|null $payout_share_percent "Share, %" of a technician: Owner only, never sent to anybody else
+ * @property array<string, array{key: string, amount: int}>|null $payout_records Records already congratulated
  * @property-read User $user
  * @property-read Company $company
  */
@@ -44,6 +46,8 @@ class Membership extends Model
         'is_active' => true,
     ];
 
+    protected $hidden = ['payout_share_percent', 'payout_records'];
+
     /**
      * @return array<string, string>
      */
@@ -56,6 +60,7 @@ class Membership extends Model
             'morning_summary_enabled' => 'boolean',
             'morning_summary_sent_on' => 'date:Y-m-d',
             'day_route_drafted_on' => 'date:Y-m-d',
+            'payout_records' => 'array',
         ];
     }
 

@@ -148,7 +148,7 @@ test('payouts show the job to each of them with a share of their own', function 
     foreach ([[$this->alex, 30, 6000], [$this->sam, 10, 2000]] as [$person, $percent, $share]) {
         $membership = $person->membershipFor($this->company);
         $this->put(route('team.payouts.share', [$membership, $this->job]), ['share_type' => 'percent', 'share_value' => $percent])->assertSessionHasNoErrors();
-        $this->get(route('team.payouts', $membership))->assertInertia(fn (Assert $page) => $page->has('pending.rows', 1)->where('pending.total', $share));
+        $this->get(route('technicians.show', $membership))->assertInertia(fn (Assert $page) => $page->has('jobs', 1)->where('jobs.0.due', $share));
     }
 });
 

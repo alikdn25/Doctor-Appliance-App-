@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Payouts\MyCabinetController;
 use App\Support\Jobs\MorningSummary;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -15,6 +16,9 @@ class TodayController extends Controller
 {
     public function __invoke(Request $request): Response
     {
-        return Inertia::render('today', ['summary' => MorningSummary::for($request->user())]);
+        return Inertia::render('today', [
+            'summary' => MorningSummary::for($request->user()),
+            'readyToBePaid' => MyCabinetController::ready($request->user()),
+        ]);
     }
 }

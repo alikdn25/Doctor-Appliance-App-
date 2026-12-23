@@ -62,7 +62,8 @@ export type Permissions = {
     viewTaxes?: boolean;
     viewTrash?: boolean;
     viewChangeLog?: boolean;
-    viewEarnings?: boolean;
+    viewCabinet?: boolean;
+    managePayouts?: boolean;
     useShoppingList?: boolean;
     isSales?: boolean;
 };
