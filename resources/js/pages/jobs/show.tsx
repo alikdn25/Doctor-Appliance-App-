@@ -724,7 +724,14 @@ export default function JobShow({
     // Call and Text go to the occupant when there is one (they are at the door), otherwise to the customer.
     const [payerOpen, setPayerOpen] = useState(false);
     const together =
-        technicians.length > 1 ? technicians.map((a) => a.name) : null;
+        technicians.length > 1
+            ? // The same order as on the cards and the calendar: by name.
+              technicians
+                  .map((a) => a.name)
+                  .sort((a, b) =>
+                      a.localeCompare(b, undefined, { numeric: true }),
+                  )
+            : null;
     const billToLine = job.bill_to.missing ? (
         <b className="font-semibold text-amber-800">
             {t('jobs.payer.missing')}
