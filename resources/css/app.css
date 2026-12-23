@@ -5,8 +5,6 @@
 @source '../views';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 
-@custom-variant dark (&:is(.dark *));
-
 @theme {
     --font-sans:
         ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
@@ -74,12 +72,12 @@
     --card-foreground: oklch(0.145 0 0);
     --popover: oklch(1 0 0);
     --popover-foreground: oklch(0.145 0 0);
-    --primary: #0567f5;
+    --primary: #045de0;
     --primary-foreground: oklch(1 0 0);
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
     --muted: oklch(0.97 0 0);
-    --muted-foreground: #5b6779;
+    --muted-foreground: #536073;
     --accent: oklch(0.95 0.035 250);
     --accent-foreground: oklch(0.43 0.16 253);
     --destructive: oklch(0.577 0.245 27.325);
@@ -121,10 +119,10 @@
     /* Primary accent: light (left) to dark (right). */
     --gradient-primary-fill: linear-gradient(
         90deg,
-        #4cbdfe 0%,
-        #1e8cfd 35%,
-        #0567f5 65%,
-        #0046cc 100%
+        #2f9cf4 0%,
+        #1173ea 35%,
+        #0459db 65%,
+        #003eb5 100%
     );
     --gradient-primary: var(--gradient-highlight), var(--gradient-primary-fill);
     /* Raised white "cushion" (Secondary buttons, chips, tiles). */
@@ -145,7 +143,7 @@
             rgb(255 255 255 / 0) 55%,
             rgb(80 0 0 / 0.14) 100%
         ),
-        linear-gradient(90deg, #ff7a6b 0%, #e5372a 55%, #b91c1c 100%);
+        linear-gradient(90deg, #ea5445 0%, #d62c1f 55%, #ac1818 100%);
 
     /* Edges of a raised white shape, and the same shape pressed in. */
     --shadow-raised:
@@ -236,41 +234,6 @@
     --status-refunded-from: #f5f8fc;
     --status-refunded-to: #c9d6e6;
     --status-refunded-text: #334155;
-}
-
-.dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.145 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.145 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.985 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.396 0.141 25.723);
-    --destructive-foreground: oklch(0.637 0.237 25.331);
-    --border: oklch(0.269 0 0);
-    --input: oklch(0.269 0 0);
-    --ring: oklch(0.439 0 0);
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-    --chart-3: oklch(0.769 0.188 70.08);
-    --chart-4: oklch(0.627 0.265 303.9);
-    --chart-5: oklch(0.645 0.246 16.439);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.985 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(0.269 0 0);
-    --sidebar-ring: oklch(0.439 0 0);
 }
 
 @layer base {
@@ -439,7 +402,7 @@
                 rgb(255 255 255 / 0) 55%,
                 rgb(0 0 0 / 0.12) 100%
             ),
-            var(--pin, #0567f5);
+            var(--pin, #045de0);
         box-shadow:
             inset 0 1px 1px rgb(255 255 255 / 0.5),
             0 4px 10px rgb(16 42 79 / 0.35);
@@ -499,7 +462,7 @@
                 rgb(255 255 255 / 0.25) 0%,
                 rgb(255 255 255 / 0) 60%
             ),
-            linear-gradient(90deg, #ff7a6b 0%, #d92d20 100%);
+            linear-gradient(90deg, #e04a3b 0%, #c9271b 100%);
         color: #fff;
         text-shadow: 0 1px 1px rgb(90 0 0 / 0.35);
         box-shadow:
@@ -516,10 +479,6 @@
     .da-todo-card {
         border-left-color: #eab308;
         background: #fefce8;
-    }
-
-    .dark .da-todo-card {
-        background: rgb(113 63 18 / 0.25);
     }
 
     .da-job-stripe {
@@ -556,7 +515,8 @@
     /* A booking saved as a draft: orange chip and an orange edge on its card or calendar block. */
     /* A job booked without an address: an orange raised tag ("No address"). */
     .da-no-address {
-        background: linear-gradient(180deg, #ffb35c, var(--warning));
+        /* Dark enough for white text: 4.5:1 (December 23 task). */
+        background: linear-gradient(180deg, #c2560c, #9a3f0a);
         color: #fff;
         box-shadow: var(--shadow-badge);
     }
@@ -648,7 +608,7 @@
                 rgb(255 255 255 / 0) 55%,
                 rgb(0 60 20 / 0.14) 100%
             ),
-            linear-gradient(90deg, #4ade80 0%, #16a34a 55%, #15803d 100%);
+            linear-gradient(90deg, #22954a 0%, #147a38 55%, #116130 100%);
         box-shadow:
             inset 0 2px 2px rgb(255 255 255 / 0.45),
             inset 0 -3px 6px rgb(0 60 20 / 0.3),
@@ -822,8 +782,4 @@ body:has([data-modal-panel]) .da-create-fab {
 
 .da-sheet .da-sheet-actions {
     background-color: #f6f9fd;
-}
-
-.dark .da-sheet .da-sheet-actions {
-    background-color: var(--background);
 }

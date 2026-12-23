@@ -6,9 +6,11 @@ use App\Enums\MessageKind;
 use App\Enums\SmsMode;
 use App\Mail\BookingConfirmationMail;
 use App\Models\Company;
+use App\Models\Customer;
 use App\Models\Message;
 use App\Models\ServiceJob;
 use App\Models\User;
+use App\Support\Jobs\JobPayer;
 use Illuminate\Support\Facades\Mail;
 
 /**
@@ -31,45 +33,82 @@ class BookingConfirmation
 
     public function __construct(private readonly Messenger $messenger) {}
 
+    /**
+     * Who gets the full text (December 23 task): whoever pays, chosen on the job. Null while nobody is chosen (a
+     * tenant booked): then only the tenant is texted, without the cancellation policy.
+     */
+    private static function payer(ServiceJob $job): ?Customer
+    {
+        if (JobPayer::missing($job)) {
+            return null;
+        }
+
+        return $job->bill_to_kind === null ? $job->customer : JobPayer::customer($job);
+    }
+
     /** The SMS text for the job. */
     public function body(ServiceJob $job): string
     {
         $company = currentCompany();
         $settings = BookingConfirmationTexts::settings($company);
+        $payer = self::payer($job);
 
-        return BookingConfirmationTexts::render($company, $settings['sms_text'], BookingConfirmationTexts::variables($company, $job), $settings);
+        return $payer === null
+            ? $this->tenantBody($job)
+            : BookingConfirmationTexts::render($company, $settings['sms_text'], self::variables($company, $job, $payer), $settings);
     }
 
     /**
-     * The tenant's SMS (December 7 task): the date, window, address and appliance, without the cancellation policy
-     * (the landlord pays and gets the policy), with the tenant's own name.
+     * @return array<string, string|null>
+     */
+    private static function variables(Company $company, ServiceJob $job, ?Customer $payer): array
+    {
+        $variables = BookingConfirmationTexts::variables($company, $job);
+        if ($payer !== null && $payer->id !== $job->customer_id) {
+            $variables['first_name'] = $payer->first_name ?: ($payer->hasName() ? $payer->display_name : null);
+        }
+
+        return $variables;
+    }
+
+    /**
+     * The SMS of the person at the address who does not pay (December 7 task): the date, window, address and
+     * appliance, without the cancellation policy (the payer gets the policy), with their own name.
      */
     public function tenantBody(ServiceJob $job): string
     {
         $company = currentCompany();
         $settings = BookingConfirmationTexts::settings($company);
         $variables = BookingConfirmationTexts::variables($company, $job);
-        $name = trim((string) $job->property?->site_contact_name);
-        $variables['first_name'] = $name === '' ? null : (string) strtok($name, ' ');
+        if (Messenger::tenantPhone($job) !== null) {
+            $name = trim((string) $job->property?->site_contact_name);
+            $variables['first_name'] = $name === '' ? null : (string) strtok($name, ' ');
+        }
         $template = str_replace('{cancellation_policy}', '', $settings['sms_text']);
 
         return (string) preg_replace('/^Hi\s*,\s*/u', 'Hi, ', BookingConfirmationTexts::render($company, $template, $variables, $settings));
     }
 
     /**
-     * Texts the tenant of the job's address, when there is one and the company texts automatically.
+     * Texts the person at the address (the tenant, or the customer when somebody else pays) when the company texts
+     * automatically. Nobody is texted twice: the payer already has the full text.
      *
-     * @return string|null "sent", "failed" (with the reason in the message), or null when no tenant SMS goes
+     * @return string|null "sent", "failed" (with the reason in the message), or null when no such SMS goes
      */
-    private function sendToTenant(ServiceJob $job, ?User $user, array $settings): ?string
+    private function sendToTenant(ServiceJob $job, ?Customer $payer, ?User $user, array $settings): ?string
     {
-        $phone = Messenger::tenantPhone($job);
-
-        if ($phone === null || ! $settings['by_sms'] || currentCompany()->sms_mode !== SmsMode::Automatic) {
+        if (! $settings['by_sms'] || currentCompany()->sms_mode !== SmsMode::Automatic) {
             return null;
         }
 
-        $sms = $this->messenger->smsToTenant(MessageKind::BookingConfirmation, $job->customer, $job, $phone, $this->tenantBody($job), $user);
+        $phone = Messenger::tenantPhone($job);
+        if ($phone !== null) {
+            $sms = $this->messenger->smsToTenant(MessageKind::BookingConfirmation, $job->customer, $job, $phone, $this->tenantBody($job), $user);
+        } elseif ($payer !== null && $payer->id !== $job->customer_id && $this->messenger->mobile($job->customer) !== null) {
+            $sms = $this->messenger->sms(MessageKind::BookingConfirmation, $job->customer, $job, $this->tenantBody($job), $user);
+        } else {
+            return null;
+        }
 
         return $sms->status === 'blocked' ? 'failed' : 'sent';
     }
@@ -82,7 +121,7 @@ class BookingConfirmation
     public function plan(ServiceJob $job): array
     {
         $job->loadMissing('customer');
-        $customer = $job->customer;
+        $customer = self::payer($job) ?? $job->customer;
         $company = currentCompany();
         $settings = BookingConfirmationTexts::settings($company);
         $email = $customer->primaryEmail()->value('email');
@@ -125,9 +164,10 @@ class BookingConfirmation
         $job->loadMissing(['customer', 'brand', 'property']);
         $company = currentCompany();
         $settings = BookingConfirmationTexts::settings($company);
-        $variables = BookingConfirmationTexts::variables($company, $job);
-        $body = BookingConfirmationTexts::render($company, $settings['sms_text'], $variables, $settings);
-        $customer = $job->customer;
+        $payer = self::payer($job);
+        $variables = self::variables($company, $job, $payer);
+        $body = $this->body($job);
+        $customer = $payer ?? $job->customer;
 
         if (! $settings['enabled']) {
             $reason = (string) __('booking_confirmation.status.off');
@@ -179,7 +219,13 @@ class BookingConfirmation
             if ($emailTo === null) {
                 $emailStatus = 'none';
             } else {
-                $emailBody = BookingConfirmationTexts::render($company, $settings['email_text'], $variables, $settings);
+                // Nobody chosen to pay yet: the tenant's email says nothing of the cancellation policy.
+                $emailText = $payer === null ? str_replace('{cancellation_policy}', '', $settings['email_text']) : $settings['email_text'];
+                $emailBody = BookingConfirmationTexts::render($company, $emailText, $variables, $settings);
+                $details = self::details($company, $variables, $settings);
+                if ($payer === null) {
+                    $details['policy'] = '';
+                }
                 $subject = BookingConfirmationTexts::render($company, $settings['email_subject'], $variables, $settings);
                 $message = Message::query()->create([
                     'customer_id' => $customer->id,
@@ -194,7 +240,7 @@ class BookingConfirmation
                     'user_id' => $user?->id,
                 ]);
                 try {
-                    Mail::to($emailTo)->queue(new BookingConfirmationMail($job->id, $company->id, $subject, $emailBody, self::details($company, $variables, $settings)));
+                    Mail::to($emailTo)->queue(new BookingConfirmationMail($job->id, $company->id, $subject, $emailBody, $details));
                     $emailStatus = 'sent';
                     $channel ??= self::EMAIL;
                     $to ??= $emailTo;
@@ -216,7 +262,7 @@ class BookingConfirmation
         }
 
         // The tenant gets their own SMS (no cancellation policy); invoices, receipts and reports never go to them.
-        $tenantStatus = $this->sendToTenant($job, $user, $settings);
+        $tenantStatus = $this->sendToTenant($job, $payer, $user, $settings);
 
         $reason = $reasons === [] ? null : implode('; ', $reasons);
         $this->remember($job, $smsStatus, $emailStatus, $channel === null ? $reason : ($smsStatus === 'failed' || $emailStatus === 'failed' ? $reason : null));

@@ -169,7 +169,7 @@ export default function Payouts({
                         )}
 
                         {pending.missing > 0 && (
-                            <p className="text-sm text-amber-700 dark:text-amber-400">
+                            <p className="text-sm text-amber-700">
                                 {t('payouts.missing', {
                                     count: pending.missing,
                                 })}
@@ -377,7 +377,7 @@ function ShareRow({ row, memberId }: { row: Row; memberId: number }) {
                     </span>
                 </p>
             ) : (
-                <p className="text-xs text-amber-700 dark:text-amber-400">
+                <p className="text-xs text-amber-700">
                     {t('payouts.no_share')}
                 </p>
             )}

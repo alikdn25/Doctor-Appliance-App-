@@ -50,9 +50,8 @@ export function TodoCard({ task }: { task: TaskItem }) {
             >
                 <span
                     className={cn(
-                        'flex size-7 items-center justify-center rounded-full border-2 border-amber-500 bg-white dark:bg-transparent',
-                        task.done &&
-                            'bg-amber-500 text-white dark:bg-amber-500',
+                        'flex size-7 items-center justify-center rounded-full border-2 border-amber-500 bg-white',
+                        task.done && 'bg-amber-500 text-white',
                     )}
                 >
                     {task.done && <Check className="size-4" />}
@@ -63,7 +62,7 @@ export function TodoCard({ task }: { task: TaskItem }) {
                 className="min-w-0 flex-1 space-y-0.5 py-2.5 pr-2"
                 data-test="todo-open"
             >
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-bold tracking-wide text-amber-800 uppercase dark:text-amber-300">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-bold tracking-wide text-amber-800 uppercase">
                     {t('tasks.todo_label')}
                     {(task.carried_days ?? 0) > 0 && !task.done && (
                         <span
@@ -98,7 +97,7 @@ export function TodoCard({ task }: { task: TaskItem }) {
                     target="_blank"
                     rel="noreferrer"
                     aria-label={t('jobs.navigate')}
-                    className="da-press flex w-12 shrink-0 items-center justify-center text-sky-700 dark:text-sky-300"
+                    className="da-press flex w-12 shrink-0 items-center justify-center text-sky-700"
                     data-test="todo-navigate"
                 >
                     <Navigation className="size-5" />

@@ -16,7 +16,9 @@ use App\Models\CustomerEmail;
 use App\Models\CustomerPhone;
 use App\Models\JobVisit;
 use App\Models\ServiceJob;
+use App\Support\Jobs\CrewNotifier;
 use App\Support\Jobs\JobAppliances;
+use App\Support\Jobs\JobPayer;
 use App\Support\Parts\JobParts;
 use App\Support\PhoneNumber;
 use App\Support\Ui\SavedToast;
@@ -51,6 +53,10 @@ class JobDetailsController extends Controller
             'start_time' => ['nullable', 'date_format:H:i'],
             'end_time' => ['nullable', 'date_format:H:i'],
             'technician_id' => ['sometimes', 'nullable', 'integer'],
+            // Several people go together (December 23 task).
+            'technician_ids' => ['sometimes', 'array', 'max:10'],
+            'technician_ids.*' => ['integer', 'distinct'],
+            ...JobPayer::rules(),
             // Quick edit (owner's task of November 18) also changes these.
             'phone' => ['sometimes', 'nullable', 'string', 'max:32'],
             'email' => ['sometimes', 'nullable', 'email', 'max:255'],
@@ -77,7 +83,7 @@ class JobDetailsController extends Controller
             'appliances.*.model_number' => ['nullable', 'string', 'max:100'],
             'appliances.*.serial_number' => ['nullable', 'string', 'max:100'],
             'appliances.*.problem' => ['nullable', 'string', 'max:2000'],
-        ], [], [...VisitRequest::visitAttributes(), 'occupant.phone' => __('properties.fields.occupant_phone'), 'occupant.email' => __('properties.fields.occupant_email')]);
+        ], [], [...VisitRequest::visitAttributes(), ...JobPayer::attributes(), 'occupant.phone' => __('properties.fields.occupant_phone'), 'occupant.email' => __('properties.fields.occupant_email')]);
         if (filled($data['occupant']['phone'] ?? null) && ($data['occupant']['enabled'] ?? false)
             && ! PhoneNumber::isPossible($data['occupant']['phone'], currentCompany()->country)) {
             throw ValidationException::withMessages(['occupant.phone' => __('customers.invalid_phone')]);
@@ -90,12 +96,12 @@ class JobDetailsController extends Controller
         if ($renaming) {
             Gate::authorize('update', $customer);
         }
-        $reassigning = $request->has('technician_id');
+        $reassigning = $request->hasAny(['technician_id', 'technician_ids']);
         if ($reassigning) {
             Gate::authorize('dispatch', ServiceJob::class);
         }
 
-        DB::transaction(function () use ($request, $data, $job, $customer, $renaming, $reassigning, $saveVisit, $assign, $saveProperty) {
+        CrewNotifier::track($job, $request->user(), fn () => DB::transaction(function () use ($request, $data, $job, $customer, $renaming, $reassigning, $saveVisit, $assign, $saveProperty) {
             if ($renaming) {
                 foreach (['first_name', 'last_name', 'company_name'] as $field) {
                     if ($request->has($field)) {
@@ -141,6 +147,9 @@ class JobDetailsController extends Controller
                 ] : ['site_contact_name' => null, 'site_contact_phone' => null, 'site_contact_email' => null])->save();
             }
 
+            // Who booked and who pays (December 23 task), after the address and the tenant.
+            JobPayer::save($job->refresh(), $data['customer_role'] ?? null, $data['bill_to'] ?? null);
+
             // A day without a time on a job with no visit: it shows under No time that day.
             if (filled($data['date'] ?? null) && blank($data['start_time'] ?? null) && self::currentVisit($job) === null) {
                 $job->forceFill(['planned_date' => $data['date']])->save();
@@ -172,14 +181,15 @@ class JobDetailsController extends Controller
             }
 
             if ($reassigning) {
-                $to = isset($data['technician_id']) ? (int) $data['technician_id'] : null;
-                $visit = self::currentVisit($job->refresh());
-                $now = ($visit ? $visit->assignees() : $job->assignees())->pluck('users.id')->map(fn ($id) => (int) $id)->all();
-                if ($now !== ($to === null ? [] : [$to])) {
+                $to = $request->has('technician_ids')
+                    ? array_map('intval', $data['technician_ids'])
+                    : (isset($data['technician_id']) ? [(int) $data['technician_id']] : []);
+                $now = AssignJob::people($job->refresh());
+                if (array_diff($now, $to) !== [] || array_diff($to, $now) !== []) {
                     $assign->assign($job, $to, $request->user());
                 }
             }
-        });
+        }));
 
         $job->refresh();
         if ($request->boolean('notify') && $job->status !== JobStatus::Draft) {

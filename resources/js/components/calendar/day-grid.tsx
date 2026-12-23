@@ -5,7 +5,7 @@ import type { DragEvent, TouchEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { statusLook } from '@/lib/status';
 import type { CalendarVisit, Lane } from '@/components/calendar/types';
-import { inLane } from '@/components/calendar/types';
+import { inLane, sideBySide } from '@/components/calendar/types';
 import { useTrans } from '@/lib/i18n';
 import { useLocale } from '@/lib/locale';
 import { isFinishedJob } from '@/components/jobs/types';
@@ -51,34 +51,12 @@ type Props = {
     selected?: number[];
     onTransfer?: (lane: Lane) => void;
     onToggle?: (visit: CalendarVisit) => void;
+    /** "3 jobs" beside the person's name. */
+    counts?: (lane: Lane) => string;
 };
 
 /** Lanes are at least 160 px wide (UX-REDESIGN §9.2). */
 const LANE_PX = 176;
-
-/**
- * Overlapping visits in one lane are placed side by side.
- */
-function columns(visits: CalendarVisit[]) {
-    const ends: number[] = [];
-    const placed = visits.map((visit) => {
-        let column = ends.findIndex((end) => end <= visit.start_minutes);
-
-        if (column === -1) {
-            column = ends.length;
-            ends.push(0);
-        }
-
-        ends[column] = Math.max(
-            visit.end_minutes,
-            visit.on_site_minutes + visit.start_minutes,
-        );
-
-        return { visit, column };
-    });
-
-    return { placed, count: Math.max(1, ends.length) };
-}
 
 export function DayGrid({
     date,
@@ -98,6 +76,7 @@ export function DayGrid({
     selected = [],
     onTransfer,
     onToggle,
+    counts,
 }: Props) {
     const transferring = transferLane !== undefined;
     const t = useTrans();
@@ -186,7 +165,7 @@ export function DayGrid({
                 className="da-card overflow-x-auto"
                 data-drag-scroll
             >
-                <div className="flex min-w-max">
+                <div className={cn('flex', lanes.length > 1 && 'min-w-max')}>
                     <div className="sticky left-0 z-10 w-12 shrink-0 border-r bg-background">
                         <div className="h-10 border-b" />
                         <div className="relative" style={{ height }}>
@@ -208,13 +187,27 @@ export function DayGrid({
                         const laneVisits = visits.filter(
                             (v) => v.date === date && inLane(v, lane),
                         );
-                        const { placed, count } = columns(laneVisits);
+                        const placed = sideBySide(laneVisits, 0, (v) =>
+                            Math.max(
+                                v.end_minutes,
+                                v.start_minutes + v.on_site_minutes,
+                            ),
+                        );
 
                         return (
                             <div
                                 key={lane.id ?? 'unassigned'}
-                                className="shrink-0 border-r last:border-r-0"
-                                style={{ width: LANE_PX }}
+                                className={cn(
+                                    'border-r last:border-r-0',
+                                    lanes.length === 1
+                                        ? 'min-w-0 flex-1'
+                                        : 'shrink-0',
+                                )}
+                                style={
+                                    lanes.length === 1
+                                        ? undefined
+                                        : { width: LANE_PX }
+                                }
                             >
                                 <div
                                     className={cn(
@@ -231,6 +224,14 @@ export function DayGrid({
                                     <span className="min-w-0 flex-1 truncate">
                                         {lane.name ?? t('calendar.unassigned')}
                                         {lane.inactive && ' *'}
+                                        {counts && (
+                                            <span
+                                                className="ml-1.5 font-normal text-muted-foreground"
+                                                data-test="lane-count"
+                                            >
+                                                {counts(lane)}
+                                            </span>
+                                        )}
                                     </span>
                                     {onTransfer &&
                                         !transferring &&
@@ -289,7 +290,7 @@ export function DayGrid({
                                             />
                                         )}
 
-                                    {placed.map(({ visit, column }) => {
+                                    {placed.map(({ visit, column, count }) => {
                                         const top = y(visit.start_minutes);
                                         const windowPx = Math.max(
                                             ((visit.end_minutes -
@@ -493,6 +494,21 @@ export function DayGrid({
                                                             .join(' · ')}{' '}
                                                         · #{visit.job.number}
                                                     </span>
+                                                    {visit.together && (
+                                                        <span
+                                                            className="block truncate font-semibold text-violet-800"
+                                                            data-test="day-together"
+                                                        >
+                                                            {t(
+                                                                'jobs.together',
+                                                                {
+                                                                    names: visit.together.join(
+                                                                        ', ',
+                                                                    ),
+                                                                },
+                                                            )}
+                                                        </span>
+                                                    )}
                                                     <span className="block truncate text-muted-foreground">
                                                         {visit.job.address || (
                                                             <NoAddressBadge />

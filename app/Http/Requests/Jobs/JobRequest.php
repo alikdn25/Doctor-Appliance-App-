@@ -16,6 +16,7 @@ use App\Models\ServiceJob;
 use App\Models\Supplier;
 use App\Support\Jobs\BookingPhotos;
 use App\Support\Jobs\JobAppliances;
+use App\Support\Jobs\JobPayer;
 use App\Support\PhoneNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -218,12 +219,16 @@ class JobRequest extends FormRequest
             'parts.*.name' => ['nullable', 'string', 'max:255'],
             'parts.*.part_number' => ['nullable', 'string', 'max:100'],
             'parts.*.supplier' => ['nullable', 'string', 'max:255'],
+            // Owner / Landlord or Tenant, and "Bill to" (December 23 task).
+            ...JobPayer::rules(),
         ];
 
         if (! $this->creating()) {
             return [
                 ...$rules,
                 'property_id' => ['nullable', 'integer'],
+                'technician_ids' => ['sometimes', 'array', 'max:10'],
+                'technician_ids.*' => ['integer', 'distinct'],
                 // Name and main phone of the job's customer, corrected from the job form.
                 ...(is_array($this->input('customer_edit')) ? [
                     'customer_edit' => ['array'],
@@ -343,6 +348,7 @@ class JobRequest extends FormRequest
             'occupant.email' => __('properties.fields.occupant_email'),
             'billing.line1' => __('customers.fields.billing_address'),
             'billing.city' => __('properties.fields.city'),
+            ...JobPayer::attributes(),
             ...PropertyRequest::addressAttributes('new_customer.property.'),
             ...VisitRequest::visitAttributes('visit.'),
         ];
@@ -512,6 +518,26 @@ class JobRequest extends FormRequest
             'site_contact_email' => $clean($data['email'] ?? null),
             'access_notes' => $clean($data['access_notes'] ?? null),
         ];
+    }
+
+    /**
+     * "Bill to" as the form sent it; null when it did not.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function billTo(): ?array
+    {
+        return is_array($this->input('bill_to')) ? (array) $this->validated('bill_to') : null;
+    }
+
+    /**
+     * The people ticked on Edit job; null when the form did not send them.
+     *
+     * @return list<int>|null
+     */
+    public function technicianIds(): ?array
+    {
+        return ! $this->creating() && $this->has('technician_ids') ? array_map('intval', (array) $this->validated('technician_ids', [])) : null;
     }
 
     /**

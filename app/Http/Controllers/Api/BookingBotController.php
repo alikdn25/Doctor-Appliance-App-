@@ -9,6 +9,7 @@ use App\Models\ServiceJob;
 use App\Notifications\Alerts;
 use App\Notifications\AppAlert;
 use App\Support\Bot\BookingBot;
+use App\Support\Jobs\CrewNotifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -90,7 +91,7 @@ class BookingBotController extends Controller
                 ->header('Retry-After', (string) RateLimiter::availableIn($key));
         }
 
-        $job = $this->bot->book($token, $data);
+        $job = CrewNotifier::ownersKnow(fn () => $this->bot->book($token, $data));
         RateLimiter::hit($key, 3600);
 
         $this->notifyOwners($job);

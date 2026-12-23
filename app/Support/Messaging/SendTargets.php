@@ -13,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\Message;
 use App\Models\ServiceJob;
 use App\Models\User;
+use App\Support\Jobs\JobPayer;
 use App\Support\Reviews\ReviewTracking;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -27,12 +28,20 @@ use Illuminate\Validation\ValidationException;
 class SendTargets
 {
     /**
-     * The window's setup for a customer.
+     * The window's setup for a customer; `payer_missing` when the job has nobody chosen to pay yet.
      *
-     * @return array{emails: list<array{email: string, primary: bool, checked: bool}>, phone: string|null, sms: bool}
+     * @return array{emails: list<array{email: string, primary: bool, checked: bool}>, phone: string|null, sms: bool, payer_missing?: array{url: string, tenant: string|null}}
      */
-    public static function for(?Customer $customer, ?string $preferred = null): array
+    public static function for(?Customer $customer, ?string $preferred = null, ?ServiceJob $job = null): array
     {
+        // Booked by a tenant and nobody chosen to pay (December 23 task): the window asks who pays before anything goes.
+        if ($job !== null && JobPayer::missing($job)) {
+            return ['emails' => [], 'phone' => null, 'sms' => false, 'payer_missing' => [
+                'url' => route('jobs.payer', $job),
+                'tenant' => $job->customer?->hasName() ? $job->customer->display_name : null,
+            ]];
+        }
+
         if ($customer === null || $customer->is_walk_in) {
             return ['emails' => [], 'phone' => null, 'sms' => false];
         }
@@ -62,10 +71,10 @@ class SendTargets
      */
     public static function forDocument(Estimate|Invoice $document): array
     {
-        $targets = self::for($document->customer);
         $job = $document->job;
+        $targets = self::for($document->customer, null, $job);
 
-        if ($job === null || $document->customer_id === $job->customer_id) {
+        if ($job === null || isset($targets['payer_missing']) || $document->customer_id === $job->customer_id) {
             return $targets;
         }
 

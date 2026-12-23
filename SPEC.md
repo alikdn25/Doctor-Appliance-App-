@@ -147,7 +147,7 @@ return. Each job counts once; access follows company, brand and technician assig
 
 ### 7.3 Scheduling and dispatch
 
-- Calendar (day / week), drag-and-drop, per-technician lanes.
+- Calendar: Week (the default), Day and Map; drag-and-drop; one schedule per person (§7.31).
 - Arrival windows, durations, travel buffer.
 - Map view of the day's jobs. A **Map** tab in the bottom bar for every role and menu: the chosen day's jobs (today by
   default) as pins numbered in the day's order and coloured by status, a technician filter for the office (a
@@ -675,7 +675,7 @@ set up is built, stays off and says what is missing.
 
 #### 7.17.10 Hand a job to a technician (PR 2)
 
-- "Hand to technician" on the job: a technician of the app or an outside technician (name, phone — a list in the
+- "Hand to technician" on the job ("Hand over" or "Go together", §7.31): a technician of the app or an outside technician (name, phone — a list in the
   settings). Preview of two texts: to the technician (customer, phone, address, window, problem, model, link to the
   photos) and to the customer ("Your technician {name} will arrive {window}."). Under the preview two switches:
   "Text the technician" (on by default) and "Text the customer" (off by default); a text that is off is not sent and
@@ -1251,6 +1251,42 @@ RU / EN, independent of the keyboard.**
   address, the request is a reply in that conversation ("Re: {receipt subject}", In-Reply-To / References = the
   receipt's Message-ID). The From address is the company's own when it is on the sending domain, else the sending
   address (`MAIL_FROM_ADDRESS`); SPF, DKIM and DMARC of that domain must pass.
+
+### 7.31 Who pays, two addresses, week grid, one schedule per person, jobs together, phones and WhatsApp (owner's task of December 23)
+
+- **Always light.** No dark styles exist in the app. Text contrast is at least 4.5:1.
+- **Week** opens first: seven days across and the hours down on a phone (360 px, no sideways scroll) and a computer. A
+  job is a coloured block as tall as its time (time, customer); overlapping jobs stand side by side; "No time" jobs are
+  thin bars above the hours; today is marked with a line at the current time; a tap on a day opens Day; dragging moves
+  a job.
+- **Each person apart** (Day, Week, Map): buttons "All", "Me", then every technician. "All" is one grid per person, mine
+  first, the others by name, with the name and the number of jobs; people without jobs or tasks in the period are left
+  out, "Unassigned" shows only with jobs. A chosen person without jobs: "No jobs". The choice is kept on the device.
+  Owner and office see everyone, a technician only their own schedule.
+- **Together**: several people on one visit, ticked wherever a technician is chosen; "we go together with {name}" /
+  "едем вместе с {имя}" by voice. "Hand to technician": "Hand over" or "Go together". It stays one job (status, notes,
+  photos, invoice, payment), seen by each of them, marked "Together: {names}". Each gets a push when assigned, when the
+  time changes and on cancellation (not for their own change); the customer is texted once. Transfer changes only the
+  chosen person. Company statistics count the job once; payouts list it for each with a share of their own. A company
+  with more than one active person is never "Just me" (`works_alone` = false).
+- **Who called**: "Owner / Landlord | Tenant" beside the name in Book customer, Quick booking, New job and Edit job. A
+  tenant is kept as the tenant of the address; switching the role keeps the customer, their jobs and invoices.
+- **Job site address**, then **Bill to** (Customer, Landlord, Company; for a tenant also "Not added yet" and "Tenant
+  pays"), then **Billing address** ("Same as job site address": on for the customer, off for a landlord or company), in
+  this order and always in sight. The two addresses never change each other. None of it is required. A new company is
+  saved and offered later; "Always bill {company}" brings it by itself.
+- The payer is kept on the job (`service_jobs.customer_role`, `bill_to_kind`, `bill_to_customer_id`,
+  `billing_same_as_site`) and starts every estimate and invoice, where it can be changed. The job page shows "Job site"
+  and "Bill to"; without a payer "Landlord not added" and "+ Add landlord or company", and sending a document first asks
+  "Add landlord", "Add company" or "Bill the tenant". Estimates, invoices, receipts, reports and review requests go to
+  the payer; PDFs show "Bill to" and "Service address". The booking confirmation goes in full to the payer and without
+  the cancellation amount to the tenant; Call, On my way and reminders go to the tenant when there is one.
+- Quick booking (voice, text, photo, assistant) reads the role, "bill to {company}", "billing address …", "manager …" in
+  English and Russian and keeps two addresses apart.
+- **Phones** in full right under the address (Today, My Jobs, Jobs, calendar window, job page, booked window): a tap
+  calls, a long press copies; tenant, landlord and (job page) company each on their own line. **WhatsApp**: a green
+  button beside each number opens an empty chat (`https://wa.me/{digits}`); the Android app opens the installed WhatsApp
+  or WhatsApp Business, or says "WhatsApp is not installed on this phone". No button without a whole number.
 
 ## 8. Google review requests
 

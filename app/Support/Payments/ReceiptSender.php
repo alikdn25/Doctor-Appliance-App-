@@ -51,7 +51,7 @@ class ReceiptSender
             'url' => route('invoices.receipt', $invoice),
             'email' => $email,
             'sent' => $sent,
-            'targets' => SendTargets::for($invoice->customer()->first(), $email ?: null),
+            'targets' => SendTargets::for($invoice->customer()->first(), $email ?: null, $invoice->job),
         ];
     }
 
@@ -76,7 +76,7 @@ class ReceiptSender
             'url' => route('jobs.receipt', $job),
             'email' => $email,
             'sent' => $sent,
-            'targets' => SendTargets::for($job->customer()->first(), $email ?: null),
+            'targets' => SendTargets::for($invoices->first()->customer()->first(), $email ?: null, $job),
         ];
     }
 

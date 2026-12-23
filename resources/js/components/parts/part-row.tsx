@@ -69,10 +69,7 @@ export function PartRow({
 
     return (
         <li
-            className={cn(
-                'space-y-2 p-3',
-                part.long_wait && 'bg-amber-50 dark:bg-amber-950/30',
-            )}
+            className={cn('space-y-2 p-3', part.long_wait && 'bg-amber-50')}
             data-test="part-row"
             data-status={part.status}
         >
@@ -100,7 +97,7 @@ export function PartRow({
                             className={cn(
                                 'text-xs',
                                 part.long_wait
-                                    ? 'font-semibold text-amber-800 dark:text-amber-300'
+                                    ? 'font-semibold text-amber-800'
                                     : 'text-muted-foreground',
                             )}
                             data-test="part-waiting"
@@ -180,7 +177,7 @@ export function PartRow({
             {part.number_unverified && part.can_edit && (
                 <button
                     type="button"
-                    className="flex min-h-9 items-center gap-1 text-sm font-semibold text-amber-800 underline-offset-4 hover:underline dark:text-amber-300"
+                    className="flex min-h-9 items-center gap-1 text-sm font-semibold text-amber-800 underline-offset-4 hover:underline"
                     onClick={() => save({ confirm_number: true })}
                     data-test="part-confirm-number"
                 >
@@ -247,7 +244,7 @@ export function PartRow({
                 </Button>
             )}
             {part.status === 'on_hand' && (
-                <p className="flex items-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+                <p className="flex items-center gap-1 text-sm font-medium text-emerald-700">
                     <PackageCheck className="size-4" />
                     {t('parts.status.on_hand')}
                 </p>

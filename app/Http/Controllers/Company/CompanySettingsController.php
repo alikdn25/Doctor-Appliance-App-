@@ -104,6 +104,9 @@ class CompanySettingsController extends Controller
     {
         $company = currentCompany();
         $company->fill($request->settings());
+        if ($company->works_alone && $company->hasTeam()) {
+            $company->works_alone = false;
+        }
         $changes = $company->getDirty();
         $company->save();
 

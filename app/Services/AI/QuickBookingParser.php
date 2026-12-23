@@ -5,6 +5,7 @@ namespace App\Services\AI;
 use App\Enums\ApplianceType;
 use App\Models\Company;
 use App\Models\User;
+use App\Support\Ai\SpokenPayer;
 use App\Support\Jobs\JobAppliances;
 use App\Support\Jobs\SpokenTime;
 use App\Support\Locale\UnitAddress;
@@ -56,7 +57,7 @@ class QuickBookingParser
             effort: 'low',
         )->json();
 
-        return $this->normalize($raw, $company, $text);
+        return $this->normalize($raw, $company, $text, $user);
     }
 
     /**
@@ -109,6 +110,8 @@ class QuickBookingParser
             ],
             // "Part needed" (December 8 task): the job is saved as Need to order parts.
             'need_parts' => ['type' => 'boolean', 'description' => 'true when the text says a part is needed or must be ordered'],
+            // Who called, who pays and who goes together (December 23 task).
+            ...SpokenPayer::schema(),
             'uncertain_fields' => [
                 'type' => 'array',
                 'items' => ['type' => 'string', 'enum' => self::FIELDS],
@@ -199,6 +202,8 @@ class QuickBookingParser
         $time = $now->format('H:i');
         $windows = implode(', ', array_map(fn (array $w) => "{$w['start']}-{$w['end']}", $company->arrivalWindows()));
 
+        $payer = str_replace("\n", "\n            ", SpokenPayer::rules());
+
         return <<<TEXT
             You fill in the booking form of a repair company (appliance repair, handyman) from a text the office typed, dictated
             or pasted (often an SMS from the customer). The text may be in Russian, English or both.
@@ -213,8 +218,8 @@ class QuickBookingParser
             - Use "" (an empty string) for anything that is not in the text. Never guess or invent a value.
             - Ignore filler and command words addressed to you, such as "смотри", "значит", "так", "запиши", "забронируй",
               "пиши на английском", "только на английском", "okay", "book": they never go into any field.
-            - The customer is the one who calls or writes and pays (often a landlord or property manager). A tenant is someone
-              else who lives at the job address: words like tenant, renter, occupant, resident, "my tenant", жилец, арендатор,
+            - The customer is the one who calls or writes (often a landlord or property manager, sometimes the tenant: see
+              customer_role below). When a landlord calls, a tenant is someone else who lives at the job address: words like tenant, renter, occupant, resident, "my tenant", жилец, арендатор,
               квартирант mark the tenant. The tenant's name, phone and email go into tenant_name, tenant_phone and tenant_email,
               never into the customer's fields; "" when no tenant is named. "My tenant Anna 604 555 1234" -> tenant_name "Anna",
               tenant_phone "6045551234".
@@ -262,6 +267,7 @@ class QuickBookingParser
               part", "part needed", "order a part", "нужна запчасть", "заказать деталь"); false otherwise.
             - notes: only parking, access (gate, lockbox, key), pets and when to call, in English; "" when nothing. Appliances,
               brands, models and problems NEVER go into notes.
+            {$payer}
             - uncertain_fields: the names of the fields whose value you are not sure about (an unclear name spelling, a phone
               with a wrong number of digits, a letter of the model number that could be heard two ways, a guessed appliance
               type). "arrival" stands for arrival_now, arrival_start and arrival_end. [] when you are sure of every value.
@@ -278,7 +284,7 @@ class QuickBookingParser
             восемь пять пять восемь восемь, нужно отремонтировать духовку, номер модели уай джи пять ноль два эс"
             Result: first_name "Bobby", last_name "Chan", phone "2367885588", appliance_type "oven", problem "Oven repair",
             model "YG502S", appliances [{type "oven", brand "", model "YG502S", serial_number "", problem "Oven repair"}],
-            every other text field "", arrival_now false, uncertain_fields [].
+            customer_role "unknown", bill_to_kind "unknown", together_with [], every other text field "", arrival_now false, uncertain_fields [].
             TEXT;
     }
 
@@ -288,7 +294,7 @@ class QuickBookingParser
      * @param  array<string, mixed>  $raw
      * @return array<string, mixed>
      */
-    private function normalize(array $raw, Company $company, string $text = ''): array
+    private function normalize(array $raw, Company $company, string $text = '', ?User $user = null): array
     {
         $string = fn ($value, int $max = 255) => is_string($value) && trim($value) !== '' ? mb_substr(trim($value), 0, $max) : null;
         $phone = $string($raw['phone'] ?? null, 32);
@@ -358,6 +364,7 @@ class QuickBookingParser
                     'supplier' => $string($part['supplier'] ?? null, 255),
                 ])->values()->all(),
             'need_parts' => ($raw['need_parts'] ?? false) === true || $hasParts || PartNeeded::said($text),
+            ...SpokenPayer::read($raw, $text, $company, $user),
             'uncertain_fields' => is_array($raw['uncertain_fields'] ?? null)
                 ? array_values(array_unique(array_intersect(array_filter($raw['uncertain_fields'], 'is_string'), self::FIELDS)))
                 : [],

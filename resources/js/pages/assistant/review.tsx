@@ -21,9 +21,9 @@ type Suggestion = {
 };
 
 const IMPORTANCE: Record<Suggestion['importance'], string> = {
-    high: 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-100',
-    medium: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100',
-    low: 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100',
+    high: 'bg-red-100 text-red-900',
+    medium: 'bg-amber-100 text-amber-900',
+    low: 'bg-slate-100 text-slate-800',
 };
 
 /**

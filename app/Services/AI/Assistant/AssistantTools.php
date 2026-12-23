@@ -95,7 +95,7 @@ class AssistantTools
                 'date' => $date,
                 'start_time' => ['type' => 'string', 'description' => 'HH:MM, 24-hour: start of the new arrival window'],
             ], ['visit_id', 'date', 'start_time']),
-            $tool('propose_booking', 'Propose creating a new booking: pass everything about it (customer first and last name, phone, email, address, appliance, brand, model, serial number, problem, date and time) as text, as said by the user or read from the photos. Set from_photos to true when the booking is read from photos or screenshots the user sent: they are read again for the form and attached to the new job. After Confirm the booking form opens filled in; the user saves it.', [
+            $tool('propose_booking', 'Propose creating a new booking: pass everything about it (customer first and last name, phone, email, whether they are the tenant or the owner / landlord, job address, who is billed with the manager and the billing address, who goes together, appliance, brand, model, serial number, problem, date and time) as text, as said by the user or read from the photos. Set from_photos to true when the booking is read from photos or screenshots the user sent: they are read again for the form and attached to the new job. After Confirm the booking form opens filled in; the user saves it.', [
                 'text' => ['type' => 'string'],
                 'from_photos' => ['type' => 'boolean'],
             ], ['text', 'from_photos']),

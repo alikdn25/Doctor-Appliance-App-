@@ -1,6 +1,7 @@
 package ca.doctorappliance.app
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import com.getcapacitor.JSObject
@@ -13,7 +14,7 @@ import com.google.firebase.FirebaseApp
 /**
  * Small things the web app needs from the Android shell (resources/js/lib/native-shell.ts): the installed version
  * (for "Update available"), whether push can work in this build (Firebase configured from google-services.json) and
- * opening a link outside the app (the APK download goes to the phone's browser).
+ * opening a link outside the app (the APK download goes to the phone's browser; a chat goes to WhatsApp).
  */
 @CapacitorPlugin(name = "AppShell")
 class AppShellPlugin : Plugin() {
@@ -47,5 +48,44 @@ class AppShellPlugin : Plugin() {
         } catch (e: Exception) {
             call.reject("No browser on this phone.", "NO_BROWSER")
         }
+    }
+
+    /**
+     * Opens the chat with a number in the installed WhatsApp or WhatsApp Business (December 23 task). With both on the
+     * phone Android asks which one; with neither NOT_INSTALLED comes back and the page says so. Nothing is written or
+     * sent, and our own page stays where it was.
+     */
+    @PluginMethod
+    fun openWhatsApp(call: PluginCall) {
+        val number = call.getString("number").orEmpty()
+        if (!Regex("^[0-9]{7,15}$").matches(number)) {
+            call.reject("Not a phone number.", "BAD_NUMBER")
+            return
+        }
+        val uri = Uri.parse("https://wa.me/$number")
+        val chats = WHATSAPP_PACKAGES.filter { installed(it) }.map { Intent(Intent.ACTION_VIEW, uri).setPackage(it) }
+        if (chats.isEmpty()) {
+            call.reject("WhatsApp is not installed.", "NOT_INSTALLED")
+            return
+        }
+        val intent = if (chats.size == 1) chats[0] else {
+            Intent.createChooser(chats[0], null).putExtra(Intent.EXTRA_INITIAL_INTENTS, chats.drop(1).toTypedArray())
+        }
+        try {
+            activity.startActivity(intent)
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject("WhatsApp did not open.", "NOT_INSTALLED")
+        }
+    }
+
+    private fun installed(name: String): Boolean = try {
+        context.packageManager.getApplicationInfo(name, 0).enabled
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    private companion object {
+        val WHATSAPP_PACKAGES = listOf("com.whatsapp", "com.whatsapp.w4b")
     }
 }

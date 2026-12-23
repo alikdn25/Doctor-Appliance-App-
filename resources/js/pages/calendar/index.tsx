@@ -29,10 +29,15 @@ import {
     dayLabel,
     dayOrder,
     inLane,
+    jobInLane,
     routeUrl,
     toTime,
 } from '@/components/calendar/types';
-import { WeekAgenda } from '@/components/calendar/week-agenda';
+import {
+    PersonChips,
+    useCalendarPerson,
+} from '@/components/calendar/person-chips';
+import { ContactLines, TogetherLine } from '@/components/jobs/contact-lines';
 import { WeekGrid } from '@/components/calendar/week-grid';
 import { StatusBadge } from '@/components/jobs/status-badge';
 import { TechnicianPicker } from '@/components/jobs/technician-picker';
@@ -66,6 +71,7 @@ import { TaskSheet } from '@/components/tasks/task-sheet';
 import type { TaskItem } from '@/components/tasks/types';
 import { useDaySwipe } from '@/hooks/use-day-swipe';
 import { useTrans } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import { useLocale } from '@/lib/locale';
 import { calendar } from '@/routes';
 import { create as bookCustomer, show as showJob } from '@/routes/jobs';
@@ -97,6 +103,8 @@ type Props = {
     assignableUsers: Assignable[];
     nowMinutes?: number;
     tasks?: TaskItem[];
+    /** Owner and office: everyone's schedule and moving jobs; a technician sees only their own. */
+    canDispatch?: boolean;
 };
 
 /** New visits dropped on the calendar get a 2-hour arrival window and a 1-hour estimate. */
@@ -122,6 +130,7 @@ export default function CalendarPage({
     assignableUsers,
     nowMinutes = 0,
     tasks = [],
+    canDispatch = true,
 }: Props) {
     const t = useTrans();
     const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
@@ -144,31 +153,13 @@ export default function CalendarPage({
             // Storage unavailable (private mode): the choice lasts for this page only.
         }
     };
-    // Filters (UX-REDESIGN §9.1): Show completed and the people shown, in a sheet; remembered per device.
     const [filtersOpen, setFiltersOpen] = useState(false);
-    const [hiddenPeople, setHiddenPeople] = useState<number[]>(() => {
-        try {
-            return JSON.parse(
-                localStorage.getItem('calendar.hiddenPeople') ?? '[]',
-            ) as number[];
-        } catch {
-            return [];
-        }
-    });
-    const togglePerson = (id: number) => {
-        const next = hiddenPeople.includes(id)
-            ? hiddenPeople.filter((p) => p !== id)
-            : [...hiddenPeople, id];
-        setHiddenPeople(next);
-        try {
-            localStorage.setItem('calendar.hiddenPeople', JSON.stringify(next));
-        } catch {
-            // Storage unavailable: the choice lasts for this page only.
-        }
-    };
-    const shownLanes = lanes.filter(
-        (lane) => lane.id === null || !hiddenPeople.includes(lane.id),
-    );
+    // All / Me / one person, over Day, Week and Map (December 23 task).
+    const {
+        person,
+        lane: personLane,
+        choose: choosePerson,
+    } = useCalendarPerson(lanes);
     // The drag hint is shown once, until "Got it".
     const [hintSeen, setHintSeen] = useState(() => {
         try {
@@ -189,6 +180,40 @@ export default function CalendarPage({
         ? allVisits
         : allVisits.filter((visit) => !isFinishedJob(visit.job.status));
     const hiddenCount = allVisits.length - visits.length;
+    // Jobs of a person in the shown days: the booked ones and those without a time.
+    const untimedOf = (lane: Lane) =>
+        [...noDate, ...Object.values(noTime).flat()].filter((job) =>
+            jobInLane(job, lane),
+        ).length;
+    const jobsOf = (lane: Lane) =>
+        visits.filter((visit) => inLane(visit, lane)).length + untimedOf(lane);
+    const countLabel = (lane: Lane) => {
+        const count = jobsOf(lane);
+
+        return count === 0
+            ? t('calendar.no_jobs')
+            : t(count === 1 ? 'calendar.job_count_one' : 'calendar.job_count', {
+                  count,
+              });
+    };
+    // "All": a schedule for each person who has a job or a task here; Unassigned only with jobs in it. With nothing at
+    // all the first person's empty one stays, to book into.
+    const busyLanes = lanes.filter(
+        (lane) =>
+            jobsOf(lane) > 0 ||
+            (lane.id !== null &&
+                tasks.some((task) => task.user_id === lane.id)),
+    );
+    const shownLanes = personLane
+        ? [personLane]
+        : busyLanes.length > 0
+          ? busyLanes
+          : lanes.slice(0, 1);
+    const personVisits = personLane
+        ? visits.filter((visit) => inLane(visit, personLane))
+        : visits;
+    const laneJobs = (jobs: UnscheduledJob[], lane: Lane) =>
+        jobs.filter((job) => jobInLane(job, lane));
     const clock = useClock();
     const locale = useLocale();
     const drag = useRef<DragItem | null>(null);
@@ -368,6 +393,29 @@ export default function CalendarPage({
         grabOffset: number,
     ) => startDrag(e, { kind: 'visit', visit, fromLane: lane.id, grabOffset });
 
+    const dragJob = (e: DragEvent, job: UnscheduledJob) =>
+        canDispatch ? startDrag(e, { kind: 'job', job }) : e.preventDefault();
+    const touchJob = (e: TouchEvent<HTMLElement>, job: UnscheduledJob) =>
+        canDispatch &&
+        touch.begin(
+            e,
+            { kind: 'job', job },
+            `#${job.number} ${job.customer ?? ''}`,
+        );
+    const openJob = (job: UnscheduledJob) =>
+        !touch.consumeClick() && router.visit(showJob(job.id).url);
+    const bookSlot = (lane: Lane, minutes: number) =>
+        router.visit(
+            bookCustomer({
+                query: {
+                    book: 1,
+                    date,
+                    start: toTime(Math.floor(minutes / 30) * 30),
+                    ...(lane.id !== null ? { technician: lane.id } : {}),
+                },
+            }).url,
+        );
+
     const title =
         view !== 'week'
             ? dayLabel(date, locale, {
@@ -450,6 +498,8 @@ export default function CalendarPage({
         </>
     );
 
+    const below = view === 'week' && 'max-md:order-last';
+
     return (
         <>
             <Head title={t('calendar.title')} />
@@ -470,7 +520,8 @@ export default function CalendarPage({
                 }
             />
 
-            <div className="space-y-3 p-4">
+            {/* Week on a phone: the grid comes right under the names, the rest below it, so the whole week shows. */}
+            <div className="flex flex-col gap-3 p-4">
                 {/* Day | Week | Map, then ‹ day ›, Today and a separate calendar icon to pick a date. */}
                 <div className="flex flex-wrap items-center gap-2">
                     <SegmentedControl
@@ -510,9 +561,12 @@ export default function CalendarPage({
                     />
                 </div>
 
-                {!hintSeen && view !== 'map' && (
+                {!hintSeen && canDispatch && view !== 'map' && (
                     <div
-                        className="da-card flex items-center gap-3 p-3 text-sm"
+                        className={cn(
+                            'da-card flex items-center gap-3 p-3 text-sm',
+                            below,
+                        )}
                         data-test="calendar-hint"
                     >
                         <p className="min-w-0 flex-1 text-muted-foreground">
@@ -528,46 +582,66 @@ export default function CalendarPage({
                     </div>
                 )}
 
-                {/* Phones: the jobs to schedule fold above the grid (§9.2); on wide screens they are a column. */}
-                <details
-                    className="da-card group xl:hidden"
-                    data-test="to-schedule-phone"
-                >
-                    <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-                        <span className="flex-1">
-                            {t('calendar.to_schedule_count', {
-                                count: unscheduled.length,
-                            })}
-                        </span>
-                        <ChevronDown className="size-5 transition-transform group-open:rotate-180" />
-                    </summary>
-                    <div className="border-t p-3">{toSchedule}</div>
-                </details>
+                {canDispatch && (
+                    <div className={cn('space-y-3', below)}>
+                        {/* Phones: the jobs to schedule fold above the grid (§9.2); on wide screens they are a column. */}
+                        <details
+                            className="da-card group xl:hidden"
+                            data-test="to-schedule-phone"
+                        >
+                            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                                <span className="flex-1">
+                                    {t('calendar.to_schedule_count', {
+                                        count: unscheduled.length,
+                                    })}
+                                </span>
+                                <ChevronDown className="size-5 transition-transform group-open:rotate-180" />
+                            </summary>
+                            <div className="border-t p-3">{toSchedule}</div>
+                        </details>
 
-                <SearchField
-                    value={search}
-                    placeholder={t('jobs.search')}
-                    onSearch={(value) =>
-                        router.get(
-                            calendar().url,
-                            { view, date, ...(value ? { search: value } : {}) },
-                            { preserveScroll: true, preserveState: true },
-                        )
-                    }
-                />
-                {searchResults && (
-                    <section data-test="calendar-search-results">
-                        <JobSearchResults
-                            jobs={searchResults.data}
-                            total={searchResults.total}
+                        <SearchField
+                            value={search}
+                            placeholder={t('jobs.search')}
+                            onSearch={(value) =>
+                                router.get(
+                                    calendar().url,
+                                    {
+                                        view,
+                                        date,
+                                        ...(value ? { search: value } : {}),
+                                    },
+                                    {
+                                        preserveScroll: true,
+                                        preserveState: true,
+                                    },
+                                )
+                            }
                         />
-                    </section>
+                        {searchResults && (
+                            <section data-test="calendar-search-results">
+                                <JobSearchResults
+                                    jobs={searchResults.data}
+                                    total={searchResults.total}
+                                />
+                            </section>
+                        )}
+                    </div>
                 )}
 
-                {/* Tasks ("+ → Task") of the shown day(s), in their own colour; hidden people's too. */}
+                <PersonChips
+                    lanes={lanes}
+                    value={person}
+                    onChange={(next) => {
+                        stopTransfer();
+                        choosePerson(next);
+                    }}
+                />
+
+                {/* Tasks ("+ → Task") of the shown day(s), in their own colour. */}
                 <TaskList
                     tasks={tasks.filter(
-                        (task) => !hiddenPeople.includes(task.user_id),
+                        (task) => !personLane || task.user_id === personLane.id,
                     )}
                     onOpen={setEditingTask}
                     byDay={view !== 'day'}
@@ -580,123 +654,155 @@ export default function CalendarPage({
                         data-test="calendar-schedule"
                         {...(view === 'map' ? {} : daySwipe)}
                     >
-                        {view !== 'map' && (
-                            <NoTimeStrip
-                                days={days}
-                                today={today}
-                                noTime={noTime}
-                                noDate={noDate}
-                                onOpen={(job) =>
-                                    !touch.consumeClick() &&
-                                    router.visit(showJob(job.id).url)
-                                }
-                                onDragStart={(e, job) =>
-                                    startDrag(e, { kind: 'job', job })
-                                }
-                                onDragEnd={endDrag}
-                                onTouchStart={(e, job) =>
-                                    touch.begin(
-                                        e,
-                                        { kind: 'job', job },
-                                        `#${job.number} ${job.customer ?? ''}`,
-                                    )
-                                }
-                            />
-                        )}
                         {view === 'map' ? (
                             <DayMap
-                                visits={visits}
-                                lanes={shownLanes}
+                                visits={personVisits}
+                                everyone={!personLane}
                                 onOpen={open}
-                            />
-                        ) : view === 'day' ? (
-                            <DayGrid
-                                date={date}
-                                lanes={shownLanes}
-                                nowMinutes={date === today ? nowMinutes : null}
-                                onEmptySlot={(lane, minutes) =>
-                                    router.visit(
-                                        bookCustomer({
-                                            query: {
-                                                book: 1,
-                                                date,
-                                                start: toTime(
-                                                    Math.floor(minutes / 30) *
-                                                        30,
-                                                ),
-                                                ...(lane.id !== null
-                                                    ? { technician: lane.id }
-                                                    : {}),
-                                            },
-                                        }).url,
-                                    )
-                                }
-                                visits={visits}
-                                hours={hours}
-                                travelBuffer={travelBuffer}
-                                dragging={dragging}
-                                onVisitDragStart={dragVisit}
-                                onDragEnd={endDrag}
-                                onVisitTouchStart={touchVisit}
-                                onDrop={drop}
-                                onOpen={open}
-                                transferLane={transferLane}
-                                selected={selected}
-                                onTransfer={
-                                    worksAlone
-                                        ? undefined
-                                        : (lane) => {
-                                              setSelected([]);
-                                              setTransferLane(lane.id);
-                                          }
-                                }
-                                onToggle={(visit) =>
-                                    setSelected((ids) =>
-                                        ids.includes(visit.id)
-                                            ? ids.filter(
-                                                  (id) => id !== visit.id,
-                                              )
-                                            : [...ids, visit.id],
-                                    )
-                                }
                             />
                         ) : (
-                            <>
-                                <div className="md:hidden">
-                                    <WeekAgenda
-                                        days={days}
-                                        today={today}
-                                        visits={visits}
-                                        onOpen={open}
-                                        onReschedule={setEditing}
-                                    />
-                                </div>
-                                <div className="hidden md:block">
-                                    <WeekGrid
-                                        days={days}
-                                        today={today}
-                                        lanes={shownLanes}
-                                        visits={visits}
-                                        travelBuffer={travelBuffer}
-                                        dragging={dragging}
-                                        onVisitDragStart={dragVisit}
-                                        onDragEnd={endDrag}
-                                        onVisitTouchStart={touchVisit}
-                                        onDrop={drop}
-                                        onOpen={open}
-                                    />
-                                </div>
-                            </>
+                            shownLanes.map((lane) => (
+                                <section
+                                    key={lane.id ?? 'unassigned'}
+                                    className="space-y-2"
+                                    aria-label={
+                                        lane.name ?? t('calendar.unassigned')
+                                    }
+                                    data-test="person-schedule"
+                                    data-person={lane.id ?? 'unassigned'}
+                                >
+                                    {view === 'week' ? (
+                                        <>
+                                            <h2 className="flex items-baseline gap-2 text-sm font-semibold">
+                                                <span className="truncate">
+                                                    {lane.name ??
+                                                        t(
+                                                            'calendar.unassigned',
+                                                        )}
+                                                    {lane.inactive && ' *'}
+                                                </span>
+                                                <span
+                                                    className="shrink-0 text-xs font-normal text-muted-foreground"
+                                                    data-test="lane-count"
+                                                >
+                                                    {countLabel(lane)}
+                                                </span>
+                                            </h2>
+                                            <div className="-mx-2.5 sm:mx-0">
+                                                <WeekGrid
+                                                    lane={lane}
+                                                    days={days}
+                                                    today={today}
+                                                    visits={visits}
+                                                    noTime={noTime}
+                                                    noDate={noDate}
+                                                    hours={hours}
+                                                    nowMinutes={nowMinutes}
+                                                    travelBuffer={travelBuffer}
+                                                    dragging={dragging}
+                                                    onVisitDragStart={dragVisit}
+                                                    onDragEnd={endDrag}
+                                                    onVisitTouchStart={
+                                                        touchVisit
+                                                    }
+                                                    onJobDragStart={dragJob}
+                                                    onJobTouchStart={touchJob}
+                                                    onDrop={drop}
+                                                    onOpen={open}
+                                                    onOpenJob={openJob}
+                                                    onOpenDay={(day) =>
+                                                        !touch.consumeClick() &&
+                                                        go({
+                                                            view: 'day',
+                                                            date: day,
+                                                        })
+                                                    }
+                                                />
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <NoTimeStrip
+                                                days={days}
+                                                today={today}
+                                                noTime={{
+                                                    [date]: laneJobs(
+                                                        noTime[date] ?? [],
+                                                        lane,
+                                                    ),
+                                                }}
+                                                noDate={laneJobs(noDate, lane)}
+                                                onOpen={openJob}
+                                                onDragStart={dragJob}
+                                                onDragEnd={endDrag}
+                                                onTouchStart={touchJob}
+                                            />
+                                            <DayGrid
+                                                date={date}
+                                                lanes={[lane]}
+                                                counts={countLabel}
+                                                nowMinutes={
+                                                    date === today
+                                                        ? nowMinutes
+                                                        : null
+                                                }
+                                                onEmptySlot={
+                                                    canDispatch
+                                                        ? bookSlot
+                                                        : undefined
+                                                }
+                                                visits={visits}
+                                                hours={hours}
+                                                travelBuffer={travelBuffer}
+                                                dragging={dragging}
+                                                onVisitDragStart={dragVisit}
+                                                onDragEnd={endDrag}
+                                                onVisitTouchStart={touchVisit}
+                                                onDrop={drop}
+                                                onOpen={open}
+                                                transferLane={transferLane}
+                                                selected={selected}
+                                                onTransfer={
+                                                    worksAlone || !canDispatch
+                                                        ? undefined
+                                                        : (from) => {
+                                                              setSelected([]);
+                                                              setTransferLane(
+                                                                  from.id,
+                                                              );
+                                                          }
+                                                }
+                                                onToggle={(visit) =>
+                                                    setSelected((ids) =>
+                                                        ids.includes(visit.id)
+                                                            ? ids.filter(
+                                                                  (id) =>
+                                                                      id !==
+                                                                      visit.id,
+                                                              )
+                                                            : [
+                                                                  ...ids,
+                                                                  visit.id,
+                                                              ],
+                                                    )
+                                                }
+                                            />
+                                        </>
+                                    )}
+                                </section>
+                            ))
                         )}
                     </div>
 
                     <aside className="space-y-4">
-                        <section className="da-card hidden space-y-2 p-3 xl:block">
-                            <h2 className="text-sm font-medium">
-                                {t('calendar.to_schedule')}
-                            </h2>
-                            {toSchedule}
-                        </section>
+                        {canDispatch && (
+                            <section className="da-card hidden space-y-2 p-3 xl:block">
+                                <h2 className="text-sm font-medium">
+                                    {t('calendar.to_schedule')}
+                                </h2>
+                                {toSchedule}
+                            </section>
+                        )}
 
                         {view === 'day' && (
                             <section className="space-y-3 rounded-lg border p-3">
@@ -822,29 +928,6 @@ export default function CalendarPage({
                             </span>
                         )}
                     </label>
-                    <div className="space-y-1">
-                        <p className="text-sm font-semibold">
-                            {t('calendar.people')}
-                        </p>
-                        {lanes
-                            .filter((lane) => lane.id !== null)
-                            .map((lane) => (
-                                <label
-                                    key={lane.id}
-                                    className="flex min-h-11 items-center gap-2 text-sm"
-                                >
-                                    <Checkbox
-                                        checked={
-                                            !hiddenPeople.includes(lane.id!)
-                                        }
-                                        onCheckedChange={() =>
-                                            togglePerson(lane.id!)
-                                        }
-                                    />
-                                    {lane.name}
-                                </label>
-                            ))}
-                    </div>
                     <p className="flex items-center gap-2 pb-[env(safe-area-inset-bottom)] text-xs text-muted-foreground">
                         <span
                             className="inline-block h-4 w-8 rounded"
@@ -911,13 +994,15 @@ export default function CalendarPage({
                                 ) : (
                                     <NoAddressBadge />
                                 )}
-                                <p className="text-muted-foreground">
-                                    {details.assignees.length > 0
-                                        ? details.assignees
-                                              .map((a) => a.name)
-                                              .join(', ')
-                                        : t('calendar.unassigned')}
-                                </p>
+                                <ContactLines contacts={details.job.contacts} />
+                                {details.together ? (
+                                    <TogetherLine names={details.together} />
+                                ) : (
+                                    <p className="text-muted-foreground">
+                                        {details.assignees[0]?.name ??
+                                            t('calendar.unassigned')}
+                                    </p>
+                                )}
                                 {details.conflict && (
                                     <p className="flex gap-2 text-destructive">
                                         <AlertTriangle className="mt-0.5 size-4 shrink-0" />
@@ -926,7 +1011,7 @@ export default function CalendarPage({
                                         })}
                                     </p>
                                 )}
-                                {!details.movable && (
+                                {canDispatch && !details.movable && (
                                     <p className="text-xs text-muted-foreground">
                                         {t('calendar.not_movable')}
                                     </p>
@@ -938,29 +1023,34 @@ export default function CalendarPage({
                                         {t('calendar.open_job')}
                                     </Link>
                                 </Button>
-                                <Button
-                                    onClick={() => {
-                                        setEditing(details);
-                                        setDetails(null);
-                                    }}
-                                >
-                                    <Pencil /> {t('jobs.edit_visit')}
-                                </Button>
+                                {canDispatch && (
+                                    <Button
+                                        onClick={() => {
+                                            setEditing(details);
+                                            setDetails(null);
+                                        }}
+                                    >
+                                        <Pencil /> {t('jobs.edit_visit')}
+                                    </Button>
+                                )}
                             </div>
-                            <Button
-                                asChild
-                                variant="outline"
-                                className="w-full border-violet-300"
-                            >
-                                <Link
-                                    href={showJob(details.job.id, {
-                                        query: { voice_edit: 1 },
-                                    })}
-                                    data-test="edit-by-voice"
+                            {canDispatch && (
+                                <Button
+                                    asChild
+                                    variant="outline"
+                                    className="w-full border-violet-300"
                                 >
-                                    <Mic /> {t('automation.quick_edit.open')}
-                                </Link>
-                            </Button>
+                                    <Link
+                                        href={showJob(details.job.id, {
+                                            query: { voice_edit: 1 },
+                                        })}
+                                        data-test="edit-by-voice"
+                                    >
+                                        <Mic />{' '}
+                                        {t('automation.quick_edit.open')}
+                                    </Link>
+                                </Button>
+                            )}
                         </>
                     )}
                 </DialogContent>

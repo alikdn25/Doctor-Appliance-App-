@@ -61,7 +61,7 @@ export function CustomerSummaryTiles({
                 <dt className="text-muted-foreground">
                     {t('customers.summary.paid')}
                 </dt>
-                <dd className="font-semibold whitespace-nowrap text-emerald-700 tabular-nums dark:text-emerald-400">
+                <dd className="font-semibold whitespace-nowrap text-emerald-700 tabular-nums">
                     {rows
                         .map((row) => money(row.paid, row.currency))
                         .join(' · ')}
@@ -98,10 +98,9 @@ export function CustomerSummaryTiles({
 }
 
 const paymentTone: Record<string, string> = {
-    paid: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
-    partial:
-        'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200',
-    unpaid: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100',
+    paid: 'bg-emerald-100 text-emerald-800',
+    partial: 'bg-orange-100 text-orange-800',
+    unpaid: 'bg-amber-100 text-amber-900',
 };
 
 /** Job history: date, appliance, what was done, amount and payment status, with links to the job and invoice. */

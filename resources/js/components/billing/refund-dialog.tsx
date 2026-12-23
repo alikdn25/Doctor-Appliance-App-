@@ -341,7 +341,7 @@ export function RefundDialog({
 
                     {squareRefused && (
                         <div
-                            className="space-y-2 rounded-2xl border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:bg-red-500/10 dark:text-red-100"
+                            className="space-y-2 rounded-2xl border border-red-300 bg-red-50 p-3 text-sm text-red-900"
                             data-test="refund-square-refused"
                         >
                             <p className="font-semibold">

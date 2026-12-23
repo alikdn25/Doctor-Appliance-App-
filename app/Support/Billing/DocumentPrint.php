@@ -5,6 +5,7 @@ namespace App\Support\Billing;
 use App\Models\Brand;
 use App\Models\Estimate;
 use App\Models\Invoice;
+use App\Support\Jobs\JobPayer;
 use App\Support\Locale\AddressFormatter;
 use App\Support\Locale\LocalTime;
 use App\Support\PhoneNumber;
@@ -101,17 +102,16 @@ class DocumentPrint
         return [
             'name' => $customer?->display_name,
             'attn' => $company && $person !== '' && $person !== $customer->display_name ? $person : null,
-            'address' => $company
-                ? $customer->billingAddress()
-                : ($customer?->hasOwnBillingAddress() ? $customer->billingAddress() : $document->property?->fullAddress()),
+            // "Same as job site address" of the job, else the payer's own billing address (December 23 task).
+            'address' => JobPayer::address($customer, $document->job, $document->property),
             'phone' => PhoneNumber::display($customer?->primaryPhone?->number, $country) ?: null,
             'email' => $customer?->primaryEmail?->email,
         ];
     }
 
     /**
-     * The job's address (with its unit) and tenant, beside "Bill to": always for a company, for the customer only when
-     * it is not the address billed.
+     * The job's address (with its unit) and tenant, beside "Bill to": always when the payer was chosen on the job
+     * (December 23 task) or is somebody else than the customer; for an older job only when it is not the address billed.
      *
      * @return array{address: string, tenant: string|null}|null
      */
@@ -127,11 +127,13 @@ class DocumentPrint
         $customer = $document->customer;
         $company = $customer !== null && $document->job !== null && $customer->id !== $document->job->customer_id;
 
-        if (! $company && ($customer === null || ! $customer->hasOwnBillingAddress() || $customer->billingAddress() === $address)) {
+        if (! $company && $document->job?->bill_to_kind === null
+            && ($customer === null || ! $customer->hasOwnBillingAddress() || $customer->billingAddress() === $address)) {
             return null;
         }
 
-        $tenant = collect([$property->site_contact_name, PhoneNumber::display($property->site_contact_phone, $country) ?: null])->filter()->implode(', ');
+        $person = $document->job !== null ? JobPayer::tenant($document->job) : $property->tenantCard();
+        $tenant = collect([$person['name'] ?? null, PhoneNumber::display($person['phone'] ?? null, $country) ?: null])->filter()->implode(', ');
 
         return ['address' => $address, 'tenant' => $tenant === '' ? null : $tenant];
     }

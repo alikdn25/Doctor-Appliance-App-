@@ -57,8 +57,13 @@ class Messenger
      */
     public static function tenantPhone(?ServiceJob $job): ?string
     {
-        $job?->loadMissing('property');
-        $phone = $job?->property?->site_contact_phone;
+        // Booked by a tenant (December 23 task): the customer is the tenant, texted as the customer.
+        if ($job === null || $job->bookedByTenant()) {
+            return null;
+        }
+
+        $job->loadMissing('property');
+        $phone = $job->property?->site_contact_phone;
 
         return filled($phone) ? (string) $phone : null;
     }
@@ -72,7 +77,7 @@ class Messenger
     {
         $job->loadMissing(['customer', 'property']);
         $phone = self::tenantPhone($job);
-        $email = filled($job->property?->site_contact_email) ? (string) $job->property->site_contact_email : null;
+        $email = ! $job->bookedByTenant() && filled($job->property?->site_contact_email) ? (string) $job->property->site_contact_email : null;
 
         if ($phone === null && $email === null) {
             return $this->send($kind, $job->customer, $job, $body, $user, $emailSubject);

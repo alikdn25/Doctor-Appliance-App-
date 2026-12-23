@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils"
  * so text never leaves the button. Radius 14; pressing sinks it by 1 px.
  */
 const buttonVariants = cva(
-  "da-press inline-flex items-center justify-center gap-2 whitespace-normal text-center leading-tight break-words rounded-[14px] text-base font-semibold md:text-sm disabled:pointer-events-none disabled:opacity-60 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-5 md:[&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0 outline-none focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
+  "da-press inline-flex items-center justify-center gap-2 whitespace-normal text-center leading-tight break-words rounded-[14px] text-base font-semibold md:text-sm disabled:pointer-events-none disabled:opacity-60 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-5 md:[&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0 outline-none focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 aria-invalid:border-destructive",
   {
     variants: {
       variant: {

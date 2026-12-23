@@ -100,6 +100,7 @@ class DocumentRequest extends FormRequest
             'report.photos.*.caption' => ['nullable', 'string', 'max:300'],
             // "Bill to" (December 18 task): null = the job's customer; otherwise a saved company (customer_id) or a new one.
             'bill_to' => ['sometimes', 'nullable', 'array'],
+            'bill_to.kind' => ['nullable', Rule::in(['landlord', 'company'])],
             'bill_to.customer_id' => ['nullable', 'integer'],
             'bill_to.company_name' => ['nullable', 'string', 'max:255'],
             'bill_to.manager' => ['nullable', 'string', 'max:200'],

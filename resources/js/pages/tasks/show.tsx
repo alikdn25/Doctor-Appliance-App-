@@ -133,7 +133,7 @@ export default function TaskShow({ task }: { task: TaskPage }) {
                     className="da-card da-todo-card space-y-1 border-l-4 p-4"
                     data-test="task-page"
                 >
-                    <p className="text-[11px] font-bold tracking-wide text-amber-800 uppercase dark:text-amber-300">
+                    <p className="text-[11px] font-bold tracking-wide text-amber-800 uppercase">
                         {t('tasks.todo_label')}
                     </p>
                     <h1 className="flex items-center gap-2 text-xl font-semibold">
@@ -181,7 +181,7 @@ export default function TaskShow({ task }: { task: TaskPage }) {
                             <dd className="min-w-0 flex-1 font-medium">
                                 {task.address}
                                 {task.on_the_way && (
-                                    <span className="block text-xs text-emerald-700 dark:text-emerald-400">
+                                    <span className="block text-xs text-emerald-700">
                                         {task.on_the_way}
                                     </span>
                                 )}

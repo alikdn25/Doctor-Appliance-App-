@@ -9,6 +9,7 @@ use App\Models\JobVisit;
 use App\Models\Membership;
 use App\Models\ServiceJob;
 use App\Models\User;
+use App\Support\Jobs\JobPayer;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Routing\DayOrder;
 use App\Support\Routing\RoutePlanner;
@@ -82,9 +83,12 @@ class MapController extends Controller
         ]);
 
         $visits = $this->visits($request->user(), $data['visit_ids']);
-        $people = $visits->map(fn (JobVisit $visit) => $visit->assignees->first()?->id)->unique();
+        // One person's day: somebody goes on every one of them (or nobody is on any yet).
+        $common = $visits->map(fn (JobVisit $visit) => $visit->assignees->pluck('id')->all() ?: [0])->reduce(
+            fn (?array $shared, array $ids) => $shared === null ? $ids : array_values(array_intersect($shared, $ids)),
+        ) ?? [];
         $days = $visits->map(fn (JobVisit $visit) => $visit->scheduled_start->setTimezone(currentCompany()->timezone)->format('Y-m-d'))->unique();
-        if ($people->count() > 1 || $days->count() > 1) {
+        if ($common === [] || $days->count() > 1) {
             throw ValidationException::withMessages(['visit_ids' => __('map.one_route')]);
         }
 
@@ -184,7 +188,7 @@ class MapController extends Controller
             ->where('scheduled_start', '<', $day->addDay()->utc())
             // A job booked without an address is not on the map (it shows "No address" in the lists).
             ->whereHas('job.property', fn (Builder $q) => $q->whereNotNull('line1')->where('line1', '<>', ''))
-            ->with(['assignees', 'job.customer.primaryPhone', 'job.property'])
+            ->with(['assignees', 'job.customer.primaryPhone', 'job.billToCustomer.primaryPhone', 'job.property'])
             ->orderBy('scheduled_start')
             ->orderBy('id');
     }
@@ -217,7 +221,8 @@ class MapController extends Controller
     }
 
     /**
-     * Visits grouped by person (the first assignee; null = nobody yet), each group in the day's order.
+     * Visits grouped by person (null = nobody yet), each group in the day's order. A job done together is in the day
+     * of everyone who goes on it (December 23 task).
      *
      * @param  Collection<int, JobVisit>  $visits
      * @return Collection<int, array{person: int|null, visits: Collection<int, JobVisit>}>
@@ -225,8 +230,10 @@ class MapController extends Controller
     private function ordered(Collection $visits): Collection
     {
         return $visits
-            ->groupBy(fn (JobVisit $visit) => (string) ($visit->assignees->first()?->id ?? ''))
-            ->map(fn (Collection $group, string $key) => [
+            ->groupBy(fn (JobVisit $visit) => $visit->assignees->isEmpty()
+                ? ['']
+                : $visit->assignees->map(fn (User $u) => (string) $u->id)->all())
+            ->map(fn (Collection $group, int|string $key) => [
                 'person' => $key === '' ? null : (int) $key,
                 'visits' => DayOrder::sort($group),
             ])
@@ -258,7 +265,6 @@ class MapController extends Controller
     private function stop(JobVisit $visit, string $timezone, User $user): array
     {
         $job = $visit->job;
-        $property = $job->property;
 
         return [
             ...JobPresenter::visit($visit, $user, $timezone),
@@ -267,11 +273,10 @@ class MapController extends Controller
             'job_status' => $job->status->value,
             'job_status_label' => $job->status->label(),
             'customer' => $job->customer?->display_name,
+            // The address, the tenant and every phone (December 23 task).
+            ...JobPayer::cardFields($job),
             // Call the person at the address (the occupant) when there is one, as on the job page.
-            'phone' => $property?->site_contact_phone ?: $job->customer?->primaryPhone?->number,
-            'address' => $property?->fullAddress(),
-            // Navigate and the day route: only the street, city and region (December 3 task).
-            'nav_address' => $property?->hasAddress() ? $property->navAddress() : null,
+            'phone' => JobPayer::tenant($job)['phone'] ?? $job->customer?->primaryPhone?->number,
             'coordinates' => $this->point($visit),
             'route_position' => $visit->route_position,
         ];

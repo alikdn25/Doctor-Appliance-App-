@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Jobs;
 
+use App\Actions\Jobs\AssignJob;
 use App\Enums\ApplianceCategory;
 use App\Http\Controllers\Controller;
 use App\Models\Membership;
@@ -42,8 +43,8 @@ class JobVoiceController extends Controller
             ->map(fn (Membership $m) => ['id' => $m->user->id, 'name' => $m->user->name])->values()->all();
         $current = collect($data['current'])->only(['date', 'start_time', 'end_time', 'technician', 'first_name', 'last_name', 'phone', 'email', 'address', 'problem', 'notes', 'appliances'])->all();
 
-        return $this->ai(function () use ($editor, $data, $current, $technicians, $request) {
-            $changes = $editor->edit($data['text'], $current, $technicians, currentCompany(), $request->user());
+        return $this->ai(function () use ($editor, $job, $data, $current, $technicians, $request) {
+            $changes = $editor->edit($data['text'], [...$current, 'technician_ids' => AssignJob::people($job)], $technicians, currentCompany(), $request->user());
 
             return $changes === []
                 ? response()->json(['changes' => [], 'message' => __('automation.quick_edit.not_understood')])

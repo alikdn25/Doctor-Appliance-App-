@@ -150,7 +150,7 @@ class HandleInertiaRequests extends Middleware
                 // "+" → Invoice (December 18 task): everyone who invoices jobs.
                 'createInvoices' => InvoiceController::canStart($user),
                 'viewMyJobs' => $user->can('viewMine', ServiceJob::class),
-                'viewCalendar' => $user->can('dispatch', ServiceJob::class),
+                'viewCalendar' => $user->can('viewCalendar', ServiceJob::class),
                 'viewMap' => $user->can('viewMap', ServiceJob::class),
                 'manageCatalog' => $user->can('manageCatalog'),
                 'manageCompany' => $user->can('update', $company),

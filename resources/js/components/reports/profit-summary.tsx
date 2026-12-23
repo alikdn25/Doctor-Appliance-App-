@@ -127,7 +127,7 @@ export function ProfitSummary({
             </dl>
 
             {data.missing_costs.length > 0 && (
-                <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+                <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-950">
                     <p className="flex items-start gap-2 text-sm font-medium">
                         <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                         {t('reports.profit_summary.missing_title', {

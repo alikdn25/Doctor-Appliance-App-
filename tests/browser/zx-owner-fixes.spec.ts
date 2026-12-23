@@ -91,21 +91,25 @@ test('the job page: main block with Navigate, Call, Text, On my way, and the tec
     await expect(picker.getByText('Browser Owner')).toBeVisible();
     // The person already on the job is said so; the others are free or busy at this time.
     await expect(
-        picker.getByRole('button', { name: /Browser Technician/ }),
+        picker.getByRole('checkbox', { name: /Browser Technician/ }),
     ).toContainText('1 job · has this job');
     await expect(
-        picker.getByRole('button', { name: /Browser Owner/ }),
+        picker.getByRole('checkbox', { name: /Browser Owner/ }),
     ).toContainText('0 jobs · free');
     await noSideScroll(page);
-    await picker.getByRole('button', { name: /Browser Owner/ }).click();
+    // Several people may be ticked (December 23 task); here the job moves from one to the other.
+    await picker.getByRole('checkbox', { name: /Browser Owner/ }).click();
+    await picker.getByRole('checkbox', { name: /Browser Technician/ }).click();
+    await picker.locator('[data-test="technician-save"]').click();
+    await expect(picker).toHaveCount(0);
     await expect(row).toContainText('Browser Owner');
+    await expect(row).not.toContainText('Browser Technician');
 
     // The name in the header opens the same choice.
     await page.locator('[data-test="header-technician"]').click();
-    await page
-        .locator('[data-test="technician-picker"]')
-        .getByRole('button', { name: /Browser Technician/ })
-        .click();
+    await picker.getByRole('checkbox', { name: /Browser Owner/ }).click();
+    await picker.getByRole('checkbox', { name: /Browser Technician/ }).click();
+    await picker.locator('[data-test="technician-save"]').click();
     await expect(row).toContainText('Browser Technician');
 });
 
@@ -208,11 +212,14 @@ test('an estimate: Labour · Part · Material on top, priced items added as one 
 
     await page.getByRole('button', { name: 'Add item' }).click();
     const sheet = page.getByRole('dialog');
-    const custom = await sheet
-        .locator('[data-test="add-custom"]')
-        .boundingBox();
-    const search = await sheet.getByRole('searchbox').boundingBox();
-    expect(custom!.y).toBeLessThan(search!.y);
+    await expect(sheet.locator('[data-test="add-custom"]')).toBeVisible();
+    // Both places in one look: the sheet may still be sliding in.
+    const [custom, search] = await sheet.evaluate((el) =>
+        ['[data-test="add-custom"]', '[type="search"], [role="searchbox"]'].map(
+            (selector) => el.querySelector(selector)!.getBoundingClientRect().y,
+        ),
+    );
+    expect(custom).toBeLessThan(search);
     await expect(
         sheet.getByRole('button', { name: 'Labour', exact: true }),
     ).toBeVisible();

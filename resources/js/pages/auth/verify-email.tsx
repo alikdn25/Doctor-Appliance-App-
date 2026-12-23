@@ -33,10 +33,7 @@ export default function VerifyEmail({
                 </p>
             </div>
             {status === 'verification-link-sent' && (
-                <p
-                    role="status"
-                    className="text-sm text-green-700 dark:text-green-400"
-                >
+                <p role="status" className="text-sm text-green-700">
                     {t('auth.verify.sent')}
                 </p>
             )}

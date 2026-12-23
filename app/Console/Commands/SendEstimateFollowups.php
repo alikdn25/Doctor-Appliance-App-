@@ -12,6 +12,7 @@ use App\Models\Company;
 use App\Models\Estimate;
 use App\Support\Billing\Money;
 use App\Support\Billing\PublicDocument;
+use App\Support\Jobs\JobPayer;
 use App\Support\Tenancy\CurrentCompany;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
@@ -45,16 +46,18 @@ class SendEstimateFollowups extends Command
                             return;
                         }
                         $job->load(['customer', 'brand']);
-                        if ($job->customer === null) {
+                        // The reminder goes to whoever the estimate is billed to (December 23 task).
+                        $payer = $estimate->customer ?? $job->customer;
+                        if ($payer === null || JobPayer::missing($job)) {
                             return;
                         }
                         $body = MessageTemplates::render($company, MessageKind::EstimateFollowup, [
-                            ...MessageContext::for($job->customer, $job),
+                            ...MessageContext::for($payer, $job),
                             'number' => $estimate->number,
                             'amount' => Money::format($estimate->total, $estimate->currency, $company->locale),
                             'link' => PublicDocument::url($estimate),
                         ]);
-                        $messenger->send(MessageKind::EstimateFollowup, $job->customer, $job, $body,
+                        $messenger->send(MessageKind::EstimateFollowup, $payer, $job, $body,
                             emailSubject: __('messages.email_subject.estimate_followup', ['brand' => $job->brand?->name ?? $company->name, 'number' => $estimate->number]),
                             afterCommit: true);
                         // Also stamp a blocked attempt; its reason remains in message history.

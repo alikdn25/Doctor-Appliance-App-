@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Jobs;
 
+use App\Actions\Jobs\AssignJob;
 use App\Actions\Jobs\RefundOriginalJob;
 use App\Actions\Jobs\ReopenJob;
 use App\Actions\Jobs\SaveJob;
@@ -54,11 +55,14 @@ use App\Models\Task;
 use App\Models\User;
 use App\Support\Accounting\JobExpenses;
 use App\Support\Billing\BillingPresenter;
+use App\Support\Billing\BillTo;
 use App\Support\Billing\DocumentPrint;
 use App\Support\Billing\JobProfit;
 use App\Support\Jobs\BookingPhotos;
+use App\Support\Jobs\CrewNotifier;
 use App\Support\Jobs\JobAppliances;
 use App\Support\Jobs\JobBacklog;
+use App\Support\Jobs\JobPayer;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Jobs\PossibleWarranty;
 use App\Support\Jobs\UnscheduledJobs;
@@ -223,7 +227,7 @@ class JobController extends Controller
                     $v->where('scheduled_start', '<=', CarbonImmutable::parse($filters['to'], $timezone)->endOfDay()->utc());
                 }
             }))
-            ->with(['customer.primaryPhone', 'property', 'brand', 'appliances', 'visits.assignees'])
+            ->with(['customer.primaryPhone', 'billToCustomer.primaryPhone', 'property', 'brand', 'appliances', 'visits.assignees'])
             ->when(Gate::allows('viewAny', Invoice::class), fn ($q) => $q->with('invoices'))
             // The invoiced total is a sort key only for people who see invoices.
             ->tap(fn (Builder $q) => $this->sortTable(
@@ -287,7 +291,7 @@ class JobController extends Controller
             ->visibleTo($user)
             ->when(Gate::forUser($user)->allows('viewTrash', ServiceJob::class), fn (Builder $q) => $q->withTrashed())
             ->search($search)
-            ->with(['customer.primaryPhone', 'property', 'brand', 'appliances', 'visits.assignees'])
+            ->with(['customer.primaryPhone', 'billToCustomer.primaryPhone', 'property', 'brand', 'appliances', 'visits.assignees'])
             ->when(Gate::forUser($user)->allows('viewAny', Invoice::class), fn ($q) => $q->with('invoices'))
             ->orderByRaw('service_jobs.deleted_at is not null')
             ->orderByRaw("case when service_jobs.status in ({$closed}) then 1 else 0 end")
@@ -381,7 +385,7 @@ class JobController extends Controller
                 ->orderByDesc('id'));
 
         $visits = $tabQuery($tab)
-            ->with(['assignees', 'job.customer.primaryPhone', 'job.property', 'job.appliances', 'job.bringItems'])
+            ->with(['assignees', 'job.customer.primaryPhone', 'job.billToCustomer.primaryPhone', 'job.property', 'job.appliances', 'job.bringItems'])
             ->limit(100)
             ->get();
         // The day in the order saved on the Map tab ("Apply").
@@ -454,7 +458,7 @@ class JobController extends Controller
                         'customer' => $job->customer?->display_name,
                         'customer_icon' => $job->customer?->avatarIcon() ?? 'neutral',
                         'phone' => $job->customer?->primaryPhone?->number,
-                        ...Property::cardFields($job->property),
+                        ...JobPayer::cardFields($job),
                         'appliances' => $job->appliances->map(fn (Appliance $a) => $a->label())->values(),
                         // Picture on the card: the appliance, several appliances, or tools for an installation.
                         'picture' => JobPresenter::picture($job),
@@ -522,7 +526,15 @@ class JobController extends Controller
             $request->billing(),
             $draft,
             $request->bookedAppliances(),
+            $request->input('customer_role'),
+            $request->billTo(),
         );
+
+        // Booked without a time: the people picked are kept on the job until it gets one.
+        $people = array_map('intval', (array) $request->validated('visit.assignee_ids', []));
+        if ($request->boolean('add_visit') && $request->visit() === null && $people !== []) {
+            app(AssignJob::class)->assign($job, $people, $request->user());
+        }
 
         // The photos the booking was read from (a screenshot of the customer's message, a rating plate).
         BookingPhotos::attach($job, $request->bookingPhotos(), $request->user());
@@ -569,6 +581,9 @@ class JobController extends Controller
             'url' => route('jobs.show', $job, false),
             'draft' => $sent === null,
             'sent' => $sent,
+            // The address and every phone of the booking, each with Call and WhatsApp (December 23 task).
+            'address' => $job->property?->fullAddress() ?: null,
+            'contacts' => JobPayer::contacts($job, payer: true),
         ]);
     }
 
@@ -741,6 +756,9 @@ class JobController extends Controller
                 // "Receipt sent to {email} · {date time}" in the job's history (December 4 task).
                 'receipts_sent' => ReceiptSender::history($job->invoices->pluck('id')),
                 'signature' => JobPresenter::signature($job),
+                // Who booked, who pays and everyone's phones (December 23 task).
+                'bill_to' => JobPayer::present($job),
+                'contacts' => JobPayer::contacts($job, payer: true),
                 // The job's person when it has no open visit (the visits carry their own).
                 'assignees' => $job->assignment_is_explicit
                     ? $job->assignees()->get()->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values()
@@ -893,6 +911,9 @@ class JobController extends Controller
                     'description' => $item->description,
                     'quantity' => rtrim(rtrim((string) $item->quantity, '0'), '.'),
                 ])->values(),
+                'bill_to' => JobPayer::present($job),
+                // Null: this person may not change who goes.
+                'technician_ids' => Gate::allows('dispatch', ServiceJob::class) ? AssignJob::people($job) : null,
                 'parts' => $job->parts->map(fn (JobPart $part) => [
                     'id' => $part->id,
                     'name' => $part->name,
@@ -925,6 +946,17 @@ class JobController extends Controller
                 $job->property()->first()?->fill($occupant)->save();
             }
 
+            // Who booked and who pays (December 23 task).
+            JobPayer::save($job->refresh(), $request->input('customer_role'), $request->billTo());
+
+            // "Technician" on Edit job: several people may go together.
+            if (($people = $request->technicianIds()) !== null && Gate::allows('dispatch', ServiceJob::class)) {
+                $now = AssignJob::people($job);
+                if (array_diff($now, $people) !== [] || array_diff($people, $now) !== []) {
+                    app(AssignJob::class)->assign($job, $people, $request->user());
+                }
+            }
+
             // "+ Add part" on the edit form: the parts already on the job are shown and can be changed.
             if ($request->sendsParts()) {
                 JobParts::sync($job, $request->bookingParts(), $request->user());
@@ -941,10 +973,10 @@ class JobController extends Controller
         Gate::authorize('delete', $job);
 
         // Any job can be deleted; its documents, payments, costs, parts and trips go to the trash with it.
-        DB::transaction(function () use ($job, $request) {
+        CrewNotifier::track($job, $request->user(), fn () => DB::transaction(function () use ($job, $request) {
             $job->forceFill(['deleted_by' => $request->user()->id])->save();
             $job->delete();
-        });
+        }));
 
         // "Job deleted · Undo" (UX-REDESIGN §7.5) for people who may restore it; the trash keeps it for 30 days.
         Inertia::flash('toast', [
@@ -1096,6 +1128,9 @@ class JobController extends Controller
             'phone' => $customer->primaryPhone?->number,
             'email' => $customer->primaryEmail?->email,
             'billing' => $customer->billingAddressParts(),
+            // "Always bill {company} for this customer": the booking forms fill the company in.
+            'bill_to' => $customer->bill_to_customer_id === null ? null
+                : BillTo::payload(Customer::query()->find($customer->bill_to_customer_id)),
             'lead_source' => $customer->lead_source?->value,
             'properties' => $customer->properties->map(fn (Property $p) => [
                 'id' => $p->id,

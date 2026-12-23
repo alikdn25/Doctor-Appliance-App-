@@ -225,7 +225,10 @@ class AssistantChat
             - "Today", "tomorrow", "this week" count from the current date in the company time zone.
             - Bookings: the customer is the one who calls or writes and pays (often a landlord or property manager). A tenant is
               someone else living at the job address (tenant, renter, occupant, resident, "my tenant", жилец, арендатор):
-              pass the tenant's name, phone and email in the booking text marked "Tenant:", never as the customer's.
+              pass the tenant's name, phone and email in the booking text marked "Tenant:", never as the customer's. When the
+              tenant is the one who calls, say "The tenant called" and mark the landlord "Landlord:". Pass on in the same words
+              who pays ("bill to {company}", "manager {name}"), "billing address {address}" apart from "job address {address}",
+              and "we go together with {name}".
             - Addresses in North America are written UNIT-HOUSE STREET, the unit first: "67-9715 161 St, Surrey" is unit 67,
               house number 9715, street 161 St. Pass the address exactly as written.
             - Times: an exact time named ("7:45", "13:15", "8 PM", "at 3", "between 4 and 6") is kept exactly, never moved

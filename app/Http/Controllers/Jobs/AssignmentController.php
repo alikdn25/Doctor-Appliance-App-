@@ -75,9 +75,14 @@ class AssignmentController extends Controller
     {
         Gate::authorize('dispatch', ServiceJob::class);
         Gate::authorize('update', $job);
-        $data = $request->validate(['user_id' => ['nullable', 'integer']]);
+        // Several people go together (December 23 task); one id is still accepted.
+        $data = $request->validate([
+            'user_ids' => ['sometimes', 'array', 'max:10'],
+            'user_ids.*' => ['integer', 'distinct'],
+            'user_id' => ['nullable', 'integer'],
+        ]);
 
-        $assign->assign($job, isset($data['user_id']) ? (int) $data['user_id'] : null, $request->user());
+        $assign->assign($job, $request->has('user_ids') ? $data['user_ids'] : ($data['user_id'] ?? null), $request->user());
 
         return back();
     }

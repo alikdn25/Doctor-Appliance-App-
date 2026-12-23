@@ -1,6 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import { Check } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import {
     Sheet,
     SheetContent,
@@ -44,7 +45,8 @@ export function useHoursRange() {
 
 /**
  * Pick the technician in one tap (job page, My Jobs, Transfer "Move to…"): everyone who can take jobs, each with
- * their number of jobs that day and "free" or "busy 11–1" for the job's window.
+ * their number of jobs that day and "free" or "busy 11–1" for the job's window. With onSave several people can be
+ * ticked: they go on the job together (December 23 task); nobody ticked = not assigned.
  */
 export function TechnicianPicker({
     open,
@@ -57,6 +59,8 @@ export function TechnicianPicker({
     allowNone = false,
     title,
     onPick,
+    currentIds,
+    onSave,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -71,7 +75,11 @@ export function TechnicianPicker({
     excludeUserId?: number | null;
     allowNone?: boolean;
     title?: string;
-    onPick: (userId: number | null) => void;
+    /** One person, picked with a tap (Transfer). */
+    onPick?: (userId: number | null) => void;
+    /** Several people with ticks: who is on the job now, and what Save sends. */
+    currentIds?: number[];
+    onSave?: (userIds: number[]) => void;
 }) {
     const t = useTrans();
     const { auth } = usePage().props;
@@ -79,6 +87,14 @@ export function TechnicianPicker({
     const [technicians, setTechnicians] = useState<TechnicianLoad[] | null>(
         null,
     );
+
+    const many = onSave !== undefined;
+    const [ticked, setTicked] = useState<number[]>(currentIds ?? []);
+    const currentKey = (currentIds ?? []).join(',');
+    useEffect(() => {
+        if (open)
+            setTicked(currentKey ? currentKey.split(',').map(Number) : []);
+    }, [open, currentKey]);
 
     useEffect(() => {
         if (!open) return;
@@ -138,7 +154,7 @@ export function TechnicianPicker({
                             v.end > window.start,
                     ),
             })),
-        ...(allowNone && technicians
+        ...(allowNone && !many && technicians
             ? [
                   {
                       id: null,
@@ -181,40 +197,92 @@ export function TechnicianPicker({
                     </div>
                 ) : (
                     <ul className="-mx-1 space-y-1 overflow-y-auto px-1">
-                        {choices.map((choice) => (
-                            <li key={choice.id ?? 'none'}>
-                                <button
-                                    type="button"
-                                    className="da-chip da-press flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-left"
-                                    data-state={
-                                        choice.id === currentId ? 'on' : 'off'
-                                    }
-                                    onClick={() => onPick(choice.id)}
-                                >
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block truncate font-semibold">
-                                            {choice.name}
+                        {choices.map((choice) => {
+                            const on = many
+                                ? choice.id !== null &&
+                                  ticked.includes(choice.id)
+                                : choice.id === currentId;
+
+                            return (
+                                <li key={choice.id ?? 'none'}>
+                                    <button
+                                        type="button"
+                                        role={many ? 'checkbox' : undefined}
+                                        aria-checked={many ? on : undefined}
+                                        className="da-chip da-press flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-left"
+                                        data-state={on ? 'on' : 'off'}
+                                        onClick={() => {
+                                            if (!many) {
+                                                onPick?.(choice.id);
+                                            } else if (choice.id !== null) {
+                                                const id = choice.id;
+                                                setTicked(
+                                                    on
+                                                        ? ticked.filter(
+                                                              (v) => v !== id,
+                                                          )
+                                                        : [...ticked, id],
+                                                );
+                                            }
+                                        }}
+                                    >
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block truncate font-semibold">
+                                                {choice.name}
+                                            </span>
+                                            {choice.hint && (
+                                                <span
+                                                    className={cn(
+                                                        'block text-xs',
+                                                        choice.busy
+                                                            ? 'text-amber-700'
+                                                            : 'opacity-80',
+                                                    )}
+                                                >
+                                                    {choice.hint}
+                                                </span>
+                                            )}
                                         </span>
-                                        {choice.hint && (
+                                        {many ? (
                                             <span
+                                                aria-hidden="true"
                                                 className={cn(
-                                                    'block text-xs',
-                                                    choice.busy
-                                                        ? 'text-amber-700 dark:text-amber-400'
-                                                        : 'opacity-80',
+                                                    'flex size-6 shrink-0 items-center justify-center rounded-md border-2',
+                                                    on
+                                                        ? 'border-white bg-white/25'
+                                                        : 'border-slate-400 bg-white',
                                                 )}
                                             >
-                                                {choice.hint}
+                                                {on && (
+                                                    <Check className="size-4" />
+                                                )}
                                             </span>
+                                        ) : (
+                                            on && (
+                                                <Check className="size-5 shrink-0" />
+                                            )
                                         )}
-                                    </span>
-                                    {choice.id === currentId && (
-                                        <Check className="size-5 shrink-0" />
-                                    )}
-                                </button>
-                            </li>
-                        ))}
+                                    </button>
+                                </li>
+                            );
+                        })}
                     </ul>
+                )}
+                {many && technicians !== null && (
+                    <>
+                        <p className="text-xs text-muted-foreground">
+                            {t('jobs.technicians_hint')}
+                        </p>
+                        <Button
+                            type="button"
+                            size="lg"
+                            className="w-full"
+                            onClick={() => onSave(ticked)}
+                            data-test="technician-save"
+                        >
+                            {t('common.save')}
+                        </Button>
+                    </>
                 )}
             </SheetContent>
         </Sheet>

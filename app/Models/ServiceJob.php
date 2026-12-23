@@ -12,6 +12,7 @@ use App\Enums\UserRole;
 use App\Enums\VisitType;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Concerns\RecordsChanges;
+use App\Support\Jobs\JobPayer;
 use App\Support\PhoneNumber;
 use App\Support\Statistics\ApplianceGuess;
 use Database\Factories\ServiceJobFactory;
@@ -68,6 +69,10 @@ use Illuminate\Support\Carbon;
  * @property ApplianceCategory|null $appliance_category Statistics: the appliance type
  * @property string|null $appliance_brand Statistics: the appliance brand (manufacturer)
  * @property bool $only_diagnostic Diagnosed only, not repaired
+ * @property string $customer_role Who booked: "owner" (owner / landlord) or "tenant"
+ * @property string|null $bill_to_kind Who pays: customer, landlord, company or tenant; null = not chosen
+ * @property int|null $bill_to_customer_id The landlord or company that pays
+ * @property bool|null $billing_same_as_site "Same as job site address"; null = a job booked before this choice
  * @property Carbon|null $deleted_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -99,6 +104,7 @@ class ServiceJob extends Model
 
     protected $attributes = [
         'only_diagnostic' => false,
+        'customer_role' => 'owner',
         'status' => 'new',
         'job_type' => 'repair',
         'visit_type' => 'new_diagnosis',
@@ -121,6 +127,7 @@ class ServiceJob extends Model
             'planned_date' => 'date',
             'handed_at' => 'datetime',
             'self_booked' => 'boolean',
+            'billing_same_as_site' => 'boolean',
             'part_suggestion' => 'array',
             'cancelled_at' => 'datetime',
             'signed_at' => 'datetime',
@@ -262,6 +269,22 @@ class ServiceJob extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class)->withTrashed();
+    }
+
+    /**
+     * The landlord or company that pays for the job (null: its own customer, or nobody chosen yet).
+     *
+     * @return BelongsTo<Customer, $this>
+     */
+    public function billToCustomer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class, 'bill_to_customer_id')->withTrashed();
+    }
+
+    /** Whether a tenant booked the job (the customer lives at the address and does not own it). */
+    public function bookedByTenant(): bool
+    {
+        return $this->customer_role === JobPayer::TENANT;
     }
 
     /**

@@ -226,7 +226,7 @@ export default function SquareImport({
 
                 {current?.status === 'failed' && (
                     <p
-                        className="rounded-2xl border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100"
+                        className="rounded-2xl border border-red-300 bg-red-50 p-3 text-sm text-red-900"
                         role="alert"
                     >
                         {t('square_import.failed', {

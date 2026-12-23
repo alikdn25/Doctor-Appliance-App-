@@ -274,13 +274,13 @@ export function TakePayment({
             {error && (
                 <div
                     role="alert"
-                    className="grid gap-3 rounded-2xl border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100"
+                    className="grid gap-3 rounded-2xl border border-red-300 bg-red-50 p-3 text-sm text-red-900"
                     data-test="take-payment-error"
                 >
                     <p>{error}</p>
                     {errorDetails && (
                         <pre
-                            className="overflow-x-auto rounded-xl bg-white/80 p-2 font-mono text-xs break-words whitespace-pre-wrap select-text dark:bg-black/30"
+                            className="overflow-x-auto rounded-xl bg-white/80 p-2 font-mono text-xs break-words whitespace-pre-wrap select-text"
                             data-test="take-payment-error-details"
                         >
                             {errorDetails}
@@ -330,7 +330,7 @@ export function TakePayment({
                         )}
                         {!online && (
                             <p
-                                className="flex items-center justify-center gap-2 text-sm font-medium text-red-700 dark:text-red-300"
+                                className="flex items-center justify-center gap-2 text-sm font-medium text-red-700"
                                 data-test="charge-reader-offline"
                             >
                                 <WifiOff className="size-4" />

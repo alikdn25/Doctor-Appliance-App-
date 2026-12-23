@@ -137,7 +137,7 @@ export function TaskList({
                                 )}
                                 {task.on_the_way && (
                                     <span
-                                        className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"
+                                        className="flex items-center gap-1 text-xs font-medium text-emerald-700"
                                         data-test="task-on-the-way"
                                     >
                                         <MapPin className="size-3" />
@@ -146,7 +146,7 @@ export function TaskList({
                                 )}
                                 {(task.carried_days ?? 0) > 0 && (
                                     <span
-                                        className="block text-xs font-medium text-amber-700 dark:text-amber-400"
+                                        className="block text-xs font-medium text-amber-700"
                                         data-test="task-carried"
                                     >
                                         {t('tasks.carried', {

@@ -35,7 +35,7 @@ export function NumberHint({
         <p
             className={
                 ambiguous
-                    ? 'mt-1 text-xs text-amber-700 dark:text-amber-400'
+                    ? 'mt-1 text-xs text-amber-700'
                     : 'mt-1 text-xs text-muted-foreground'
             }
             role="status"

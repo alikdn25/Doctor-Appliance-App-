@@ -293,7 +293,7 @@ export function CloseJobSheet({
                 {error && (
                     <p
                         role="alert"
-                        className="rounded-2xl border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100"
+                        className="rounded-2xl border border-red-300 bg-red-50 p-3 text-sm text-red-900"
                         data-test="close-error"
                     >
                         {error}
@@ -451,7 +451,7 @@ export function CloseJobSheet({
                                                                     'flex size-5 shrink-0 items-center justify-center rounded-md border-2',
                                                                     on
                                                                         ? 'border-primary bg-primary text-primary-foreground'
-                                                                        : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-transparent',
+                                                                        : 'border-slate-300 bg-white',
                                                                 )}
                                                             >
                                                                 {on && (

@@ -8,6 +8,7 @@ use App\Models\Membership;
 use App\Models\ServiceJob;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\Jobs\CrewNotifier;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -21,15 +22,22 @@ class AssignJob
     public function __construct(private readonly AuditLogger $audit) {}
 
     /**
-     * The job's technician becomes this person (null = nobody): its open visits, or the job itself when it has none.
+     * The job's technicians become these people (none = nobody; several go together, December 23 task): its open
+     * visits, or the job itself when it has none.
+     *
+     * @param  int|list<int>|null  $userIds
      */
-    public function assign(ServiceJob $job, ?int $userId, User $actor): void
+    public function assign(ServiceJob $job, int|array|null $userIds, User $actor): void
     {
-        $this->ensureAssignable($userId);
-        $userId ??= currentCompany()->soloWorkerId();
-        $ids = $userId === null ? [] : [$userId];
+        $ids = array_values(array_unique(array_map('intval', array_filter((array) $userIds, fn ($id) => $id !== null))));
+        foreach ($ids as $id) {
+            $this->ensureAssignable($id);
+        }
+        if ($ids === [] && ($solo = currentCompany()->soloWorkerId()) !== null) {
+            $ids = [$solo];
+        }
 
-        DB::transaction(function () use ($job, $ids, $actor) {
+        CrewNotifier::track($job, $actor, fn () => DB::transaction(function () use ($job, $ids, $actor) {
             $visits = $job->visits()->whereIn('status', VisitStatus::openValues())->lockForUpdate()->get();
             foreach ($visits as $visit) {
                 $visit->assignees()->sync($ids);
@@ -43,7 +51,30 @@ class AssignJob
             }
 
             $this->audit->record('job.assigned', $job, ['user_ids' => $ids, 'visits' => $visits->pluck('id')->all(), 'by' => $actor->id]);
-        });
+        }));
+    }
+
+    /**
+     * "Go together" (Hand to technician): the person joins, whoever is on the job stays.
+     */
+    public function join(ServiceJob $job, int $userId, User $actor): void
+    {
+        $this->assign($job, [...self::people($job), $userId], $actor);
+    }
+
+    /**
+     * Who is on the job now: its open visits' people, or the job's own when it has no open visit.
+     *
+     * @return list<int>
+     */
+    public static function people(ServiceJob $job): array
+    {
+        $visits = $job->visits()->whereIn('status', VisitStatus::openValues())->pluck('id');
+        $ids = $visits->isEmpty()
+            ? $job->assignees()->pluck('users.id')
+            : DB::table('job_visit_user')->whereIn('job_visit_id', $visits)->orderBy('job_visit_id')->pluck('user_id');
+
+        return $ids->map(fn ($id) => (int) $id)->unique()->values()->all();
     }
 
     /**
@@ -62,13 +93,16 @@ class AssignJob
                     continue;
                 }
 
-                $ids = $visit->assignees()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
-                $ids = $fromUserId === null ? [] : array_values(array_diff($ids, [$fromUserId]));
-                $ids[] = $toUserId;
-                $visit->assignees()->sync(array_values(array_unique($ids)));
-                // The new person's day has its own order: the visit goes by its window there.
-                $visit->forceFill(['route_position' => null])->save();
-                $this->syncJob($visit->job);
+                CrewNotifier::track($visit->job, $actor, function () use ($visit, $fromUserId, $toUserId) {
+                    $ids = $visit->assignees()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+                    // Only the chosen person changes; the others who go on the job stay (December 23 task).
+                    $ids = $fromUserId === null ? [] : array_values(array_diff($ids, [$fromUserId]));
+                    $ids[] = $toUserId;
+                    $visit->assignees()->sync(array_values(array_unique($ids)));
+                    // The new person's day has its own order: the visit goes by its window there.
+                    $visit->forceFill(['route_position' => null])->save();
+                    $this->syncJob($visit->job);
+                });
                 $moved++;
             }
 

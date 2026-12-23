@@ -27,6 +27,19 @@ import {
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { sendJson } from '@/lib/http';
+import {
+    billToForRole,
+    billToOfJob,
+    PayerFields,
+    RoleSwitch,
+    spokenBillTo,
+} from '@/components/jobs/payer-fields';
+import type {
+    CustomerRole,
+    JobBillTo,
+    SavedJobPayer,
+    SpokenBillTo,
+} from '@/components/jobs/payer-fields';
 import { useTrans } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { details, quickEdit } from '@/routes/jobs';
@@ -52,7 +65,7 @@ type Form = {
     date: string;
     start_time: string;
     end_time: string;
-    technician_id: string;
+    technician_ids: number[];
     notify: boolean;
 };
 
@@ -81,7 +94,7 @@ export function JobEditSheet({
     otherAddresses,
     when,
     today,
-    technicianId,
+    technicianIds,
     technicians,
     canNotify,
     removableVisitId = null,
@@ -90,6 +103,7 @@ export function JobEditSheet({
     focusProblem = false,
     tenant = null,
     appliances = [],
+    payer = null,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -103,7 +117,8 @@ export function JobEditSheet({
     /** The booked time now; null when nothing is booked. */
     when: { date: string; start_time: string; end_time: string } | null;
     today: string;
-    technicianId: number | null;
+    /** Everyone on the job. */
+    technicianIds: number[];
     /** The people who can go on calls; null when the person may not change the technician (or works alone). */
     technicians: Assignable[] | null;
     /** A draft sends nothing until Finish booking: no box. */
@@ -125,6 +140,8 @@ export function JobEditSheet({
     tenant?: SavedTenant;
     /** The job's appliances with their problems: Edit by voice can add, remove or change them (December 18 task). */
     appliances?: VoiceAppliance[];
+    /** Who called, who pays and the billing address (December 23 task). */
+    payer?: SavedJobPayer | null;
 }) {
     const t = useTrans();
     const { auth } = usePage().props;
@@ -142,7 +159,7 @@ export function JobEditSheet({
         date: when?.date ?? '',
         start_time: when?.start_time ?? '',
         end_time: when?.end_time ?? '',
-        technician_id: technicianId === null ? '' : String(technicianId),
+        technician_ids: technicianIds,
         notify: false,
     });
     const [form, setForm] = useState<Form>(initial);
@@ -154,6 +171,18 @@ export function JobEditSheet({
     const changeOccupant = (patch: Partial<TenantValue>) => {
         setOccupant((o) => ({ ...o, ...patch }));
         setOccupantChanged(true);
+    };
+    const [role, setRole] = useState<CustomerRole>(payer?.role ?? 'owner');
+    const [billTo, setBillTo] = useState<JobBillTo>(() =>
+        billToOfJob(payer, country),
+    );
+    const [payerChanged, setPayerChanged] = useState(false);
+    const changeRole = (next: CustomerRole) => {
+        setRole(next);
+        setBillTo((v) =>
+            billToForRole(v, next, country, payer?.customer_billing),
+        );
+        setPayerChanged(true);
     };
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
@@ -183,6 +212,9 @@ export function JobEditSheet({
             setAddress(emptyAddress(country));
             setOccupant(tenantOf(tenant, country));
             setOccupantChanged(false);
+            setRole(payer?.role ?? 'owner');
+            setBillTo(billToOfJob(payer, country));
+            setPayerChanged(false);
             setErrors({});
             setQuick('');
             setQuickNote(null);
@@ -224,9 +256,10 @@ export function JobEditSheet({
                     start_time: form.start_time,
                     end_time: form.end_time,
                     technician:
-                        technicians?.find(
-                            (p) => String(p.id) === form.technician_id,
-                        )?.name ?? '',
+                        technicians
+                            ?.filter((p) => form.technician_ids.includes(p.id))
+                            .map((p) => p.name)
+                            .join(', ') ?? '',
                     first_name: form.first_name,
                     last_name: form.last_name,
                     phone: form.phone,
@@ -267,8 +300,30 @@ export function JobEditSheet({
             put('date', changes.date);
             put('start_time', changes.start_time);
             put('end_time', changes.end_time);
-            if (technicians !== null)
-                put('technician_id', changes.technician_id);
+            if (technicians !== null && Array.isArray(changes.technician_ids)) {
+                patch.technician_ids = changes.technician_ids as number[];
+                touched.push('technician_ids');
+            }
+            const spokenRole =
+                changes.customer_role === 'tenant' ||
+                changes.customer_role === 'owner'
+                    ? (changes.customer_role as CustomerRole)
+                    : null;
+            if (spokenRole) {
+                changeRole(spokenRole);
+                touched.push('customer_role');
+            }
+            if (changes.bill_to) {
+                setBillTo(
+                    spokenBillTo(
+                        changes.bill_to as SpokenBillTo,
+                        country,
+                        payer?.customer_billing,
+                    ),
+                );
+                setPayerChanged(true);
+                touched.push('bill_to');
+            }
             if (canRename) {
                 put('first_name', changes.first_name);
                 put('last_name', changes.last_name);
@@ -351,7 +406,11 @@ export function JobEditSheet({
             });
         }
         // The tenant goes only when changed here (kept with the address).
-        if (occupantChanged) data.occupant = occupant;
+        if (occupantChanged && role === 'owner') data.occupant = occupant;
+        if (payerChanged) {
+            data.customer_role = role;
+            data.bill_to = billTo;
+        }
         if (voiceAppliances) {
             data.appliances = voiceAppliances.map((a) => ({
                 type: a.type,
@@ -366,8 +425,7 @@ export function JobEditSheet({
             data.new_parts = needParts.parts;
         }
         if (technicians !== null) {
-            data.technician_id =
-                form.technician_id === '' ? null : Number(form.technician_id);
+            data.technician_ids = form.technician_ids;
         }
 
         setBusy(true);
@@ -442,7 +500,7 @@ export function JobEditSheet({
                         )}
                         {needParts && (
                             <div
-                                className="flex min-h-11 items-center gap-2 rounded-2xl bg-amber-100 px-3 text-sm font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
+                                className="flex min-h-11 items-center gap-2 rounded-2xl bg-amber-100 px-3 text-sm font-semibold text-amber-900"
                                 data-test="edit-need-parts"
                             >
                                 <Package className="size-5 shrink-0" />
@@ -470,6 +528,11 @@ export function JobEditSheet({
                             </div>
                         )}
                     </div>
+                    <RoleSwitch
+                        value={role}
+                        onChange={changeRole}
+                        className={mark('customer_role')}
+                    />
                     {canRename &&
                         (business ? (
                             <FormField
@@ -563,7 +626,7 @@ export function JobEditSheet({
 
                     <FormField
                         id="edit-address"
-                        label={t('jobs.details.address')}
+                        label={t('jobs.payer.job_site')}
                         error={errors.property_id}
                     >
                         <NativeSelect
@@ -597,15 +660,38 @@ export function JobEditSheet({
                             }
                         />
                     )}
-                    <div className="flex flex-col">
-                        <TenantFields
-                            id="edit-tenant"
-                            value={occupant}
-                            onChange={changeOccupant}
-                            errors={errors}
-                            country={country}
-                        />
-                    </div>
+                    <PayerFields
+                        id="edit"
+                        role={role}
+                        value={billTo}
+                        onChange={(value) => {
+                            setBillTo(value);
+                            setPayerChanged(true);
+                        }}
+                        siteAddress={
+                            newAddress
+                                ? address.line1
+                                : String(propertyId) === form.address
+                                  ? currentAddress
+                                  : otherAddresses.find(
+                                        (o) => String(o.id) === form.address,
+                                    )?.full_address
+                        }
+                        customerBilling={payer?.customer_billing}
+                        errors={errors}
+                        highlight={mark('bill_to')}
+                    />
+                    {role === 'owner' && (
+                        <div className="flex flex-col">
+                            <TenantFields
+                                id="edit-tenant"
+                                value={occupant}
+                                onChange={changeOccupant}
+                                errors={errors}
+                                country={country}
+                            />
+                        </div>
+                    )}
 
                     <fieldset className="space-y-2">
                         <legend className="text-sm font-medium">
@@ -661,29 +747,54 @@ export function JobEditSheet({
                     </fieldset>
 
                     {technicians !== null && (
-                        <FormField
-                            id="edit-technician"
-                            label={t('jobs.details.technician')}
-                            error={errors.technician_id}
+                        <fieldset
+                            className={cn('space-y-2', mark('technician_ids'))}
+                            data-test="edit-technicians"
                         >
-                            <NativeSelect
-                                id="edit-technician"
-                                className={mark('technician_id')}
-                                value={form.technician_id}
-                                onChange={(e) =>
-                                    set({ technician_id: e.target.value })
-                                }
-                            >
-                                <option value="">
-                                    {t('jobs.technician.not_assigned')}
-                                </option>
+                            <legend className="mb-2 text-sm font-medium">
+                                {t('jobs.technicians')}
+                            </legend>
+                            <div className="grid gap-2 sm:grid-cols-2">
                                 {technicians.map((person) => (
-                                    <option key={person.id} value={person.id}>
+                                    <label
+                                        key={person.id}
+                                        className="da-card flex min-h-11 items-center gap-3 px-3 py-2 text-sm"
+                                    >
+                                        <Checkbox
+                                            checked={form.technician_ids.includes(
+                                                person.id,
+                                            )}
+                                            onCheckedChange={(checked) =>
+                                                set({
+                                                    technician_ids:
+                                                        checked === true
+                                                            ? [
+                                                                  ...form.technician_ids,
+                                                                  person.id,
+                                                              ]
+                                                            : form.technician_ids.filter(
+                                                                  (id) =>
+                                                                      id !==
+                                                                      person.id,
+                                                              ),
+                                                })
+                                            }
+                                        />
                                         {person.name}
-                                    </option>
+                                    </label>
                                 ))}
-                            </NativeSelect>
-                        </FormField>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                                {t('jobs.technicians_hint')}
+                            </p>
+                            {(errors.technician_ids ||
+                                errors.technician_id) && (
+                                <p className="text-sm text-destructive">
+                                    {errors.technician_ids ??
+                                        errors.technician_id}
+                                </p>
+                            )}
+                        </fieldset>
                     )}
 
                     {voiceAppliances && (

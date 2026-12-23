@@ -19,6 +19,7 @@ use App\Support\Billing\CostAccess;
 use App\Support\Billing\DocumentTotals;
 use App\Support\Billing\Warranties;
 use App\Support\Billing\Warranty;
+use App\Support\Jobs\JobPayer;
 use App\Support\Locale\Currencies;
 use App\Support\Reports\ServiceReport;
 use Carbon\CarbonImmutable;
@@ -206,6 +207,15 @@ class SaveBillingDocument
             if ($data['bill_to'] === null && $always === false) {
                 BillTo::forget($job);
             }
+            // A payer picked on the document of a tenant's job that had none is the job's payer from now on.
+            if (JobPayer::missing($job) && $document->customer_id !== $job->customer_id) {
+                $job->forceFill([
+                    'bill_to_kind' => ($data['bill_to']['kind'] ?? 'company') === 'landlord' ? 'landlord' : 'company',
+                    'bill_to_customer_id' => $document->customer_id,
+                    'billing_same_as_site' => false,
+                ])->save();
+                $job->unsetRelation('billToCustomer');
+            }
         } elseif ($from !== null) {
             $document->customer_id = $from->customer_id;
         }
@@ -218,7 +228,8 @@ class SaveBillingDocument
         $document->prices_include_tax = $company->prices_include_tax;
         $document->service_job_id = $job->id;
         $document->brand_id = $job->brand_id;
-        $document->customer_id = $job->customer_id;
+        // The landlord or company chosen when booking; the form may pick somebody else.
+        $document->customer_id = $job->bill_to_kind === null ? $job->customer_id : (JobPayer::customer($job)->id ?? $job->customer_id);
         $document->property_id = $job->property_id;
         $document->created_by = $user->id;
     }

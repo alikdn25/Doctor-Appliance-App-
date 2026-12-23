@@ -146,7 +146,7 @@ export function useAppNavigation(): AppNavigation {
         );
 
     // Technicians (and anyone without the office screens) work in the field.
-    const fieldWorker = !can.viewJobs && !can.viewCalendar;
+    const fieldWorker = !can.viewJobs;
 
     // Booking, expenses, trips and tasks start from the round "+" above the bar (owner's task, Oct 24).
     // Map sits in every bar; a technician's My expenses is in More.
@@ -160,7 +160,8 @@ export function useAppNavigation(): AppNavigation {
                   messages,
               ]
             : fieldWorker
-              ? [today, map, mileage]
+              ? // A technician's own schedule is in the calendar too (December 23 task).
+                [today, calendarItem, map, mileage]
               : [today, calendarItem, map, office ? jobsItem : invoicesItem]
     ).filter(Boolean) as AppNavigation['bottom'];
 

@@ -1,6 +1,8 @@
 import { Link, router } from '@inertiajs/react';
 import { CheckCircle2, MessageSquare, Send, TriangleAlert } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { ContactLines } from '@/components/jobs/contact-lines';
+import type { JobContact } from '@/components/jobs/contact-lines';
 import { Button } from '@/components/ui/button';
 import {
     Sheet,
@@ -62,6 +64,8 @@ type Booked = {
     url: string;
     draft: boolean;
     sent: ConfirmationSent | null;
+    address?: string | null;
+    contacts?: JobContact[];
 };
 
 /** From technician's phone: the phone's messages app opens with the text ready (within the tap). */
@@ -201,6 +205,17 @@ export function BookingConfirmationPrompt() {
                         <span>{line}</span>
                     </SheetDescription>
                 </SheetHeader>
+                {booked && (booked.contacts?.length ?? 0) > 0 && (
+                    <div
+                        className="da-card px-3 py-2"
+                        data-test="booked-contacts"
+                    >
+                        {booked.address && (
+                            <p className="text-sm">{booked.address}</p>
+                        )}
+                        <ContactLines contacts={booked.contacts} />
+                    </div>
+                )}
                 {booked && sent?.channel === 'phone' && sent.to && (
                     <Button
                         type="button"
@@ -386,7 +401,7 @@ export function ConfirmationLine({
             <p
                 className={
                     failed
-                        ? 'text-sm font-semibold text-red-600 dark:text-red-400'
+                        ? 'text-sm font-semibold text-red-600'
                         : 'text-sm text-muted-foreground'
                 }
                 data-test="confirmation-status"

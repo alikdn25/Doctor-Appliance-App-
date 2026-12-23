@@ -115,6 +115,11 @@ test('Solo / Team is switched by the Owner only, and Solo gives open unassigned 
     $this->actingAs($admin)->put(route('company.work-mode'), ['mode' => 'solo'])->assertForbidden();
     expect($company->fresh()->works_alone)->toBeFalse();
 
+    // Two people work here: the company is a team (December 23 task).
+    $this->actingAs($owner)->put(route('company.work-mode'), ['mode' => 'solo'])->assertSessionHasErrors('mode');
+    expect($company->fresh()->works_alone)->toBeFalse();
+
+    $company->memberships()->where('user_id', $admin->id)->first()->update(['is_active' => false]);
     $this->actingAs($owner)->put(route('company.work-mode'), ['mode' => 'solo'])->assertSessionHasNoErrors();
     expect($company->fresh()->works_alone)->toBeTrue()
         ->and(inCompany($company, fn () => $visit->fresh()->assignees()->pluck('users.id')->all()))->toBe([$owner->id]);

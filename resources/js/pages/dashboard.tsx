@@ -102,7 +102,7 @@ export default function Dashboard({
                 />
 
                 {stats.brands === 0 && (
-                    <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+                    <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-amber-950">
                         <h2 className="font-semibold">
                             {t('dashboard.brand_needed')}
                         </h2>

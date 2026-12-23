@@ -77,8 +77,10 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- Android 11+: the speech service, the dialer (Call) and maps (Navigate) must be visible to the app. -->
+    <!-- Android 11+: the speech service, the dialer (Call), maps (Navigate) and WhatsApp must be visible to the app. -->
     <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

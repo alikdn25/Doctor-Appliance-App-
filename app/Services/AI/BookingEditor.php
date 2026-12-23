@@ -4,6 +4,7 @@ namespace App\Services\AI;
 
 use App\Models\Company;
 use App\Models\User;
+use App\Support\Ai\SpokenPayer;
 use App\Support\Jobs\SpokenTime;
 use App\Support\Locale\RelativeDate;
 use App\Support\Parts\PartNeeded;
@@ -17,7 +18,7 @@ use Carbon\CarbonImmutable;
  */
 class BookingEditor
 {
-    public const FIELDS = ['date', 'arrival', 'technician', 'first_name', 'last_name', 'phone', 'email', 'address', 'problem', 'notes', 'appliances'];
+    public const FIELDS = ['date', 'arrival', 'technician', 'first_name', 'last_name', 'phone', 'email', 'address', 'problem', 'notes', 'appliances', 'customer_role', 'bill_to', 'together'];
 
     public function __construct(private readonly AiService $ai) {}
 
@@ -35,13 +36,13 @@ class BookingEditor
             $company,
             $user,
             $this->instructions($company, $technicians),
-            [['role' => 'user', 'content' => 'Booking now: '.json_encode($current, JSON_UNESCAPED_UNICODE)."\n\nChange: ".trim($text)]],
+            [['role' => 'user', 'content' => 'Booking now: '.json_encode(array_diff_key($current, ['technician_ids' => true]), JSON_UNESCAPED_UNICODE)."\n\nChange: ".trim($text)]],
             schema: self::schema(),
             maxTokens: 1000,
             effort: 'low',
         )->json();
 
-        return self::normalize($raw, $technicians, $company, $text);
+        return self::normalize($raw, $technicians, $company, $text, $user, $current);
     }
 
     /**
@@ -70,6 +71,8 @@ class BookingEditor
             'need_parts' => ['type' => 'boolean'],
             'part_name' => $text,
             'part_number' => $text,
+            // Who called, who pays and who goes together (December 23 task).
+            ...SpokenPayer::schema(),
         ];
 
         return ['type' => 'object', 'properties' => $properties, 'required' => array_keys($properties), 'additionalProperties' => false];
@@ -83,6 +86,8 @@ class BookingEditor
         $today = CarbonImmutable::now($company->timezone)->format('Y-m-d (l)');
         $windows = implode(', ', array_map(fn (array $w) => "{$w['start']}-{$w['end']}", $company->arrivalWindows()));
         $people = implode(', ', array_map(fn (array $t) => $t['name'], $technicians)) ?: '(none)';
+
+        $payer = str_replace("\n", "\n            ", SpokenPayer::rules());
 
         return <<<TEXT
             You change an existing booking of a repair company by what the office person says (Russian, English or mixed).
@@ -107,6 +112,10 @@ class BookingEditor
             - need_parts: true when they say a part is needed or must be ordered ("need a part", "order the drain pump",
               "нужна запчасть", "заказать деталь"); part_name (in English) and part_number of the part named, "" when none.
               need_parts is reported on its own, not in changed_fields.
+            {$payer}
+            - "customer_role" in changed_fields when they say the customer is a tenant or the owner, "bill_to" when they say who
+              pays or give a billing address, "together" when somebody joins the job ("technician" is for giving it to one
+              person instead).
             If you cannot tell what to change, return changed_fields [].
             TEXT;
     }
@@ -114,9 +123,10 @@ class BookingEditor
     /**
      * @param  array<string, mixed>  $raw
      * @param  list<array{id: int, name: string}>  $technicians
+     * @param  array<string, mixed>  $current
      * @return array<string, mixed>
      */
-    private static function normalize(array $raw, array $technicians, Company $company, string $text = ''): array
+    private static function normalize(array $raw, array $technicians, Company $company, string $text = '', ?User $user = null, array $current = []): array
     {
         $fields = array_values(array_intersect(self::FIELDS, array_filter((array) ($raw['changed_fields'] ?? []), 'is_string')));
         // An exact time said ("at 7:45", "8 PM") is kept as said, never moved to a window.
@@ -127,6 +137,21 @@ class BookingEditor
         $string = fn (string $key, int $max = 255) => is_string($raw[$key] ?? null) && trim($raw[$key]) !== '' ? mb_substr(trim($raw[$key]), 0, $max) : null;
         $time = fn (string $key) => is_string($raw[$key] ?? null) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $raw[$key]) === 1 ? $raw[$key] : null;
         $changes = [];
+
+        // Who pays and who goes together: what the words say, listed by the AI or not (December 23 task).
+        $payer = SpokenPayer::read($raw, $text, $company, $user);
+        if (in_array('customer_role', $fields, true) && $payer['customer_role'] !== null) {
+            $changes['customer_role'] = $payer['customer_role'];
+        }
+        if ($payer['bill_to'] !== null) {
+            $changes['bill_to'] = $payer['bill_to'];
+        }
+        if ($payer['together_ids'] !== []) {
+            // They join: whoever is on the job stays.
+            $changes['technician_ids'] = array_values(array_unique([...array_map('intval', (array) ($current['technician_ids'] ?? [])), ...$payer['together_ids']]));
+            $fields = array_values(array_diff($fields, ['technician']));
+        }
+        $fields = array_values(array_diff($fields, ['customer_role', 'bill_to', 'together']));
 
         foreach ($fields as $field) {
             switch ($field) {
@@ -156,6 +181,7 @@ class BookingEditor
                         ?? collect($technicians)->first(fn (array $t) => $name !== '' && str_contains(mb_strtolower($t['name']), $name));
                     if ($match !== null) {
                         $changes['technician_id'] = (string) $match['id'];
+                        $changes['technician_ids'] = [(int) $match['id']];
                     }
                     break;
                 case 'appliances':

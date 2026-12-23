@@ -24,6 +24,7 @@ use App\Models\JobPhoto;
 use App\Models\ServiceJob;
 use App\Models\User;
 use App\Support\Billing\Money;
+use App\Support\Jobs\JobPayer;
 use App\Support\PrivateMedia;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -226,7 +227,8 @@ class AssistantInvoice
     {
         $email = $invoice->customer?->primaryEmail?->email ?? $invoice->customer?->emails()->value('email');
 
-        if ($email === null || ! self::mailConfigured()) {
+        // Nobody chosen to pay (a tenant booked): the document waits for "Add landlord" on the job.
+        if ($email === null || ! self::mailConfigured() || JobPayer::missing($invoice->job)) {
             return null;
         }
 

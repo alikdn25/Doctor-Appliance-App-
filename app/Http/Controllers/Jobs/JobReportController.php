@@ -13,6 +13,7 @@ use App\Models\BrandAddress;
 use App\Models\Company;
 use App\Models\JobReport;
 use App\Models\ServiceJob;
+use App\Support\Jobs\JobPayer;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Maps\Geocoder;
 use App\Support\Messaging\SendTargets;
@@ -137,6 +138,7 @@ class JobReportController extends Controller
     {
         $job = $report->job()->firstOrFail();
         Gate::authorize('work', $job);
+        JobPayer::required($job);
         $job->loadMissing(['customer', 'brand']);
         $company = currentCompany();
 
@@ -148,7 +150,7 @@ class JobReportController extends Controller
         if (! $request->has('emails') && filled($request->input('to')) && $request->input('channel') !== 'sms') {
             $request->merge(['emails' => [trim((string) $request->input('to'))]]);
         }
-        if (! $request->has('emails') && ! $request->has('to') && ($primary = $job->customer?->primaryEmail()->value('email'))) {
+        if (! $request->has('emails') && ! $request->has('to') && ($primary = JobPayer::customer($job)?->primaryEmail()->value('email'))) {
             $request->merge(['emails' => [$primary]]);
         }
         if (in_array('email', (array) $request->input('channels', ['email']), true) && blank($request->input('emails'))) {
@@ -156,9 +158,10 @@ class JobReportController extends Controller
         }
 
         $targets = SendTargets::read($request);
-        $sms = SendTargets::deliver($targets, $job->customer, $job, MessageKind::ReportLink,
+        $payer = JobPayer::customer($job) ?? $job->customer;
+        $sms = SendTargets::deliver($targets, $payer, $job, MessageKind::ReportLink,
             fn () => MessageTemplates::render($company, MessageKind::ReportLink, [
-                ...MessageContext::for($job->customer, $job),
+                ...MessageContext::for($payer, $job),
                 'link' => route('reports.public', $report->public_token),
             ]),
             function (array $emails) use ($report, $company) {
@@ -267,9 +270,9 @@ class JobReportController extends Controller
             'values' => [...$values, 'photos' => $values['photos'] ?? []],
             'locations' => self::locations($job),
             'jobPhotos' => ServiceReport::jobPhotos($job),
-            'customerEmail' => $job->customer?->primaryEmail()->value('email'),
-            'sendTargets' => SendTargets::for($job->customer),
-            'customerPhone' => $job->customer?->primaryPhone()->value('number'),
+            'customerEmail' => JobPayer::customer($job)?->primaryEmail()->value('email'),
+            'sendTargets' => SendTargets::for(JobPayer::customer($job), null, $job),
+            'customerPhone' => JobPayer::customer($job)?->primaryPhone()->value('number'),
         ]);
     }
 

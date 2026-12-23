@@ -8,7 +8,6 @@ use App\Enums\VisitStatus;
 use App\Models\Appliance;
 use App\Models\JobStatusChange;
 use App\Models\JobVisit;
-use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -41,7 +40,7 @@ class JobPresenter
             'brand' => $job->brand?->name,
             'customer' => $job->customer?->display_name,
             // Address without the unit, "Unit · Buzzer" next to it, and what map links get (December 3 task).
-            ...Property::cardFields($job->property),
+            ...JobPayer::cardFields($job),
             'appliances' => $job->appliances->map(fn (Appliance $a) => $a->label())->values(),
             // For the job card of the approved mockup.
             'customer_icon' => $job->customer?->avatarIcon() ?? 'neutral',
@@ -54,6 +53,7 @@ class JobPresenter
                 'scheduled_end' => self::iso($visit->scheduled_end),
                 'strict_arrival' => $visit->strict_arrival,
                 'assignees' => $visit->assignees->pluck('name')->values(),
+                'together' => self::together($visit->assignees),
             ] : null,
             // Invoiced so far (not void), when the list loaded the invoices for someone who may see them.
             'total' => $job->relationLoaded('invoices') ? self::invoiced($job) : null,
@@ -162,7 +162,21 @@ class JobPresenter
             'assignees' => $visit->assignees->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values(),
             'strict_arrival' => $visit->strict_arrival,
             'is_mine' => $user !== null && $visit->assignees->contains('id', $user->id),
+            'together' => self::together($visit->assignees),
         ];
+    }
+
+    /**
+     * "Together: Alex, Tom" (December 23 task): the names when more than one person goes on the job; null otherwise.
+     *
+     * @param  iterable<User>  $people
+     * @return list<string>|null
+     */
+    public static function together(iterable $people): ?array
+    {
+        $names = collect($people)->pluck('name')->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        return $names->count() > 1 ? $names->all() : null;
     }
 
     /**

@@ -7,7 +7,8 @@ import type { AvatarIcon } from '@/components/customers/customer-avatar';
 import { mapsUrl, telUrl } from '@/components/customers/types';
 import { NewMessagesBadge } from '@/components/jobs/new-messages-badge';
 import { NoAddressBadge } from '@/components/jobs/no-address-badge';
-import { TenantLine } from '@/components/jobs/tenant-fields';
+import { ContactLines, TogetherLine } from '@/components/jobs/contact-lines';
+import type { JobContact } from '@/components/jobs/contact-lines';
 import { StatusBadge } from '@/components/jobs/status-badge';
 import { isFinishedJob } from '@/components/jobs/types';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,8 @@ export type JobCardData = {
     nav_address?: string | null;
     /** The tenant of the address (December 7 task): Call goes to them, the customer is the landlord. */
     tenant?: { name: string | null; phone: string | null } | null;
+    /** Everyone's phone, shown under the address (December 23 task). */
+    contacts?: JobContact[];
     job_type_label: string;
     appliance_types: string[];
     problem: string | null;
@@ -65,6 +68,7 @@ export function JobCard({
     assignees = [],
     onAddAddress,
     stripe = false,
+    together = null,
 }: {
     job: JobCardData;
     href: NonNullable<InertiaLinkProps['href']>;
@@ -84,13 +88,21 @@ export function JobCard({
     onAddAddress?: () => void;
     /** The Today feed: a blue stripe on the left (to-dos have a yellow one). */
     stripe?: boolean;
+    /** Names of everyone on the job when several people go together. */
+    together?: string[] | null;
 }) {
     const t = useTrans();
     const { auth } = usePage().props;
     const worksAlone = auth.company?.works_alone ?? false;
     // With a tenant phone, Call rings the tenant; "Call landlord" rings the customer.
     const callPhone = job.tenant?.phone || job.phone;
-    const landlordPhone = job.tenant?.phone && job.phone ? job.phone : null;
+    const landlordPhone = job.contacts
+        ? job.tenant?.phone
+            ? (job.contacts.find((c) => c.role === 'landlord')?.phone ?? null)
+            : null
+        : job.tenant?.phone && job.phone
+          ? job.phone
+          : null;
     const types = job.appliance_types.join(', ');
     const installation = job.picture === 'installation';
     // Every appliance, comma-separated; past two, "+N" (December 18 task). The problem is the first appliance's.
@@ -131,79 +143,90 @@ export function JobCard({
                 isFinishedJob(job.status) && 'opacity-60 grayscale',
             )}
         >
-            <Link
-                href={href}
-                // Start loading the job on hover or press; a short cache keeps statuses fresh.
-                prefetch
-                cacheFor="5s"
+            <div
                 className={cn(
-                    'flex min-w-0 flex-1 items-start gap-3 p-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+                    'flex min-w-0 flex-1 items-start gap-3 p-3',
                     !office && 'pb-2',
                 )}
             >
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
-                    {/* A long window, status and Overdue wrap to a second line instead of running past the card. */}
-                    <div
-                        data-test="job-card-status-row"
-                        className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
+                    <Link
+                        href={href}
+                        // Start loading the job on hover or press; a short cache keeps statuses fresh.
+                        prefetch
+                        cacheFor="5s"
+                        className="flex min-w-0 flex-col gap-0.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >
-                        {time && (
-                            <span className="shrink-0 text-base font-bold whitespace-nowrap tabular-nums">
-                                {time}
-                            </span>
-                        )}
-                        <StatusBadge
-                            status={job.status}
-                            label={job.status_label}
-                        />
-                        {overdue && <OverdueFlag />}
-                        {!job.address && <NoAddressBadge />}
-                        <NewMessagesBadge count={job.new_messages} />
-                    </div>
-                    <div className="truncate text-base font-semibold">
-                        {job.customer}
-                        <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                            #{job.number}
-                        </span>
-                    </div>
-                    {job.address && (
-                        <div className="truncate text-muted-foreground">
-                            {job.address}
-                            {job.access && (
-                                <span
-                                    className="ml-1.5 font-semibold text-foreground"
-                                    data-test="card-access"
-                                >
-                                    {job.access}
+                        {/* A long window, status and Overdue wrap to a second line instead of running past the card. */}
+                        <div
+                            data-test="job-card-status-row"
+                            className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
+                        >
+                            {time && (
+                                <span className="shrink-0 text-base font-bold whitespace-nowrap tabular-nums">
+                                    {time}
                                 </span>
                             )}
+                            <StatusBadge
+                                status={job.status}
+                                label={job.status_label}
+                            />
+                            {overdue && <OverdueFlag />}
+                            {!job.address && <NoAddressBadge />}
+                            <NewMessagesBadge count={job.new_messages} />
                         </div>
-                    )}
-                    <TenantLine
-                        tenant={job.tenant}
-                        country={auth.company?.country ?? 'US'}
-                        className="text-sm"
-                    />
-                    {line !== '' && (
-                        <div
-                            className="truncate text-muted-foreground"
-                            data-test="job-card-line"
-                        >
-                            {[lead, tail].filter(Boolean).join(' · ')}
-                            {problem && (
-                                <>
-                                    {lead || tail ? ' · ' : ''}
+                        <div className="truncate text-base font-semibold">
+                            {job.customer}
+                            <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                                #{job.number}
+                            </span>
+                        </div>
+                        {job.address && (
+                            <div className="truncate text-muted-foreground">
+                                {job.address}
+                                {job.access && (
                                     <span
-                                        className="font-semibold text-foreground"
-                                        data-test="job-card-problem"
+                                        className="ml-1.5 font-semibold text-foreground"
+                                        data-test="card-access"
                                     >
-                                        {problem}
+                                        {job.access}
                                     </span>
-                                </>
+                                )}
+                            </div>
+                        )}
+                    </Link>
+                    {/* Outside the card's link: each number calls, copies or opens WhatsApp on its own. */}
+                    <ContactLines contacts={job.contacts} />
+                    {/* Only with something to show: an empty link has no name for screen readers. */}
+                    {(line !== '' || extra || (together?.length ?? 0) > 1) && (
+                        <Link
+                            href={href}
+                            className="block min-w-0"
+                            tabIndex={-1}
+                        >
+                            <TogetherLine names={together} />
+                            {line !== '' && (
+                                <div
+                                    className="truncate text-muted-foreground"
+                                    data-test="job-card-line"
+                                >
+                                    {[lead, tail].filter(Boolean).join(' · ')}
+                                    {problem && (
+                                        <>
+                                            {lead || tail ? ' · ' : ''}
+                                            <span
+                                                className="font-semibold text-foreground"
+                                                data-test="job-card-problem"
+                                            >
+                                                {problem}
+                                            </span>
+                                        </>
+                                    )}
+                                </div>
                             )}
-                        </div>
+                            {extra && <div className="text-xs">{extra}</div>}
+                        </Link>
                     )}
-                    {extra && <div className="text-xs">{extra}</div>}
                 </div>
                 {office && (
                     <div className="flex shrink-0 flex-col items-end gap-2 self-center">
@@ -232,14 +255,21 @@ export function JobCard({
                     </div>
                 )}
                 {!office && job.picture && (
-                    <img
-                        src={applianceImageUrl(job.picture)}
-                        alt=""
-                        loading="lazy"
-                        className="size-12 shrink-0 self-center object-contain mix-blend-multiply"
-                    />
+                    <Link
+                        href={href}
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        className="shrink-0 self-center"
+                    >
+                        <img
+                            src={applianceImageUrl(job.picture)}
+                            alt=""
+                            loading="lazy"
+                            className="size-12 object-contain mix-blend-multiply"
+                        />
+                    </Link>
                 )}
-            </Link>
+            </div>
             {below}
             {office && callPhone && (
                 <IconButton label={t('jobs.call')} asChild>

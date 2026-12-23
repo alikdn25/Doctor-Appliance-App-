@@ -472,7 +472,7 @@ export function VoiceCloseSheet({
                                                             'flex size-6 shrink-0 items-center justify-center rounded-md border-2',
                                                             on
                                                                 ? 'border-primary bg-primary text-primary-foreground'
-                                                                : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-transparent',
+                                                                : 'border-slate-300 bg-white',
                                                         )}
                                                     >
                                                         {on && (

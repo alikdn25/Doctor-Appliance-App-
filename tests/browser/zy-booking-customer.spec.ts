@@ -108,7 +108,15 @@ test('Paste from message fills the form; a booking with an occupant asks to send
         page.locator('[data-test="booking-occupant-block"]'),
     ).toBeVisible();
     await expect(page.locator('#booking-occupant-name')).toHaveValue('Tina');
+    // "Bill to" and "Billing address" are always in sight, the job site address by default (December 23 task).
+    await expect(page.locator('[data-test="payer-customer"]')).toHaveAttribute(
+        'aria-checked',
+        'true',
+    );
+    await expect(page.locator('[data-test="billing-same"]')).toBeChecked();
+    await page.locator('[data-test="billing-same"]').click();
     await expect(page.locator('#booking-billing')).toBeVisible();
+    await page.locator('[data-test="billing-same"]').click();
     await noSideScroll(page);
     await page.screenshot({
         path: info.outputPath('380-book-pasted.png'),

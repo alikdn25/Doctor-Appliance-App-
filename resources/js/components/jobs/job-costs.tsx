@@ -212,7 +212,7 @@ export function JobCostsSection({
                     <dd
                         className={
                             (p.profit ?? 0) < 0
-                                ? 'font-semibold text-red-700 tabular-nums dark:text-red-400'
+                                ? 'font-semibold text-red-700 tabular-nums'
                                 : 'font-semibold tabular-nums'
                         }
                     >

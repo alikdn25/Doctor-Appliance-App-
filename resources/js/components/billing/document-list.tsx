@@ -78,7 +78,7 @@ export function DocumentList({
                                 {d.balance !== null &&
                                     d.balance > 0 &&
                                     d.status !== 'void' && (
-                                        <div className="text-xs text-amber-700 tabular-nums dark:text-amber-300">
+                                        <div className="text-xs text-amber-700 tabular-nums">
                                             {t('invoices.balance')}:{' '}
                                             {money(d.balance, d.currency)}
                                         </div>

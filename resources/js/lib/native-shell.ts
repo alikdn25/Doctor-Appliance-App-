@@ -13,6 +13,7 @@ type AppShellPlugin = {
         push?: boolean;
     }>;
     openExternal(options: { url: string }): Promise<void>;
+    openWhatsApp(options: { number: string }): Promise<void>;
 };
 
 export const AppShell = registerPlugin<AppShellPlugin>('AppShell');
@@ -26,6 +27,27 @@ export function hasAppShell(): boolean {
     } catch {
         return false;
     }
+}
+
+/**
+ * Opens the chat with a number (digits only) in the phone's WhatsApp from the Android app. "missing" = WhatsApp is not
+ * installed. An app installed before this was added opens the link through Android instead.
+ */
+export async function openWhatsApp(
+    number: string,
+): Promise<'opened' | 'missing'> {
+    try {
+        await AppShell.openWhatsApp({ number });
+    } catch (error) {
+        if ((error as { code?: string }).code === 'NOT_INSTALLED') {
+            return 'missing';
+        }
+        await AppShell.openExternal({
+            url: `https://wa.me/${number}`,
+        }).catch(() => undefined);
+    }
+
+    return 'opened';
 }
 
 /**

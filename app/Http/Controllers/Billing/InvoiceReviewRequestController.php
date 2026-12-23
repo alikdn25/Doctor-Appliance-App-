@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Messaging\ReviewRequests;
 use App\Models\GoogleProfile;
 use App\Models\Invoice;
+use App\Support\Jobs\JobPayer;
 use App\Support\Messaging\SendTargets;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,7 @@ class InvoiceReviewRequestController extends Controller
         Gate::authorize('view', $invoice);
         abort_if($invoice->isVoid(), 422);
 
+        JobPayer::required($invoice->job);
         $data = $request->validate([
             'google_profile_id' => ['required', 'integer', Rule::exists('google_profiles', 'id')->where('company_id', currentCompany()->id)],
             'text' => ['nullable', 'string', 'max:1000'],

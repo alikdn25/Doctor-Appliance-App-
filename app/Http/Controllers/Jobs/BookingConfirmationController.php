@@ -8,6 +8,7 @@ use App\Enums\VisitStatus;
 use App\Http\Controllers\Controller;
 use App\Messaging\BookingConfirmation;
 use App\Models\ServiceJob;
+use App\Support\Jobs\CrewNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,10 +55,10 @@ class BookingConfirmationController extends Controller
             return back();
         }
 
-        DB::transaction(function () use ($job, $changeStatus, $request) {
+        CrewNotifier::track($job, $request->user(), fn () => DB::transaction(function () use ($job, $changeStatus, $request) {
             $open = $job->visits()->whereIn('status', VisitStatus::openValues())->exists();
             $changeStatus->handle($job, $open ? JobStatus::Scheduled : JobStatus::New, $request->user());
-        });
+        }));
 
         $visit = $job->visits()->orderBy('scheduled_start')->first();
         $sent = $confirmation->send($job, $request->user());

@@ -96,7 +96,7 @@ export function MicButton({
             {dictation.error && (
                 <div
                     role="alert"
-                    className="absolute right-0 bottom-full z-10 mb-2 flex w-72 max-w-[calc(100vw-2rem)] items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 shadow-lg dark:border-amber-800 dark:bg-amber-950 dark:text-amber-50"
+                    className="absolute right-0 bottom-full z-10 mb-2 flex w-72 max-w-[calc(100vw-2rem)] items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 shadow-lg"
                     data-test="mic-error"
                 >
                     <p className="flex-1">
