@@ -149,7 +149,7 @@ test('the self-booking page shows free windows and the known name and phone, wit
 
     $this->get(route('self-booking.show', $link->token))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('public/self-booking')->where('state', 'open')
-        ->where('prefill.name', 'Jane Cooper')->where('prefill.phone', '(604) 555-0142')->where('prefill.address', fn ($a) => str_contains($a, '12 Main St'))
+        ->where('prefill.name', 'Jane Cooper')->where('prefill.phone', '+1 (604) 555-0142')->where('prefill.address', fn ($a) => str_contains($a, '12 Main St'))
         ->where('windows.0.date', '2026-10-14')->where('windows.0.start', '10:00')->where('windows.0.nearby', 'Nearby: job in Surrey, 1.7 km')
         ->where('windows', fn ($windows) => ! collect($windows)->contains(fn ($w) => $w['date'] === '2026-10-14' && $w['start'] === '08:00')));
 });

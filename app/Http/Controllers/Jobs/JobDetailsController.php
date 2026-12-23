@@ -27,7 +27,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 /**
  * The pencil on the job page's customer card (owner's update, October 24): customer name, address, date, arrival
@@ -84,15 +83,8 @@ class JobDetailsController extends Controller
             'appliances.*.serial_number' => ['nullable', 'string', 'max:100'],
             'appliances.*.problem' => ['nullable', 'string', 'max:2000'],
         ], [], [...VisitRequest::visitAttributes(), ...JobPayer::attributes(), 'occupant.phone' => __('properties.fields.occupant_phone'), 'occupant.email' => __('properties.fields.occupant_email')]);
-        if (filled($data['occupant']['phone'] ?? null) && ($data['occupant']['enabled'] ?? false)
-            && ! PhoneNumber::isPossible($data['occupant']['phone'], currentCompany()->country)) {
-            throw ValidationException::withMessages(['occupant.phone' => __('customers.invalid_phone')]);
-        }
 
         $renaming = $request->hasAny(['first_name', 'last_name', 'company_name', 'phone', 'email']);
-        if ($request->filled('phone') && ! PhoneNumber::isPossible($data['phone'], currentCompany()->country)) {
-            throw ValidationException::withMessages(['phone' => __('automation.quick_edit.bad_phone')]);
-        }
         if ($renaming) {
             Gate::authorize('update', $customer);
         }
@@ -218,7 +210,7 @@ class JobDetailsController extends Controller
         if ($request->filled('phone')) {
             $number = PhoneNumber::normalize($data['phone'], currentCompany()->country);
             $phone = $customer->primaryPhone()->first();
-            if ($phone === null || $phone->number_normalized !== $number) {
+            if ($number !== '' && ($phone === null || $phone->number !== $number)) {
                 $phone ??= new CustomerPhone(['label' => 'mobile', 'is_primary' => true]);
                 $phone->number = $number;
                 $phone->customer_id = $customer->id;

@@ -6,11 +6,6 @@ import {
     usePage,
     usePoll,
 } from '@inertiajs/react';
-import type { CountryCode } from 'libphonenumber-js/min';
-import {
-    isSupportedCountry,
-    parsePhoneNumberFromString,
-} from 'libphonenumber-js/min';
 import {
     ArrowLeft,
     Briefcase,
@@ -43,7 +38,7 @@ import { ChatDock } from '@/components/ui/chat-dock';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterChips } from '@/components/ui/filter-chips';
 import { IconButton } from '@/components/ui/icon-button';
-import { Input } from '@/components/ui/input';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { Label } from '@/components/ui/label';
 import { MicButton } from '@/components/ui/mic-button';
 import { SearchField } from '@/components/ui/search-field';
@@ -52,7 +47,7 @@ import { scrollToPageEnd } from '@/hooks/use-viewport-keyboard';
 import { useCompanyTime } from '@/lib/datetime';
 import { xsrfToken } from '@/lib/http';
 import { useTrans } from '@/lib/i18n';
-import { usePhone } from '@/lib/phone';
+import { parsePhone, usePhone } from '@/lib/phone';
 import { smsUrl } from '@/lib/sms';
 import { cn } from '@/lib/utils';
 import { edit as messagingSettings } from '@/routes/company/messaging';
@@ -601,12 +596,9 @@ function NewMessage({ onDone }: { onDone: () => void }) {
     const [error, setError] = useState<string>();
     const open = (event: FormEvent) => {
         event.preventDefault();
-        const parsed = parsePhoneNumberFromString(
-            number,
-            isSupportedCountry(country) ? (country as CountryCode) : undefined,
-        );
+        const parsed = parsePhone(number, country);
 
-        if (!parsed?.isPossible()) {
+        if (!parsed) {
             setError(t('messages.inbox.invalid_number'));
 
             return;
@@ -624,16 +616,13 @@ function NewMessage({ onDone }: { onDone: () => void }) {
             </p>
             <Label htmlFor="new-number">{t('messages.inbox.number')}</Label>
             <div className="flex gap-2">
-                <Input
+                <PhoneInput
                     id="new-number"
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
                     autoFocus
+                    country={country}
                     value={number}
-                    maxLength={30}
-                    onChange={(event) => {
-                        setNumber(event.target.value);
+                    onChange={(value) => {
+                        setNumber(value);
                         setError(undefined);
                     }}
                 />

@@ -5,16 +5,20 @@ namespace App\Actions\Jobs;
 use App\Actions\Customers\SaveCustomer;
 use App\Actions\Customers\SaveProperty;
 use App\Enums\JobStatus;
+use App\Enums\UserRole;
 use App\Models\Appliance;
 use App\Models\Company;
 use App\Models\Customer;
+use App\Models\CustomerEmail;
 use App\Models\JobBringItem;
 use App\Models\Membership;
 use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\User;
+use App\Support\Customers\CustomerFinder;
 use App\Support\Jobs\JobAppliances;
 use App\Support\Jobs\JobPayer;
+use App\Support\Locale\UnitAddress;
 use App\Support\Statistics\ApplianceGuess;
 use Illuminate\Support\Facades\DB;
 
@@ -64,7 +68,15 @@ class SaveJob
         ?array $billTo = null,
     ): ServiceJob {
         return DB::transaction(function () use ($customer, $attributes, $applianceIds, $newAppliances, $newCustomer, $visit, $user, $bringItems, $newProperty, $occupant, $billing, $draft, $appliances, $role, $billTo) {
-            if ($newCustomer !== null) {
+            $saved = $newCustomer === null ? null : CustomerFinder::same((string) ($newCustomer['phones'][0]['number'] ?? ''), $newCustomer['customer']);
+            if ($newCustomer !== null && $saved !== null) {
+                // Typed as new, but already saved with this phone (in any format) and name: no second customer.
+                $customer = $saved;
+                $attributes['property_id'] = $this->intoSaved($saved, $newCustomer, $user);
+                // Fields left empty on the form never clear what the customer already has.
+                $billing = filled($billing['billing_line1'] ?? null) ? $billing : null;
+                $occupant = array_filter($occupant ?? [], fn ($value) => filled($value)) ?: null;
+            } elseif ($newCustomer !== null) {
                 $customer = $this->saveCustomer->handle(
                     null,
                     $newCustomer['customer'],
@@ -127,10 +139,42 @@ class SaveJob
     }
 
     /**
-     * @param  array<string, mixed>  $attributes
-     * @param  list<int>  $applianceIds
-     * @param  list<array<string, mixed>>  $newAppliances
+     * A booking typed as a new customer goes to the saved one: a new email and address are added, the rest is kept.
+     *
+     * @param  array{customer: array<string, mixed>, phones: list<array<string, mixed>>, emails: list<array<string, mixed>>, property: array<string, mixed>|null}  $typed
+     * @return int|null The address of the job: the one typed, else the customer's main one.
      */
+    private function intoSaved(Customer $customer, array $typed, User $user): ?int
+    {
+        foreach ($typed['emails'] as $email) {
+            if (! $customer->emails()->whereRaw('LOWER(email) = ?', [mb_strtolower((string) $email['email'])])->exists()) {
+                $row = new CustomerEmail([...$email, 'is_primary' => ! $customer->emails()->exists()]);
+                $row->customer()->associate($customer);
+                $row->save();
+            }
+        }
+        // A salesperson sees the customers they booked.
+        if ($user->hasRole(UserRole::Sales)) {
+            DB::table('sales_customer_links')->insertOrIgnore([
+                'company_id' => $customer->company_id, 'customer_id' => $customer->id, 'user_id' => $user->id,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        $address = $typed['property'];
+        if (blank($address['line1'] ?? null)) {
+            return $customer->primaryProperty()->value('id');
+        }
+
+        $line = fn (?string $line1, ?string $unit) => mb_strtolower(trim((string) $line1)).'|'.mb_strtolower(trim((string) $unit));
+        $split = UnitAddress::split((string) $address['line1']);
+        $wanted = $line($split['street'], $split['unit'] ?? ($address['unit'] ?? null));
+        $known = $customer->properties()->get()->first(fn (Property $p) => $line($p->line1, $p->unit) === $wanted
+            && (blank($address['city'] ?? null) || blank($p->city) || mb_strtolower($p->city) === mb_strtolower((string) $address['city'])));
+
+        return ($known ?? $this->saveProperty->handle($customer, null, [...$address, 'is_primary' => false]))->id;
+    }
+
     /**
      * @param  list<array{description: string, quantity: string}>|null  $bringItems
      */

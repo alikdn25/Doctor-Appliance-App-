@@ -23,7 +23,6 @@ return [
         'expired' => 'This link has expired. Please text us for a new one.',
         'taken' => 'This time was just taken. Please pick another.',
         'link_used' => 'This link was already used to book.',
-        'bad_phone' => 'This phone number does not look right.',
         'push_title' => 'Self-booked: :name',
         'push_body' => 'Job #:number, :when. Booked by the customer from the link.',
     ],

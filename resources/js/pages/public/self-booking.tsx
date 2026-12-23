@@ -4,6 +4,7 @@ import { useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { xsrfToken } from '@/lib/http';
@@ -27,6 +28,7 @@ type Props =
           token: string;
           company: string;
           locale: string;
+          country: string;
           prefill: { name: string; phone: string; address: string };
           windows: Window[];
       };
@@ -58,6 +60,7 @@ function BookingForm({
     token,
     company,
     locale,
+    country,
     prefill,
     windows: initial,
 }: Extract<Props, { state: 'open' }>) {
@@ -193,13 +196,11 @@ function BookingForm({
                 </div>
                 <div className="space-y-1">
                     <Label htmlFor="sb-phone">{t('booking.self.phone')}</Label>
-                    <Input
+                    <PhoneInput
                         id="sb-phone"
-                        type="tel"
-                        inputMode="tel"
-                        autoComplete="tel"
+                        country={country}
                         value={form.data.phone}
-                        onChange={(e) => form.setData('phone', e.target.value)}
+                        onChange={(phone) => form.setData('phone', phone)}
                     />
                     <InputError message={form.errors.phone} />
                 </div>

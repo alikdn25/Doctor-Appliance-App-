@@ -716,6 +716,7 @@ export default function JobShow({
     const textFromPhone =
         messaging.mode === 'technician_phone' &&
         messaging.phone &&
+        !messaging.sms_blocked &&
         !messaging.opted_out;
 
     // The job's technician: on its booked time, or the job's own person when nothing is booked.
@@ -837,9 +838,10 @@ export default function JobShow({
         // From the technician's phone: the messages app opens with the text ready; the status change records
         // the text in one request.
         // To the tenant of the address when there is one (December 7 task).
-        const to = messaging.on_my_way_to ?? messaging.phone;
+        // (null when that number cannot be read: nothing is texted then).
+        const to = messaging.on_my_way_to;
         const sms =
-            textFromPhone && to
+            messaging.mode === 'technician_phone' && to
                 ? { to, body: messaging.texts.on_my_way }
                 : null;
         if (sms) {

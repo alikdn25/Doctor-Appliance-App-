@@ -308,16 +308,6 @@ class JobRequest extends FormRequest
 
             $this->validateCustomerEdit($validator);
 
-            if ($this->boolean('new_customer_mode') && $this->filled('new_customer.phone')
-                && ! PhoneNumber::isPossible((string) $this->input('new_customer.phone'))) {
-                $validator->errors()->add('new_customer.phone', __('customers.invalid_phone'));
-            }
-
-            $occupantPhone = (string) $this->input('occupant.phone', '');
-            if ($this->boolean('occupant.enabled') && $occupantPhone !== '' && ! PhoneNumber::isPossible($occupantPhone)) {
-                $validator->errors()->add('occupant.phone', __('customers.invalid_phone'));
-            }
-
             if ($this->boolean('add_visit')) {
                 VisitRequest::validateAssignees($validator, (array) $this->input('visit.assignee_ids', []), 'visit.');
             }
@@ -479,7 +469,7 @@ class JobRequest extends FormRequest
                 'notes' => $data['notes'] ?? null,
                 'lead_source' => $this->validated('lead_source'),
             ],
-            'phones' => filled($data['phone'] ?? null) ? [['label' => 'mobile', 'number' => $data['phone'], 'is_primary' => true]] : [],
+            'phones' => PhoneNumber::digits($data['phone'] ?? null) !== '' ? [['label' => 'mobile', 'number' => $data['phone'], 'is_primary' => true]] : [],
             'emails' => filled($data['email'] ?? null)
                 ? [['label' => 'personal', 'email' => mb_strtolower($data['email']), 'is_primary' => true]]
                 : [],
@@ -667,12 +657,6 @@ class JobRequest extends FormRequest
 
         if ($job->customer === null || ! $this->user()->can('update', $job->customer)) {
             $validator->errors()->add('customer_edit', __('jobs.errors.invalid_customer'));
-
-            return;
-        }
-
-        if ($this->filled('customer_edit.phone') && ! PhoneNumber::isPossible((string) $this->input('customer_edit.phone'))) {
-            $validator->errors()->add('customer_edit.phone', __('customers.invalid_phone'));
         }
     }
 

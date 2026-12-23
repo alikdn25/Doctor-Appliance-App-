@@ -97,10 +97,10 @@ test('a failed booking creates no partial customer job or visit and does not con
         ->and($this->company->fresh()->job_next_number)->toBe($number);
 });
 
-test('a phone is checked only when one is given; full entry saves without a name, phone or address', function () {
+test('a phone that cannot be read never stops the booking; full entry saves without a name, phone or address', function () {
     $this->post(route('jobs.store'), quickEntryPayload(['new_customer' => ['phone' => 'x']]))
-        ->assertSessionHasErrors('new_customer.phone');
-    expect(inCompany($this->company, fn () => ServiceJob::count()))->toBe(0);
+        ->assertSessionHasNoErrors();
+    expect(inCompany($this->company, fn () => ServiceJob::count()))->toBe(1);
 
     // No required fields (owner's task of November 25).
     $this->post(route('jobs.store'), quickEntryPayload(['quick_booking' => false, 'new_customer' => ['first_name' => '', 'phone' => '']]))
@@ -109,7 +109,7 @@ test('a phone is checked only when one is given; full entry saves without a name
         ->assertSessionHasNoErrors();
     $this->post(route('jobs.store'), ['brand_id' => $this->brand->id, 'job_type' => 'repair'])
         ->assertSessionHasNoErrors();
-    expect(inCompany($this->company, fn () => ServiceJob::count()))->toBe(3);
+    expect(inCompany($this->company, fn () => ServiceJob::count()))->toBe(4);
 });
 
 test('quick booking selects an existing customer and preserves their preferences without a duplicate', function () {

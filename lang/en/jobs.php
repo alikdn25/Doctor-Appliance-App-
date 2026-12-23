@@ -123,7 +123,7 @@ return [
         'empty_day' => 'No appointments on this day. Book your next customer here.',
         'book_day' => 'Book on this day',
         'in_past' => 'This time has already passed. Pick a later window or another day.',
-        'phone_invalid' => 'This does not look like a full phone number. Check the digits.',
+        'phone_check' => 'Check the phone number.',
         'already_customer' => 'Already a customer: :name',
         'use_customer' => 'Use this customer',
         'customer_section' => 'Customer (who pays)',

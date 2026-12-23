@@ -150,7 +150,7 @@ class CustomerController extends Controller
      */
     private function existingByPhone(array $phones): ?Customer
     {
-        $numbers = collect($phones)->pluck('number')->filter()->map(fn ($n) => PhoneNumber::normalize((string) $n))->filter()->values()->all();
+        $numbers = collect($phones)->pluck('number')->filter()->map(fn ($n) => PhoneNumber::key((string) $n))->filter()->values()->all();
 
         if ($numbers === []) {
             return null;
@@ -424,8 +424,9 @@ class CustomerController extends Controller
         ]);
 
         $phones = collect($validated['phones'] ?? [])
-            ->filter(fn ($p) => PhoneNumber::isPossible($p))
-            ->map(fn ($p) => PhoneNumber::normalize($p))
+            ->map(fn ($p) => PhoneNumber::key($p))
+            // A part of a number still being typed is nobody's phone.
+            ->filter(fn (string $p) => strlen($p) >= 7)
             ->unique()
             ->values();
         $emails = collect($validated['emails'] ?? [])

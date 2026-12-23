@@ -12,6 +12,7 @@ use App\Payments\Square\SquareProvider;
 use App\Support\Billing\Money;
 use App\Support\Payments\PaymentReceipt;
 use App\Support\Payments\ReceiptSender;
+use App\Support\PhoneNumber;
 use App\Support\Reports\ServiceReport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -89,7 +90,7 @@ class PaidController extends Controller
                 'name' => $customer->display_name,
                 'first_name' => $customer->is_walk_in ? '' : (string) $customer->first_name,
                 'last_name' => $customer->is_walk_in ? '' : (string) $customer->last_name,
-                'phone' => $customer->is_walk_in ? '' : (string) $phone,
+                'phone' => $customer->is_walk_in ? '' : PhoneNumber::display($phone, $company->country),
                 'email' => $customer->is_walk_in ? '' : (string) $customer->primaryEmail?->email,
                 'has_address' => ! $customer->is_walk_in && filled($property?->line1),
             ],

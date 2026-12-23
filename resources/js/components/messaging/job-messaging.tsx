@@ -77,7 +77,7 @@ export function JobMessagingSection({
                     {t('messages.opted_out')}
                 </p>
             )}
-            {messaging.mode === 'automatic' && messaging.sms_blocked && (
+            {messaging.mode !== 'off' && messaging.sms_blocked && (
                 <p className="text-sm text-muted-foreground">
                     {t('messages.sms_blocked', {
                         reason: messaging.sms_blocked,

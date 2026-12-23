@@ -144,23 +144,24 @@ test('a new customer can be created right in the job form', function () {
     });
 });
 
-test('a new customer needs only a valid phone when one is typed (no required fields)', function () {
+test('a new customer has no required fields and a phone that cannot be read is kept as typed', function () {
     $this->post(route('jobs.store'), [
         'brand_id' => $this->brand->id,
         'job_type' => 'repair',
         'new_customer_mode' => true,
         'new_customer' => ['phone' => '123', 'property' => ['line1' => '', 'city' => '']],
-    ])->assertSessionHasErrors(['new_customer.phone'])
-        ->assertSessionDoesntHaveErrors(['new_customer.first_name', 'new_customer.property.line1', 'new_customer.property.city']);
+    ])->assertSessionHasNoErrors();
 
     $this->post(route('jobs.store'), [
         'brand_id' => $this->brand->id,
         'job_type' => 'repair',
         'new_customer_mode' => true,
         'new_customer' => ['first_name' => 'Sam', 'phone' => '123', 'property' => ['line1' => '1 Main', 'city' => 'Surrey']],
-    ])->assertSessionHasErrors('new_customer.phone');
+    ])->assertSessionHasNoErrors();
 
-    expect(inCompany($this->company, fn () => [Customer::count(), ServiceJob::count()]))->toBe([1, 0]);
+    // Three digits are nobody's number: two customers of their own.
+    expect(inCompany($this->company, fn () => [Customer::count(), ServiceJob::count()]))->toBe([3, 2])
+        ->and(inCompany($this->company, fn () => Customer::query()->where('first_name', 'Sam')->sole()->primaryPhone->number))->toBe('123');
 });
 
 test('the address and appliances must belong to the chosen customer', function () {

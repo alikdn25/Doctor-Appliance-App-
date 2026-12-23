@@ -79,15 +79,16 @@ test('a customer without a phone gets one from the job form', function () {
     expect($phone->number)->toBe('+17783186846');
 });
 
-test('the customer correction checks a typed phone, and is optional', function () {
+test('the customer correction keeps the phone when none is typed, and is optional', function () {
     $this->put(route('jobs.update', $this->job), editPayload(['customer_edit' => ['phone' => 'abc']]))
-        ->assertSessionHasErrors('customer_edit.phone');
+        ->assertSessionHasNoErrors();
+    expect(inCompany($this->company, fn () => $this->customer->primaryPhone()->value('number')))->not->toBeEmpty();
 
     $payload = editPayload();
     unset($payload['customer_edit']);
     $this->put(route('jobs.update', $this->job), $payload)->assertSessionHasNoErrors();
 
-    expect(inCompany($this->company, fn () => $this->customer->fresh()->first_name))->toBe('Olexsandr');
+    expect(inCompany($this->company, fn () => $this->customer->fresh()->first_name))->toBe('Oleksandr');
 
     // No required fields: an emptied name saves ("Unnamed customer").
     $this->put(route('jobs.update', $this->job), editPayload(['customer_edit' => ['first_name' => '', 'last_name' => '']]))

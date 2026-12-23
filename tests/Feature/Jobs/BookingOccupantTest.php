@@ -101,11 +101,11 @@ test('an existing customer books a new address with an occupant and it is saved 
     });
 });
 
-test('a wrong occupant phone is refused and nothing is booked', function () {
+test('an occupant phone that cannot be read is saved as typed and never stops the booking', function () {
     $this->post(route('jobs.store'), occupantBooking(['occupant' => ['phone' => '12']]))
-        ->assertSessionHasErrors('occupant.phone');
+        ->assertSessionHasNoErrors();
 
-    expect(inCompany($this->company, fn () => ServiceJob::count()))->toBe(0);
+    expect(inCompany($this->company, fn () => ServiceJob::with('property')->sole()->property->site_contact_phone))->toBe('12');
 });
 
 test('the occupant cannot be written onto another company\'s address', function () {

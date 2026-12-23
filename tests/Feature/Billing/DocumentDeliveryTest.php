@@ -47,8 +47,8 @@ test('the printed document is branded and formatted for the company', function (
         ->balance->toBe('$280.50')
         ->terms->toBe('Payment due as per terms.')
         ->footer->toBe('Thank you for your business!')
-        ->and($data['brand'])->name->toBe('Lone Star Appliance')->phone->toBe('(512) 555-0100')->tax_number->toBe('EIN 12-3456789')
-        ->and($data['customer'])->name->toBe('Maria Garcia')->phone->toBe('(512) 555-0142')
+        ->and($data['brand'])->name->toBe('Lone Star Appliance')->phone->toBe('+1 (512) 555-0100')->tax_number->toBe('EIN 12-3456789')
+        ->and($data['customer'])->name->toBe('Maria Garcia')->phone->toBe('+1 (512) 555-0142')
         ->and($data['items'][1])->unit_price->toBe('$185.50')->quantity->toBe('1')
         ->and($data['issued_on'])->toMatch('/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/');
 });

@@ -26,8 +26,14 @@ assumes a particular country.
   pricing, as common in the UK/EU/Australia). Nothing like GST/PST is hard-coded.
 - **Time zone** choices display UTC offsets, familiar cities and countries with search; IANA IDs remain stored to apply daylight saving rules. **Regional format** (date, time and number format, e.g. en-US, en-CA, en-GB) and **address format**
   (labels and order of state/province/county and ZIP/postal code) are company settings derived from the country.
-- **Phone numbers** are stored in **E.164** (+15551234567). Numbers typed without a country code are read as numbers
-  of the company's country.
+- **Phone numbers** are stored in **E.164** (+15551234567) and shown one way on every screen, in texts, emails, PDFs, the
+  morning summary and the backup: US and Canadian numbers `+1 (604) 555-0142`, other countries `+44 20 7946 0958`.
+  Any input is accepted: with "+", 011, 00 or without a prefix. Without "+", a real number of the company's country comes
+  first, then ten digits are read as a US or Canadian number, then the digits are tried as an international number. A
+  number that cannot be read is saved as typed (no "+" added), without an error, and never stops a save. A phone field
+  formats the number with its tenth digit or when the field is left; deleting and editing keep the caret. The rule is
+  `PhoneNumber` on the server and `lib/phone.ts` on the screens (one shared test file). `tel:`, `sms:` and WhatsApp links
+  use E.164.
 - **All UI strings** live in translation files; English is the default (and the only language in v1). The spelling
   follows the company's regional format: American for en-US (Labor, Check), Commonwealth elsewhere (Labour, Cheque).
 
@@ -136,7 +142,10 @@ return. Each job counts once; access follows company, brand and technician assig
 
 - Customer card with all properties, appliances, jobs, estimates, invoices, payments, messages.
 - Search by name, phone, address, model/serial number, and by anything the job search finds (§7.26).
-- Duplicate detection on phone/email.
+- A phone is found by its last 4 digits, by 10 digits and in any format, international and unreadable numbers included.
+- Duplicate detection on phone/email. A "new" customer with a saved phone (in any format) and the same or no name goes to
+  the saved customer: a new email or address is added, nothing saved is lost. Another name on the same phone is another
+  person.
 
 ### 7.2 Lead intake and online booking
 
@@ -251,7 +260,8 @@ return. Each job counts once; access follows company, brand and technician assig
 booking saves the job and sends the confirmation by itself as the SMS mode says — Automatic: a text from the company
 number; From technician's phone: the phone's messages app opens with the text ready; when a text cannot go (no phone,
 opted out, no SMS account) it is emailed if the customer has an address; Off: nothing is sent. The sheet after
-booking says how it went. A finished booking whose day or arrival window changes asks **"Notify client?"** (Yes sends
+booking says how it went. The booking is saved whatever happens to the text, and the email goes on its own. A number that
+cannot be read is never texted: the job shows "SMS not sent: check the phone number". A finished booking whose day or arrival window changes asks **"Notify client?"** (Yes sends
 the updated confirmation). The job's "…" has **Resend confirmation** for finished bookings only.
 
 Messages: reminder the day before the visit, "On my way" with the arrival window (when the technician taps the
@@ -378,7 +388,8 @@ time. A daily request limit per company is set in `.env` (`AI_DAILY_LIMIT_PER_CO
 - Parse sends the text (Russian, English or mixed) to `AI_MODEL_BOOKING` and gets: first and last name, phone, email,
   address, unit, buzzer, appliance, brand, model, problem, date, arrival window, notes. Field values in English, names
   and addresses as written. "Today", "tomorrow", "on Monday" count in the company's time zone. The phone is stored in
-  E.164. Anything not in the text stays empty.
+  E.164; a country code that is said or written is kept. A phone that is dictated, pasted or read from a photo is never
+  dropped: one that cannot be read goes into the field as it is, marked "Check". Anything not in the text stays empty.
 - The usual Book customer form opens filled in, with the AI-filled fields highlighted. The customer is found by phone,
   then by name and address; when found, that customer is used and shown (no duplicate). The address is checked with
   the existing address suggestions (Google Places). Without a date or window the free windows of the next days are
@@ -407,7 +418,7 @@ time. A daily request limit per company is set in `.env` (`AI_DAILY_LIMIT_PER_CO
   send, Edit, Cancel); nothing is stored before a button. Confirm & send: customer found by phone or email (else
   created), invoice on the customer's open job (else a Completed job for today), photos saved as invoice attachments,
   link by SMS and by email when mail is set up. Edit: saved, not sent, the invoice editor opens. Without a phone or an
-  amount the assistant asks; it never invents them.
+  amount the assistant asks; it never invents them. A phone that cannot be read is kept and marked "Check" on the card.
 
 #### 7.15.3 Import customers and invoice history from Square (PR 3)
 

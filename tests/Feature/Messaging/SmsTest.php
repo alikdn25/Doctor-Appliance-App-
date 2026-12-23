@@ -295,7 +295,7 @@ test('the Owner gets the company an SMS subaccount and number', function () {
     Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'IncomingPhoneNumbers.json') && str_ends_with($r['SmsUrl'], '/webhooks/sms/twilio'));
 
     $this->get(route('company.messaging.edit'))->assertInertia(fn (Assert $page) => $page
-        ->where('account.phone_number', '(512) 555-0111')
+        ->where('account.phone_number', '+1 (512) 555-0111')
         ->where('registration.status', 'draft'));
 });
 

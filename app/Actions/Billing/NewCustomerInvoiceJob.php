@@ -13,6 +13,7 @@ use App\Enums\VisitStatus;
 use App\Models\Brand;
 use App\Models\ServiceJob;
 use App\Models\User;
+use App\Support\Customers\CustomerFinder;
 use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -41,15 +42,14 @@ class NewCustomerInvoiceJob
         return DB::transaction(function () use ($data, $user) {
             $company = currentCompany();
             $name = preg_split('/\s+/u', trim((string) ($data['name'] ?? '')), 2) ?: [];
-            $phone = trim((string) ($data['phone'] ?? ''));
+            // A number that cannot be read is kept as typed.
+            $phone = PhoneNumber::normalize((string) ($data['phone'] ?? ''), $company->country);
             $email = mb_strtolower(trim((string) ($data['email'] ?? '')));
 
-            $customer = $this->saveCustomer->handle(
+            $customer = CustomerFinder::same($phone, ['first_name' => $name[0] ?? '', 'last_name' => $name[1] ?? '']) ?? $this->saveCustomer->handle(
                 null,
                 ['type' => 'residential', 'first_name' => filled($name[0] ?? null) ? $name[0] : null, 'last_name' => filled($name[1] ?? null) ? $name[1] : null],
-                $phone !== '' && PhoneNumber::isPossible($phone, $company->country)
-                    ? [['number' => PhoneNumber::normalize($phone, $company->country), 'label' => 'mobile']]
-                    : [],
+                $phone !== '' ? [['number' => $phone, 'label' => 'mobile']] : [],
                 $email !== '' ? [['email' => $email, 'label' => 'personal']] : [],
             );
 

@@ -57,7 +57,7 @@ class SendStrictArrivalReminders extends Command
                             $user->notify(new StrictArrivalReminder($details, route('jobs.show', $job)));
                             $to = PhoneNumber::normalize($user->phone, $company->country);
 
-                            if ($texts && $to !== '' && ! $messenger->registrationBlocks($to)) {
+                            if ($texts && PhoneNumber::isPossible($to, $company->country) && ! $messenger->registrationBlocks($to)) {
                                 SendOfficeSms::dispatch($company->id, $to, __('jobs.strict.reminder', $details));
                             }
                         });

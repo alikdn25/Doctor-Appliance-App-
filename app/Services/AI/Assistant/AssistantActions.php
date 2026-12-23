@@ -26,6 +26,7 @@ use App\Support\Billing\Money;
 use App\Support\Customers\CustomerFinder;
 use App\Support\Jobs\BookingPhotos;
 use App\Support\Jobs\SpokenTime;
+use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -114,7 +115,7 @@ class AssistantActions
 
         return [['invoice_id' => $invoice->id], __('assistant.actions.reminder', [
             'customer' => $invoice->customer?->display_name,
-            'phone' => $invoice->customer?->primaryPhone?->number ?? '—',
+            'phone' => PhoneNumber::display($invoice->customer?->primaryPhone?->number, currentCompany()->country) ?: '—',
             'number' => $invoice->number,
             'balance' => Money::format($invoice->balance, $invoice->currency, currentCompany()->locale),
         ])];

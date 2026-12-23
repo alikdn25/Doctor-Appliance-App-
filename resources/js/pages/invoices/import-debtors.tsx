@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { xsrfToken } from '@/lib/http';
 import { useTrans } from '@/lib/i18n';
+import { usePhone } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 import * as debtors from '@/routes/invoices/debtors';
 
@@ -30,6 +31,7 @@ type Row = {
  */
 export default function ImportDebtors({ columns }: { columns: string[] }) {
     const t = useTrans();
+    const phoneText = usePhone();
     const [file, setFile] = useState<File | null>(null);
     const [rows, setRows] = useState<Row[] | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -150,7 +152,7 @@ export default function ImportDebtors({ columns }: { columns: string[] }) {
                                     </p>
                                     <p className="text-muted-foreground">
                                         {[
-                                            row.phone,
+                                            phoneText(row.phone),
                                             row.email,
                                             row.address,
                                             row.date,

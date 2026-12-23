@@ -15,6 +15,7 @@ use App\Support\Billing\Money;
 use App\Support\Billing\PublicDocument;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Messaging\SendTargets;
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -39,14 +40,16 @@ class MessagingPresenter
             'mode' => $company->sms_mode->value,
             'phone' => $phone?->number,
             'opted_out' => $phone?->sms_opted_out_at !== null,
-            'sms_blocked' => $company->sms_mode === SmsMode::Automatic ? $this->messenger->smsBlockedReason($customer) : null,
+            // From the technician's phone only a number that cannot be read stops a text.
+            'sms_blocked' => $company->sms_mode === SmsMode::Automatic ? $this->messenger->smsBlockedReason($customer) : self::badPhone($phone?->number),
             'texts' => [
                 'general' => MessageTemplates::render($company, MessageKind::General, $context),
                 // On my way goes to the tenant of the address when there is one (December 7 task).
                 'on_my_way' => MessageTemplates::render($company, MessageKind::OnMyWay,
                     MessageContext::forSite($job, $myVisit ?? $job->visits->sortBy('scheduled_start')->last(), $user)),
             ],
-            'on_my_way_to' => Messenger::tenantPhone($job) ?? $phone?->number,
+            // Null when nobody can be texted: no number, one that cannot be read, or a customer who replied STOP.
+            'on_my_way_to' => self::badPhone($to = Messenger::tenantPhone($job) ?? ($phone?->sms_opted_out_at === null ? $phone?->number : null)) === null ? $to : null,
             'messages' => $this->history(Message::query()->where('service_job_id', $job->id)),
             'chat_url' => $this->chatUrl($user, $phone?->number),
         ];
@@ -57,9 +60,15 @@ class MessagingPresenter
      */
     private function chatUrl(User $user, ?string $phone): ?string
     {
-        return $phone !== null && $user->can('viewAny', Message::class) && currentCompany()->sms_mode !== SmsMode::Off
+        return $phone !== null && PhoneNumber::isPossible($phone) && $user->can('viewAny', Message::class) && currentCompany()->sms_mode !== SmsMode::Off
             ? route('messages.index', ['phone' => $phone])
             : null;
+    }
+
+    /** Why a filled phone cannot be texted when its number cannot be read; null when it can (or there is none). */
+    private static function badPhone(?string $phone): ?string
+    {
+        return filled($phone) && ! PhoneNumber::isPossible($phone) ? (string) __('messages.blocked.bad_phone') : null;
     }
 
     /**
@@ -75,6 +84,9 @@ class MessagingPresenter
         $phone = $this->messenger->mobile($job->customer);
 
         if ($company->sms_mode !== SmsMode::TechnicianPhone || ($tenant === null && ($phone === null || $phone->sms_opted_out_at !== null))) {
+            return null;
+        }
+        if (self::badPhone($tenant ?? $phone->number) !== null) {
             return null;
         }
 
@@ -125,7 +137,7 @@ class MessagingPresenter
         return [
             'mode' => $company->sms_mode->value,
             'phone' => $phone?->number,
-            'blocked' => $company->sms_mode === SmsMode::Automatic ? $this->messenger->smsBlockedReason($document->customer) : ($phone === null ? __('messages.blocked.no_phone') : null),
+            'blocked' => $company->sms_mode === SmsMode::Automatic ? $this->messenger->smsBlockedReason($document->customer) : ($phone === null ? __('messages.blocked.no_phone') : self::badPhone($phone->number)),
             'text' => self::documentText($document),
             'url' => route('estimates.sms', $document),
             'opened_url' => route('jobs.messages.opened', $document->service_job_id),

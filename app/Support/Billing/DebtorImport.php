@@ -88,7 +88,7 @@ class DebtorImport
     public function row(array $raw, int $line): array
     {
         $company = currentCompany();
-        $phone = $raw['phone'] !== '' && PhoneNumber::isPossible($raw['phone'], $company->country) ? PhoneNumber::normalize($raw['phone'], $company->country) : null;
+        $phone = PhoneNumber::normalize($raw['phone'], $company->country) ?: null;
         $email = filter_var($raw['email'], FILTER_VALIDATE_EMAIL) ? strtolower($raw['email']) : null;
         $date = self::date($raw['date'], $company->timezone);
         $amount = self::amount($raw['amount'], $company->currencyDecimals());

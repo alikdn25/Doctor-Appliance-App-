@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\Estimate;
 use App\Models\Invoice;
 use App\Models\ServiceJob;
+use App\Support\Customers\CustomerFinder;
 use App\Support\PhoneNumber;
 use Illuminate\Support\Facades\DB;
 
@@ -127,6 +128,9 @@ class BillTo
         return DB::transaction(function () use ($job, $data, $always) {
             $company = isset($data['customer_id']) ? Customer::query()->find((int) $data['customer_id']) : null;
 
+            // Typed as new, but already saved with this phone and name.
+            $company ??= self::saved($data);
+
             // The job's own customer picked as the company: the document is simply billed to the customer.
             if ($company !== null && $company->id === $job->customer_id) {
                 return (int) $job->customer_id;
@@ -160,6 +164,22 @@ class BillTo
     {
         return isset($data['customer_id']) || filled($data['company_name'] ?? null) || filled($data['manager'] ?? null)
             || filled($data['phone'] ?? null) || filled($data['email'] ?? null);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private static function saved(array $data): ?Customer
+    {
+        $name = trim((string) ($data['company_name'] ?? ''));
+        if ($name === '') {
+            return null;
+        }
+        $parts = preg_split('/\s+/u', $name, 2) ?: [];
+
+        return CustomerFinder::same((string) ($data['phone'] ?? ''), ($data['kind'] ?? 'company') === 'landlord'
+            ? ['first_name' => $parts[0] ?? '', 'last_name' => $parts[1] ?? '']
+            : ['company_name' => $name]);
     }
 
     /**
@@ -207,10 +227,10 @@ class BillTo
             $row->forceFill(['is_primary' => true, 'customer_id' => $company->id])->save();
         }
 
-        $phone = trim((string) ($data['phone'] ?? ''));
-        if ($phone !== '' && PhoneNumber::isPossible($phone, $country)) {
-            $number = PhoneNumber::normalize($phone, $country);
-            $row = $company->phones()->where('number', $number)->first()
+        // A number that cannot be read is kept as typed.
+        $number = PhoneNumber::normalize((string) ($data['phone'] ?? ''), $country);
+        if ($number !== '') {
+            $row = $company->phones()->where('number_normalized', PhoneNumber::key($number))->first()
                 ?? $company->phones()->make(['number' => $number, 'label' => PhoneLabel::Work->value]);
             $company->phones()->whereKeyNot($row->id ?? 0)->update(['is_primary' => false]);
             $row->forceFill(['is_primary' => true, 'customer_id' => $company->id])->save();

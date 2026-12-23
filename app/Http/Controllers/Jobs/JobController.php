@@ -1098,8 +1098,8 @@ class JobController extends Controller
             'company_name' => $edit['company_name'],
         ])->save();
 
-        // An empty phone box leaves the saved number as it is.
-        if (blank($edit['phone'] ?? null)) {
+        // An empty phone box (or one without a digit) leaves the saved number as it is.
+        if (PhoneNumber::digits($edit['phone'] ?? null) === '') {
             return;
         }
 

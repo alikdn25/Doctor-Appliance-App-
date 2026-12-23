@@ -36,6 +36,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useTrans } from '@/lib/i18n';
 import { usePhone } from '@/lib/phone';
@@ -95,6 +96,7 @@ export default function TeamIndex({
 }: Props) {
     const t = useTrans();
     const phone = usePhone();
+    const country = usePage().props.auth.company?.country ?? 'US';
     const worksAlone = usePage().props.auth.company?.works_alone ?? false;
     const [transferring, setTransferring] = useState<Member | null>(null);
     const [editing, setEditing] = useState<Member | null>(null);
@@ -486,16 +488,13 @@ export default function TeamIndex({
                                     label={t('team.phone')}
                                     error={errors.phone}
                                 >
-                                    <Input
+                                    <PhoneInput
                                         id="phone"
-                                        type="tel"
-                                        inputMode="tel"
+                                        autoComplete="off"
+                                        country={country}
                                         value={form.data.phone}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'phone',
-                                                e.target.value,
-                                            )
+                                        onChange={(value) =>
+                                            form.setData('phone', value)
                                         }
                                     />
                                 </FormField>

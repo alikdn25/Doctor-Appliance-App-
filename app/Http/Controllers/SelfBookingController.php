@@ -74,9 +74,10 @@ class SelfBookingController extends Controller
                 'token' => $link->token,
                 'company' => $company->name,
                 'locale' => $company->locale,
+                'country' => $company->country,
                 'prefill' => [
                     'name' => (string) ($link->customer?->display_name ?? $link->name),
-                    'phone' => $link->phone ? PhoneNumber::display($link->phone, $company->country) : (string) $link->customer?->primaryPhone?->number,
+                    'phone' => PhoneNumber::display($link->phone ?: $link->customer?->primaryPhone?->number, $company->country),
                     'address' => $property?->hasAddress() ? $property->fullAddress() : '',
                 ],
                 'windows' => $this->windows($company, NearbyWindows::point($property)),
@@ -114,10 +115,6 @@ class SelfBookingController extends Controller
         ]);
 
         return $this->tenancy->runAs($company, function () use ($link, $company, $data, $request, $booking) {
-            if (! PhoneNumber::isPossible($data['phone'], $company->country)) {
-                throw ValidationException::withMessages(['phone' => __('booking.self.bad_phone')]);
-            }
-
             $job = DB::transaction(function () use ($link, $company, $data, $booking) {
                 $locked = BookingLink::query()->lockForUpdate()->findOrFail($link->id);
                 if (! $locked->isUsable()) {

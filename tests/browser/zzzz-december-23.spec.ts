@@ -222,7 +222,7 @@ test('a tenant books, a new company pays: the job and a new invoice name the pay
 
     await page.locator('[data-test="booking-finish"]').click();
     await expect(page.locator('[data-test="booked-contacts"]')).toContainText(
-        '(604) 555-0611',
+        '+1 (604) 555-0611',
     );
     await shoot(page, 'booked');
     await page.locator('[data-test="confirmation-open-job"]').click();
@@ -233,9 +233,11 @@ test('a tenant books, a new company pays: the job and a new invoice name the pay
         'Harbour Strata · 700 Billing Avenue',
     );
     const lines = page.locator('[data-test="contact-lines"]').first();
-    await expect(lines).toContainText('Tenant: Tina Tenant · (604) 555-0611');
     await expect(lines).toContainText(
-        'Company: Harbour Strata, Linda Park · (604) 555-0622',
+        'Tenant: Tina Tenant · +1 (604) 555-0611',
+    );
+    await expect(lines).toContainText(
+        'Company: Harbour Strata, Linda Park · +1 (604) 555-0622',
     );
     await expect(
         lines.getByRole('link', { name: 'WhatsApp Tina Tenant' }),
@@ -453,7 +455,7 @@ test('two people on one job: each has a grid with it, "Me" and a name show one s
         );
         await expect(
             card.locator('[data-test="contact-phone"]').first(),
-        ).toHaveText('(604) 555-0177');
+        ).toHaveText('+1 (604) 555-0177');
         const button = (await card
             .locator('[data-test="whatsapp"]')
             .first()

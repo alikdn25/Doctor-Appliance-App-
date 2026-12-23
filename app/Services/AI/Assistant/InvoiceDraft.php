@@ -40,7 +40,7 @@ class InvoiceDraft
             'type' => 'object',
             'properties' => (object) [
                 'customer_name' => ['type' => 'string', 'description' => 'First and last name (or company), as written. "" if not given.'],
-                'phone' => ['type' => 'string', 'description' => 'Phone as written. "" if not given: then ask, never invent one.'],
+                'phone' => ['type' => 'string', 'description' => 'Phone as written, with "+" and the country code when it is said or written; also one with missing or extra digits. "" only if not given: then ask, never invent one.'],
                 'email' => ['type' => 'string', 'description' => '"" if not given.'],
                 'address' => [
                     'type' => 'object',
@@ -82,10 +82,11 @@ class InvoiceDraft
     public static function build(array $input, Company $company): array
     {
         $rawPhone = trim((string) ($input['phone'] ?? ''));
-        if ($rawPhone === '' || ! PhoneNumber::isPossible($rawPhone, $company->country)) {
-            throw new AssistantError('The customer\'s phone number is missing or not valid. Ask the user for it; never invent a phone number.');
-        }
+        // A number that cannot be read is kept as it was given and marked on the card (phone_unsure).
         $phone = PhoneNumber::normalize($rawPhone, $company->country);
+        if ($phone === '') {
+            throw new AssistantError('The customer\'s phone number is missing. Ask the user for it; never invent a phone number.');
+        }
 
         $email = mb_strtolower(trim((string) ($input['email'] ?? '')));
         if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
@@ -148,6 +149,7 @@ class InvoiceDraft
                 'first_name' => $first,
                 'last_name' => $last,
                 'phone' => $phone,
+                'phone_unsure' => ! PhoneNumber::isPossible($phone, $company->country),
                 'email' => $email !== '' ? $email : null,
                 'address' => $hasAddress ? $address : null,
             ],
@@ -177,7 +179,7 @@ class InvoiceDraft
      */
     public static function findCustomer(string $phone, string $email): array
     {
-        $customer = CustomerPhone::query()->where('number_normalized', $phone)->whereHas('customer')->with('customer')->orderBy('id')->first()?->customer;
+        $customer = CustomerPhone::query()->where('number_normalized', PhoneNumber::key($phone))->whereHas('customer')->with('customer')->orderBy('id')->first()?->customer;
         if ($customer !== null) {
             return [$customer, 'phone'];
         }
@@ -298,7 +300,7 @@ class InvoiceDraft
     {
         return __('assistant.invoice.summary', [
             'customer' => $draft['customer']['name'],
-            'phone' => $draft['customer']['phone'],
+            'phone' => PhoneNumber::display($draft['customer']['phone'], $company->country),
             'total' => Money::format($draft['total'], $draft['currency'], $company->locale),
         ]);
     }

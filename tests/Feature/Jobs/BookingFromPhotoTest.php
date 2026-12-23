@@ -119,7 +119,7 @@ test('text only still works and neither text nor photos is refused', function ()
     ], ['Accept' => 'application/json'])->assertJsonValidationErrors('photos');
 });
 
-test('an unreadable phone stays empty, nothing is invented and there are no required fields', function () {
+test('a phone read in part is kept as it is and marked, nothing is invented and there are no required fields', function () {
     FakeAiTransport::install(photoAnswer([
         'first_name' => 'Maria', 'last_name' => '', 'phone' => '604 55', 'email' => 'not readable',
         'address' => ['line1' => '', 'city' => '', 'region' => '', 'postal_code' => ''], 'appliance_type' => 'unknown',
@@ -130,7 +130,7 @@ test('an unreadable phone stays empty, nothing is invented and there are no requ
     $this->post(route('jobs.quick-booking.parse'), ['photos' => [screenshot()]], ['Accept' => 'application/json'])
         ->assertOk()
         ->assertJsonPath('fields.first_name', 'Maria')
-        ->assertJsonPath('fields.phone', null)
+        ->assertJsonPath('fields.phone', '604 55')
         ->assertJsonPath('fields.email', null)
         ->assertJsonPath('fields.address', null)
         ->assertJsonPath('fields.appliance_type', null)

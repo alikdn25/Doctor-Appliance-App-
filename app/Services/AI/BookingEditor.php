@@ -5,6 +5,7 @@ namespace App\Services\AI;
 use App\Models\Company;
 use App\Models\User;
 use App\Support\Ai\SpokenPayer;
+use App\Support\Ai\SpokenPhone;
 use App\Support\Jobs\SpokenTime;
 use App\Support\Locale\RelativeDate;
 use App\Support\Parts\PartNeeded;
@@ -88,6 +89,7 @@ class BookingEditor
         $people = implode(', ', array_map(fn (array $t) => $t['name'], $technicians)) ?: '(none)';
 
         $payer = str_replace("\n", "\n            ", SpokenPayer::rules());
+        $phones = str_replace("\n", "\n              ", SpokenPhone::RULE);
 
         return <<<TEXT
             You change an existing booking of a repair company by what the office person says (Russian, English or mixed).
@@ -99,6 +101,7 @@ class BookingEditor
               the company's windows are {$windows}; an exact time said ("7:45", "8 PM", "at 3") is kept exactly, never moved to
               a window; arrival_end "" when no end is said; without AM/PM an hour of 1-6 is the afternoon;
               arrival_now = true for "now / right away".
+            - phone: the customer's new phone. {$phones}
             - technician: one of these names exactly: {$people}.
             - address: the full new street address as said.
             - problem: appliance and what is wrong ("Dryer not heating").
@@ -152,6 +155,12 @@ class BookingEditor
             $fields = array_values(array_diff($fields, ['technician']));
         }
         $fields = array_values(array_diff($fields, ['customer_role', 'bill_to', 'together']));
+        // A new phone the AI gave but did not list as changed.
+        $said = SpokenPhone::read($raw['phone'] ?? null, $text, $company->country);
+        if ($said !== null && ! in_array('phone', $fields, true)
+            && PhoneNumber::key($said, $company->country) !== PhoneNumber::key((string) ($current['phone'] ?? ''), $company->country)) {
+            $fields[] = 'phone';
+        }
 
         foreach ($fields as $field) {
             switch ($field) {
@@ -190,9 +199,9 @@ class BookingEditor
                     }
                     break;
                 case 'phone':
-                    $phone = $string('phone', 32);
-                    if ($phone !== null && PhoneNumber::isPossible($phone, $company->country)) {
-                        $changes['phone'] = PhoneNumber::normalize($phone, $company->country);
+                    // Never dropped: a number that cannot be read goes into the field as it is, marked as uncertain.
+                    if (($phone = SpokenPhone::read($raw['phone'] ?? null, $text, $company->country)) !== null) {
+                        $changes['phone'] = $phone;
                     }
                     break;
                 case 'email':
