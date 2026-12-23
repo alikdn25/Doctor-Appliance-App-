@@ -197,29 +197,36 @@ export function JobCard({
                     </Link>
                     {/* Outside the card's link: each number calls, copies or opens WhatsApp on its own. */}
                     <ContactLines contacts={job.contacts} />
-                    <Link href={href} className="block min-w-0" tabIndex={-1}>
-                        <TogetherLine names={together} />
-                        {line !== '' && (
-                            <div
-                                className="truncate text-muted-foreground"
-                                data-test="job-card-line"
-                            >
-                                {[lead, tail].filter(Boolean).join(' · ')}
-                                {problem && (
-                                    <>
-                                        {lead || tail ? ' · ' : ''}
-                                        <span
-                                            className="font-semibold text-foreground"
-                                            data-test="job-card-problem"
-                                        >
-                                            {problem}
-                                        </span>
-                                    </>
-                                )}
-                            </div>
-                        )}
-                        {extra && <div className="text-xs">{extra}</div>}
-                    </Link>
+                    {/* Only with something to show: an empty link has no name for screen readers. */}
+                    {(line !== '' || extra || (together?.length ?? 0) > 1) && (
+                        <Link
+                            href={href}
+                            className="block min-w-0"
+                            tabIndex={-1}
+                        >
+                            <TogetherLine names={together} />
+                            {line !== '' && (
+                                <div
+                                    className="truncate text-muted-foreground"
+                                    data-test="job-card-line"
+                                >
+                                    {[lead, tail].filter(Boolean).join(' · ')}
+                                    {problem && (
+                                        <>
+                                            {lead || tail ? ' · ' : ''}
+                                            <span
+                                                className="font-semibold text-foreground"
+                                                data-test="job-card-problem"
+                                            >
+                                                {problem}
+                                            </span>
+                                        </>
+                                    )}
+                                </div>
+                            )}
+                            {extra && <div className="text-xs">{extra}</div>}
+                        </Link>
+                    )}
                 </div>
                 {office && (
                     <div className="flex shrink-0 flex-col items-end gap-2 self-center">

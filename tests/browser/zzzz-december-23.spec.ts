@@ -313,8 +313,14 @@ test('two people on one job: each has a grid with it, "Me" and a name show one s
     await page.goto(`/jobs/${fixture.job_id}`);
     await page.locator('[data-test="job-technician-button"]').click();
     const picker = page.locator('[data-test="technician-picker"]');
-    const me = picker.getByRole('checkbox', { name: /Browser Owner/ });
-    if ((await me.getAttribute('aria-checked')) !== 'true') await me.click();
+    // Whoever the earlier scenarios left on the job: both go now.
+    for (const name of [/Browser Owner/, /Browser Technician/]) {
+        const person = picker.getByRole('checkbox', { name });
+        if ((await person.getAttribute('aria-checked')) !== 'true') {
+            await person.click();
+        }
+        await expect(person).toHaveAttribute('aria-checked', 'true');
+    }
     await picker.locator('[data-test="technician-save"]').click();
     await expect(page.locator('[data-test="together"]').first()).toContainText(
         'Browser Owner, Browser Technician',
