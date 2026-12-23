@@ -220,7 +220,7 @@ test('the technician row comes before When: Me first with a star, Unassigned las
     expect((await cards.boundingBox())!.y).toBeLessThan(
         (await when.boundingBox())!.y,
     );
-    const radios = cards.getByRole('radio');
+    const radios = cards.getByRole('checkbox');
     await expect(radios.first()).toHaveAttribute('data-test', 'technician-me');
     await expect(radios.first()).toContainText('Me');
     await expect(radios.last()).toHaveAttribute(

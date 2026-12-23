@@ -120,10 +120,10 @@ test('an old unfinished repair remains in the backlog and map fallback keeps vis
             })
             .first(),
     ).toBeVisible();
-    // The person filter of the map is a row of chips (UX-REDESIGN §9.4).
+    // Whose schedule: the row of buttons above the calendar works on the map too (December 23 task).
     await page
-        .getByRole('group', { name: 'Jobs to show' })
-        .getByRole('button', { name: 'Browser Technician' })
+        .locator('[data-test="calendar-people"]')
+        .getByRole('radio', { name: 'Browser Technician' })
         .click();
     await expect(
         page

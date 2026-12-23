@@ -71,6 +71,7 @@ import { TaskSheet } from '@/components/tasks/task-sheet';
 import type { TaskItem } from '@/components/tasks/types';
 import { useDaySwipe } from '@/hooks/use-day-swipe';
 import { useTrans } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import { useLocale } from '@/lib/locale';
 import { calendar } from '@/routes';
 import { create as bookCustomer, show as showJob } from '@/routes/jobs';
@@ -497,6 +498,8 @@ export default function CalendarPage({
         </>
     );
 
+    const below = view === 'week' && 'max-md:order-last';
+
     return (
         <>
             <Head title={t('calendar.title')} />
@@ -517,7 +520,8 @@ export default function CalendarPage({
                 }
             />
 
-            <div className="space-y-3 p-4">
+            {/* Week on a phone: the grid comes right under the names, the rest below it, so the whole week shows. */}
+            <div className="flex flex-col gap-3 p-4">
                 {/* Day | Week | Map, then ‹ day ›, Today and a separate calendar icon to pick a date. */}
                 <div className="flex flex-wrap items-center gap-2">
                     <SegmentedControl
@@ -559,7 +563,10 @@ export default function CalendarPage({
 
                 {!hintSeen && canDispatch && view !== 'map' && (
                     <div
-                        className="da-card flex items-center gap-3 p-3 text-sm"
+                        className={cn(
+                            'da-card flex items-center gap-3 p-3 text-sm',
+                            below,
+                        )}
                         data-test="calendar-hint"
                     >
                         <p className="min-w-0 flex-1 text-muted-foreground">
@@ -576,7 +583,7 @@ export default function CalendarPage({
                 )}
 
                 {canDispatch && (
-                    <>
+                    <div className={cn('space-y-3', below)}>
                         {/* Phones: the jobs to schedule fold above the grid (§9.2); on wide screens they are a column. */}
                         <details
                             className="da-card group xl:hidden"
@@ -619,7 +626,7 @@ export default function CalendarPage({
                                 />
                             </section>
                         )}
-                    </>
+                    </div>
                 )}
 
                 <PersonChips

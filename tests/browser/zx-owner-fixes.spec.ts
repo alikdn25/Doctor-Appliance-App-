@@ -91,21 +91,25 @@ test('the job page: main block with Navigate, Call, Text, On my way, and the tec
     await expect(picker.getByText('Browser Owner')).toBeVisible();
     // The person already on the job is said so; the others are free or busy at this time.
     await expect(
-        picker.getByRole('button', { name: /Browser Technician/ }),
+        picker.getByRole('checkbox', { name: /Browser Technician/ }),
     ).toContainText('1 job · has this job');
     await expect(
-        picker.getByRole('button', { name: /Browser Owner/ }),
+        picker.getByRole('checkbox', { name: /Browser Owner/ }),
     ).toContainText('0 jobs · free');
     await noSideScroll(page);
-    await picker.getByRole('button', { name: /Browser Owner/ }).click();
+    // Several people may be ticked (December 23 task); here the job moves from one to the other.
+    await picker.getByRole('checkbox', { name: /Browser Owner/ }).click();
+    await picker.getByRole('checkbox', { name: /Browser Technician/ }).click();
+    await picker.locator('[data-test="technician-save"]').click();
+    await expect(picker).toHaveCount(0);
     await expect(row).toContainText('Browser Owner');
+    await expect(row).not.toContainText('Browser Technician');
 
     // The name in the header opens the same choice.
     await page.locator('[data-test="header-technician"]').click();
-    await page
-        .locator('[data-test="technician-picker"]')
-        .getByRole('button', { name: /Browser Technician/ })
-        .click();
+    await picker.getByRole('checkbox', { name: /Browser Owner/ }).click();
+    await picker.getByRole('checkbox', { name: /Browser Technician/ }).click();
+    await picker.locator('[data-test="technician-save"]').click();
     await expect(row).toContainText('Browser Technician');
 });
 

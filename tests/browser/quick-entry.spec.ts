@@ -93,7 +93,7 @@ test('an empty calendar day books a new caller using only name phone and time', 
     await expect(
         page.getByRole('link', { name: 'Navigate', exact: true }),
     ).toBeVisible();
-    await page.goto(`/calendar?date=${date}`);
+    await page.goto(`/calendar?view=day&date=${date}`);
     await expect(
         page.getByRole('button', {
             name: new RegExp(`10 a\\.m\\..*12 p\\.m\\. · ${name}`),

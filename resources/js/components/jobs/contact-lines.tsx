@@ -80,11 +80,9 @@ export function WhatsAppButton({
 /** A phone number in full: a tap calls, a long press copies it. */
 export function PhoneLink({
     phone,
-    name,
     className,
 }: {
     phone: string;
-    name?: string | null;
     className?: string;
 }) {
     const t = useTrans();
@@ -107,9 +105,6 @@ export function PhoneLink({
     return (
         <a
             href={telUrl(phone)}
-            aria-label={t('jobs.contacts.call', {
-                name: [name, shown].filter(Boolean).join(' '),
-            })}
             data-test="contact-phone"
             className={cn(
                 'font-semibold whitespace-nowrap text-link tabular-nums underline-offset-4 select-none [-webkit-touch-callout:none] hover:underline',
@@ -164,10 +159,17 @@ export function ContactLines({
             {rows.map((contact, index) => (
                 <li
                     key={`${contact.role}-${index}`}
-                    className="flex min-h-11 items-center gap-1"
+                    className="flex min-h-11 items-center"
                     data-test={`contact-${contact.role}`}
                 >
-                    <span className="min-w-0 flex-1 leading-snug text-muted-foreground">
+                    <span
+                        className={cn(
+                            'min-w-0 flex-1 leading-snug text-muted-foreground',
+                            // "Tenant: Tina Lee · (604) 555-1234" on one line of a 360 px phone.
+                            contact.role !== 'customer' &&
+                                'text-[13px] tracking-tight',
+                        )}
+                    >
                         {contact.role !== 'customer' && (
                             <>
                                 {t(`jobs.contacts.${contact.role}`)}:{' '}
@@ -178,8 +180,7 @@ export function ContactLines({
                         {contact.phone && (
                             <PhoneLink
                                 phone={contact.phone}
-                                name={contact.name}
-                                className="inline-flex min-h-8 items-center"
+                                className="inline-block py-1"
                             />
                         )}
                     </span>

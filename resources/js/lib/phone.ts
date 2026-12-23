@@ -84,7 +84,18 @@ export function whatsAppNumber(
         parsed = parsePhoneNumberFromString(value, 'US');
     }
 
-    return parsed?.isPossible() ? parsed.number.replace(/\D/g, '') : null;
+    if (!parsed?.isPossible()) {
+        return null;
+    }
+    // A US or Canadian number without its area code ("555-1234") is not a whole one.
+    if (
+        parsed.countryCallingCode === '1' &&
+        parsed.nationalNumber.length !== 10
+    ) {
+        return null;
+    }
+
+    return parsed.number.replace(/\D/g, '');
 }
 
 /** Formatter bound to the current company's country. */

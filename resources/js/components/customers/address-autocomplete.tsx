@@ -309,7 +309,10 @@ export function AddressAutocomplete({
                     onChange(e.target.value);
                 }}
                 onKeyDown={keyDown}
-                onBlur={() => setOpen(false)}
+                onBlur={(e) => {
+                    setOpen(false);
+                    props.onBlur?.(e);
+                }}
                 onFocus={() => suggestions.length > 0 && setOpen(true)}
             />
             {open && suggestions.length > 0 && (

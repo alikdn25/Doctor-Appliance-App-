@@ -838,7 +838,6 @@ return [
         'landlord' => 'Landlord',
         'customer' => 'Customer',
         'company' => 'Company',
-        'call' => 'Call :name',
         'copied' => 'Phone number copied',
         'whatsapp' => 'WhatsApp :name',
         'whatsapp_missing' => 'WhatsApp is not installed on this phone',

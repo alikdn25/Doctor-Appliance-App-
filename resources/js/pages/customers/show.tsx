@@ -251,10 +251,7 @@ export default function CustomerShow({
                             className="flex flex-wrap items-center gap-2"
                         >
                             <Phone className="size-4 text-muted-foreground" />
-                            <PhoneLink
-                                phone={p.number}
-                                name={p.contact_name ?? customer.display_name}
-                            />
+                            <PhoneLink phone={p.number} />
                             <WhatsAppButton
                                 phone={p.number}
                                 name={p.contact_name ?? customer.display_name}
@@ -436,7 +433,6 @@ export default function CustomerShow({
                                         {' · '}
                                         <PhoneLink
                                             phone={property.site_contact_phone}
-                                            name={property.site_contact_name}
                                         />
                                         <WhatsAppButton
                                             phone={property.site_contact_phone}

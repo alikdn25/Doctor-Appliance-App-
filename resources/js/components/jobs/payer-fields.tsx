@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
 import { BillToBlock, emptyCompany } from '@/components/billing/bill-to-block';
 import type { BillToCompany } from '@/components/billing/bill-to-block';
 import {
@@ -454,28 +453,5 @@ export function PayerFields({
                 )}
             </section>
         </div>
-    );
-}
-
-/** "Job site address": where the work is done, apart from the billing address. */
-export function JobSiteSection({
-    children,
-    className,
-}: {
-    children: ReactNode;
-    className?: string;
-}) {
-    const t = useTrans();
-
-    return (
-        <section
-            className={cn('space-y-2', className)}
-            data-test="job-site-address"
-        >
-            <h2 className="text-sm font-semibold">
-                {t('jobs.payer.job_site')}
-            </h2>
-            {children}
-        </section>
     );
 }

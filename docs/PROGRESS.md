@@ -1,3 +1,27 @@
+# December 23 — Owner's task: who pays and two addresses, week grid, one schedule per person, jobs together, phones and WhatsApp (done)
+
+1. **Readable**: every `dark:` class and the dark block of `app.css` are gone. Primary, Call and "No address" colours, the
+   danger gradient and the muted text are a little darker: at least 4.5:1 on the main screens.
+2. **Week** (`components/calendar/week-grid.tsx`): the default view, seven days × hours on phones too; the old phone list
+   is removed. On a phone "to schedule" and the search sit under the grid.
+3. **One schedule per person** (`person-chips.tsx`, `CalendarController::lanes`): All / Me / names in Day, Week and Map;
+   kept in `localStorage` (`calendar.person`). Technicians have a Calendar of their own jobs (`viewCalendar`).
+4. **Together**: `AssignJob` takes several people (`join`, `transfer` changes one), `CrewNotifier` sends the pushes,
+   `technician-picker.tsx` / `technician-cards.tsx` tick several, Hand to technician has Hand over / Go together.
+   `works_alone` turns off with a second active person (`Membership`), also for existing companies (migration).
+5. **Who pays** (`JobPayer`, `JobPayerController`, `payer-fields.tsx`, `payer-sheet.tsx`): role, Job site address, Bill to
+   and Billing address in Book customer, Quick booking, New job and Edit job; used by documents, receipts, reports,
+   review requests and the booking confirmation. `SpokenPayer` reads it from voice, text and photos.
+6. **Phones and WhatsApp** (`contact-lines.tsx`, `lib/phone.ts whatsAppNumber`, `AppShellPlugin.openWhatsApp`). The
+   WhatsApp button inside the Android app needs the new APK.
+
+- Tests: `tests/Feature/December23/*` (payer scenarios, together, spoken payer), `tests/js/whatsapp-number.test.ts`,
+  `tests/browser/zzzz-december-23.spec.ts` (360 and 412 px on a dark phone, contrast); calendar, picker and booking tests
+  updated.
+- Screenshots: `docs/screenshots/december-23/*-{360,412}.png`.
+- Migration: `2026_12_23_000100_add_job_payer_and_fix_works_alone`.
+- Next: deploy with `php artisan migrate` and the new APK.
+
 # December 18 — Owner's task: Invoice from "+", Bill to a company, several appliances in one booking (done)
 
 1. **"+" → Invoice** (`create-fab.tsx`): its own item with a document icon; order Trip, Expense, Charge reader, Task,

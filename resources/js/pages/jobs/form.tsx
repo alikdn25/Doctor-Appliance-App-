@@ -665,6 +665,21 @@ export default function JobForm({
             },
         });
 
+    /** "New customer": what was typed in the search is their phone or name. */
+    const startNewCustomer = () => {
+        const digits = search.replace(/\D/g, '');
+        form.setData((d) => ({
+            ...d,
+            new_customer_mode: true,
+            new_customer: {
+                ...d.new_customer,
+                phone: digits.length >= 7 ? search : d.new_customer.phone,
+                first_name:
+                    digits.length >= 7 ? d.new_customer.first_name : search,
+            },
+        }));
+    };
+
     const setVisit = (patch: Partial<FormData['visit']>) =>
         form.setData('visit', { ...data.visit, ...patch });
 
@@ -1177,28 +1192,38 @@ export default function JobForm({
                             <Button
                                 type="button"
                                 variant="outline"
-                                onClick={() => {
-                                    const digits = search.replace(/\D/g, '');
-                                    form.setData((d) => ({
-                                        ...d,
-                                        new_customer_mode: true,
-                                        new_customer: {
-                                            ...d.new_customer,
-                                            phone:
-                                                digits.length >= 7
-                                                    ? search
-                                                    : d.new_customer.phone,
-                                            first_name:
-                                                digits.length >= 7
-                                                    ? d.new_customer.first_name
-                                                    : search,
-                                        },
-                                    }));
-                                }}
+                                onClick={startNewCustomer}
                             >
                                 <UserPlus /> {t('jobs.form.new_customer')}
                             </Button>
                         </div>
+                    )}
+
+                    {/* Before the customer is chosen: an address typed here starts a new customer with it. */}
+                    {!customer && !data.new_customer_mode && (
+                        <FormField
+                            id="job-site"
+                            label={t('jobs.payer.job_site')}
+                        >
+                            <AddressAutocomplete
+                                id="job-site"
+                                autoComplete="off"
+                                value={data.new_customer.property.line1}
+                                country={data.new_customer.property.country}
+                                onChange={(v) => setNewAddress({ line1: v })}
+                                onPick={(address) => {
+                                    setNewAddress(address, true);
+                                    startNewCustomer();
+                                }}
+                                onBlur={() => {
+                                    if (
+                                        data.new_customer.property.line1.trim()
+                                    ) {
+                                        startNewCustomer();
+                                    }
+                                }}
+                            />
+                        </FormField>
                     )}
 
                     {customer && (

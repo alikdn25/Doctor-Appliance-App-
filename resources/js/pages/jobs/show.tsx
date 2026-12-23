@@ -1007,7 +1007,9 @@ export default function JobShow({
                             onClick={() => setPickerOpen(true)}
                             data-test="header-technician"
                         >
-                            {technicianNames}
+                            {together
+                                ? `${together[0]} +${together.length - 1}`
+                                : technicianNames}
                         </button>
                     </>
                 );
@@ -1400,27 +1402,6 @@ export default function JobShow({
                             ) : (
                                 <NoAddressBadge className="mt-1" />
                             )}
-                            <p
-                                className="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold"
-                                data-test="job-when"
-                            >
-                                {current ? (
-                                    <>
-                                        {/* "Tue, Oct 20 · 3:00–5:00 p.m.": the day once, then the window. */}
-                                        {time.dayWindow(
-                                            current.scheduled_start,
-                                            current.scheduled_end,
-                                        )}
-                                        {current.strict_arrival && (
-                                            <StrictBadge />
-                                        )}
-                                    </>
-                                ) : (
-                                    <span className="font-normal text-muted-foreground">
-                                        {t('jobs.no_visits')}
-                                    </span>
-                                )}
-                            </p>
                         </div>
                         {/* Pencil: name, address, date, window and technician in one sheet. */}
                         {can.update && (
@@ -1437,42 +1418,30 @@ export default function JobShow({
                         )}
                     </div>
 
-                    {/* Every phone in full under the address (a tap calls, a long press copies), WhatsApp beside each. */}
-                    <ContactLines contacts={job.contacts} />
-
-                    {/* Who pays and where the invoice is addressed; a tap changes it (December 23 task). */}
-                    {can.work || can.update ? (
-                        <button
-                            type="button"
-                            className="flex min-h-11 w-full items-center gap-1.5 text-left text-sm leading-relaxed text-muted-foreground underline-offset-4 hover:underline"
-                            onClick={() => setPayerOpen(true)}
-                            data-test="job-bill-to"
-                        >
-                            <span className="min-w-0">{billToLine}</span>
-                            {!job.bill_to.missing && (
-                                <Pencil className="size-3.5 shrink-0" />
-                            )}
-                        </button>
-                    ) : (
+                    {/* Every phone in full under the address (a tap calls, a long press copies), WhatsApp beside each;
+                        then the time. Tight, so Navigate, Call and On my way stay on the first screen of a phone. */}
+                    <div className="-mt-2">
+                        <ContactLines contacts={job.contacts} />
                         <p
-                            className="text-sm text-muted-foreground"
-                            data-test="job-bill-to"
+                            className="flex flex-wrap items-center gap-2 text-sm font-semibold"
+                            data-test="job-when"
                         >
-                            {billToLine}
+                            {current ? (
+                                <>
+                                    {/* "Tue, Oct 20 · 3:00–5:00 p.m.": the day once, then the window. */}
+                                    {time.dayWindow(
+                                        current.scheduled_start,
+                                        current.scheduled_end,
+                                    )}
+                                    {current.strict_arrival && <StrictBadge />}
+                                </>
+                            ) : (
+                                <span className="font-normal text-muted-foreground">
+                                    {t('jobs.no_visits')}
+                                </span>
+                            )}
                         </p>
-                    )}
-                    {job.bill_to.missing && (can.work || can.update) && (
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className="w-full"
-                            onClick={() => setPayerOpen(true)}
-                            data-test="job-add-payer"
-                        >
-                            {t('jobs.payer.add')}
-                        </Button>
-                    )}
-                    <TogetherLine names={together} />
+                    </div>
 
                     {reviewPrompt && (
                         <Button
@@ -1514,22 +1483,31 @@ export default function JobShow({
                             data-test="job-technician"
                         >
                             <User className="size-4 shrink-0 text-muted-foreground" />
-                            <span className="text-muted-foreground">
-                                {t('jobs.technician.label')}:
-                            </span>
+                            {/* Several go together: "Together: Alex, Tom" instead of "Technician: Alex". */}
+                            {!together && (
+                                <span className="text-muted-foreground">
+                                    {t('jobs.technician.label')}:
+                                </span>
+                            )}
                             {can.assign ? (
                                 <button
                                     type="button"
                                     className={cn(
-                                        'min-h-11 font-semibold text-link underline-offset-4 hover:underline',
+                                        'min-h-11 text-left font-semibold text-link underline-offset-4 hover:underline',
                                         technicians.length === 0 &&
                                             'text-amber-700',
                                     )}
                                     onClick={() => setPickerOpen(true)}
                                     data-test="job-technician-button"
                                 >
-                                    {technicianNames}
+                                    {together ? (
+                                        <TogetherLine names={together} />
+                                    ) : (
+                                        technicianNames
+                                    )}
                                 </button>
+                            ) : together ? (
+                                <TogetherLine names={together} />
                             ) : (
                                 <span className="font-semibold">
                                     {technicianNames}
@@ -1625,6 +1603,38 @@ export default function JobShow({
                             <Car /> {t('jobs.actions.on_my_way')}
                         </Button>
                     </div>
+                    {/* Who pays and where the invoice is addressed; a tap changes it (December 23 task). */}
+                    {can.work || can.update ? (
+                        <button
+                            type="button"
+                            className="flex min-h-11 w-full items-center gap-1.5 text-left text-sm leading-relaxed text-muted-foreground underline-offset-4 hover:underline"
+                            onClick={() => setPayerOpen(true)}
+                            data-test="job-bill-to"
+                        >
+                            <span className="min-w-0">{billToLine}</span>
+                            {!job.bill_to.missing && (
+                                <Pencil className="size-3.5 shrink-0" />
+                            )}
+                        </button>
+                    ) : (
+                        <p
+                            className="text-sm text-muted-foreground"
+                            data-test="job-bill-to"
+                        >
+                            {billToLine}
+                        </p>
+                    )}
+                    {job.bill_to.missing && (can.work || can.update) && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="w-full"
+                            onClick={() => setPayerOpen(true)}
+                            data-test="job-add-payer"
+                        >
+                            {t('jobs.payer.add')}
+                        </Button>
+                    )}
                     {!isDraftJob(job.status) && (
                         <ConfirmationLine
                             confirmation={job.confirmation}

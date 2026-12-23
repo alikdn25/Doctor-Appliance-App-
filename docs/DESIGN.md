@@ -104,7 +104,7 @@ background:
         rgba(255, 255, 255, 0) 55%,
         rgba(0, 20, 80, 0.14) 100%
     ),
-    linear-gradient(90deg, #4cbdfe 0%, #1e8cfd 35%, #0567f5 65%, #0046cc 100%);
+    linear-gradient(90deg, #2f9cf4 0%, #1173ea 35%, #0459db 65%, #003eb5 100%);
 color: #fff;
 text-shadow: 0 1px 2px rgba(0, 30, 90, 0.45);
 box-shadow:

@@ -406,7 +406,7 @@ export default function MyJobs({
                         tab === 'day' && (
                             <button
                                 type="button"
-                                className="mx-3 mb-2 flex min-h-10 min-w-0 items-center gap-1.5 text-left text-sm font-semibold text-link underline-offset-4 hover:underline"
+                                className="mx-3 mb-2 flex min-h-10 max-w-[calc(100%-1.5rem)] min-w-0 items-center gap-1.5 text-left text-sm font-semibold text-link underline-offset-4 hover:underline"
                                 onClick={() => setAssigning(visit)}
                                 data-test="card-technician"
                             >
