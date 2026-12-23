@@ -102,13 +102,13 @@ class BookingBot
      */
     public function findByPhone(string $phone): ?array
     {
-        $number = PhoneNumber::normalize($phone);
+        $number = PhoneNumber::key($phone);
 
         if ($number === '') {
             return null;
         }
 
-        $customerId = CustomerPhone::query()->where('number', $number)->orderBy('id')->value('customer_id');
+        $customerId = CustomerPhone::query()->where('number_normalized', $number)->orderBy('id')->value('customer_id');
         $customer = $customerId ? Customer::query()->with('properties')->find($customerId) : null;
 
         if ($customer === null) {

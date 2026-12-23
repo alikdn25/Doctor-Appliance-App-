@@ -80,7 +80,7 @@ class OfficeNotifier
             foreach ($recipients as $user) {
                 $to = PhoneNumber::normalize($user->phone, $company->country);
 
-                if ($to !== '' && ! $this->messenger->registrationBlocks($to)) {
+                if (PhoneNumber::isPossible($to, $company->country) && ! $this->messenger->registrationBlocks($to)) {
                     SendOfficeSms::dispatch($company->id, $to, $body)->delay(QuietHours::nextAllowed($company));
                 }
             }

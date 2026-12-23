@@ -1,3 +1,25 @@
+# December 23 — Owner's task: phone format and international numbers (done)
+
+1. **One format** (`App\Support\PhoneNumber`, `lib/phone.ts`): `+1 (604) 555-0142` for the USA and Canada,
+   `+44 20 7946 0958` for other countries; stored in E.164. `tests/fixtures/phone-numbers.json` is read by the PHP and the
+   JS tests, so the two rules stay the same (`libphonenumber-js/max`, the server's number ranges).
+2. **Phone field** (`components/ui/phone-input.tsx`, `typePhone`): formats with the tenth digit or on leaving the field;
+   deleting and editing keep the caret. Now also in Edit job, New job, self-booking, Morning SMS, SMS Inbox → New message,
+   Prices and answers, Team and Profile.
+3. **Numbers that cannot be read** are saved as typed, without an error: customer, tenant, payer, job edit, customer card,
+   invoice, self-booking, bot, imports. Found and compared by `PhoneNumber::key` (`customer_phones.number_normalized`).
+4. **AI** (`App\Support\Ai\SpokenPhone`): Quick booking, Paste from message, Edit by voice, the payer and the assistant's
+   invoice never drop a phone, keep the country code and mark an unreadable one "Check".
+5. **SMS**: a booking and its email do not depend on the text; an unreadable number is never texted and the job shows
+   "SMS not sent: check the phone number".
+6. **No second customer** (`CustomerFinder::same`): the same phone in any format with the same or no name.
+
+- Tests: `Customers/PhoneNumbersTest`, `tests/js/phone.test.ts`, `tests/browser/zzzz-phone-field.spec.ts` (360 px); old
+  tests moved to the new format.
+- No migration. Still checked with an error: the owner's Morning SMS number, outside technicians and SMS Inbox → New
+  message (they only make sense with a number that can be texted).
+- Next: deploy.
+
 # December 24 — Owner's task: technician's cabinet and payouts (done)
 
 1. **Share, %** (`company_user.payout_share_percent`): fills in on closing (`ServiceJob::updated` →

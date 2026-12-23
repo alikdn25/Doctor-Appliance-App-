@@ -151,6 +151,10 @@ export function BookingConfirmationPrompt() {
         sent !== null &&
         went.length === 0 &&
         (sent.channel === null || sent.status === 'blocked');
+    // "SMS not sent: check the phone number" is a sentence of its own, also next to an email that went.
+    const badPhone =
+        sent?.reason?.includes(t('booking_confirmation.status.bad_phone')) ??
+        false;
     const line =
         booked === null
             ? ''
@@ -161,13 +165,16 @@ export function BookingConfirmationPrompt() {
                       channels: went.join(', '),
                       time: t('booking_confirmation.status.now'),
                   }) +
+                  (badPhone ? `. ${sent.reason}` : '') +
                   (sent.send_after
                       ? ` ${t('messages.sms_queued', { time: sent.send_after })}`
                       : '')
                 : failed
-                  ? t('jobs.confirmation.wont_send', {
-                        reason: sent.reason ?? '',
-                    })
+                  ? badPhone
+                      ? (sent.reason ?? '')
+                      : t('jobs.confirmation.wont_send', {
+                            reason: sent.reason ?? '',
+                        })
                   : sent.channel === 'email'
                     ? t('jobs.confirmation.sent_email', { to: sent.to ?? '' })
                     : sent.channel === 'phone'
@@ -420,9 +427,13 @@ export function ConfirmationLine({
                         : ''}
                 {failed && (
                     <span className="block">
-                        {t('booking_confirmation.status.failed', {
-                            reason: confirmation.error ?? '',
-                        })}
+                        {confirmation.error?.includes(
+                            t('booking_confirmation.status.bad_phone'),
+                        )
+                            ? confirmation.error
+                            : t('booking_confirmation.status.failed', {
+                                  reason: confirmation.error ?? '',
+                              })}
                     </span>
                 )}
             </p>

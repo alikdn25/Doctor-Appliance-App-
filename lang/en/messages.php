@@ -152,6 +152,7 @@ return [
     'blocked' => [
         'opted_out' => 'This number replied STOP to our texts.',
         'no_phone' => 'The customer has no mobile number.',
+        'bad_phone' => 'check the phone number',
         'no_email' => 'The customer has no email address.',
         'no_account' => 'SMS is not set up for the company yet.',
         'registration' => 'US carriers require the A2P 10DLC registration before texting US numbers. It is not approved yet.',
@@ -167,7 +168,7 @@ return [
     'send_by_sms' => 'Send by SMS',
     'sms_sent' => 'Text sent.',
     'sms_queued' => 'Text scheduled for :time (quiet hours).',
-    'sms_blocked' => 'Text not sent: :reason',
+    'sms_blocked' => 'SMS not sent: :reason',
     'sms_confirm' => [
         'title' => 'Send :kind :number by SMS?',
         'description' => 'The customer gets this text from the company number.',

@@ -62,7 +62,6 @@ return [
         'apply' => 'Fill in',
         'not_understood' => 'Could not tell what to change. Nothing was changed.',
         'filled' => 'Changed fields are highlighted. Check them and press Save.',
-        'bad_phone' => 'This phone number does not look right.',
         'open' => 'Edit by voice',
     ],
 

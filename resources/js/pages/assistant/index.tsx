@@ -51,6 +51,7 @@ type InvoicePreview = {
         matched_by: 'phone' | 'email' | null;
         name: string;
         phone: string;
+        phone_unsure?: boolean;
         email: string | null;
         address: {
             line1: string;
@@ -315,7 +316,17 @@ function InvoiceCard({
                 <dt className="text-muted-foreground">
                     {t('assistant.invoice.phone')}
                 </dt>
-                <dd>{phone(invoice.customer.phone)}</dd>
+                <dd>
+                    {phone(invoice.customer.phone)}
+                    {invoice.customer.phone_unsure && (
+                        <span
+                            className="ml-2 rounded-full bg-yellow-400 px-2 text-xs font-semibold text-yellow-950"
+                            data-test="invoice-phone-unsure"
+                        >
+                            {t('jobs.quick_booking.check')}
+                        </span>
+                    )}
+                </dd>
                 {invoice.customer.email && (
                     <>
                         <dt className="text-muted-foreground">

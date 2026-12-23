@@ -15,6 +15,7 @@ import type { Assignable } from '@/components/jobs/types';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { TimeSelect, windowEnd } from '@/components/ui/time-select';
 import { MicButton } from '@/components/ui/mic-button';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -41,6 +42,7 @@ import type {
     SpokenBillTo,
 } from '@/components/jobs/payer-fields';
 import { useTrans } from '@/lib/i18n';
+import { formatPhone, isPossiblePhone } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 import { details, quickEdit } from '@/routes/jobs';
 import { destroy as destroyVisit } from '@/routes/visits';
@@ -151,7 +153,7 @@ export function JobEditSheet({
         first_name: customer.first_name ?? '',
         last_name: customer.last_name ?? '',
         company_name: customer.company_name ?? '',
-        phone: contact.phone,
+        phone: formatPhone(contact.phone, country),
         email: contact.email,
         description: contact.description,
         notes: contact.notes,
@@ -384,7 +386,9 @@ export function JobEditSheet({
                 data.first_name = form.first_name;
                 data.last_name = form.last_name;
             }
-            if (form.phone !== contact.phone) data.phone = form.phone;
+            if (form.phone !== formatPhone(contact.phone, country)) {
+                data.phone = form.phone;
+            }
             if (form.email !== contact.email) data.email = form.email;
         }
         if (form.description !== contact.description) {
@@ -593,17 +597,24 @@ export function JobEditSheet({
                                 label={t('customers.fields.phone')}
                                 error={errors.phone}
                             >
-                                <Input
+                                <PhoneInput
                                     id="edit-phone"
-                                    type="tel"
-                                    inputMode="tel"
+                                    autoComplete="off"
                                     className={mark('phone')}
+                                    country={country}
                                     value={form.phone}
-                                    maxLength={32}
-                                    onChange={(e) =>
-                                        set({ phone: e.target.value })
-                                    }
+                                    onChange={(phone) => set({ phone })}
                                 />
+                                {changed.includes('phone') &&
+                                    form.phone !== '' &&
+                                    !isPossiblePhone(form.phone, country) && (
+                                        <p
+                                            className="text-xs font-semibold text-amber-800"
+                                            data-test="edit-phone-unsure"
+                                        >
+                                            {t('jobs.quick.phone_check')}
+                                        </p>
+                                    )}
                             </FormField>
                             <FormField
                                 id="edit-email"

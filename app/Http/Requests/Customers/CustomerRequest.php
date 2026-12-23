@@ -14,7 +14,6 @@ use App\Support\PhoneNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 class CustomerRequest extends FormRequest
 {
@@ -32,7 +31,7 @@ class CustomerRequest extends FormRequest
     {
         // Empty phone / email rows are dropped: nothing is required (owner's task of November 25).
         $primary = fn (array $rows, string $value, string $label) => collect($rows)
-            ->filter(fn ($row) => is_array($row) && filled($row[$value] ?? null))
+            ->filter(fn ($row) => is_array($row) && filled($row[$value] ?? null) && ($value !== 'number' || PhoneNumber::digits((string) $row[$value]) !== ''))
             ->map(fn (array $row) => [
                 ...$row,
                 'label' => filled($row['label'] ?? null) ? $row['label'] : $label,
@@ -148,23 +147,6 @@ class CustomerRequest extends FormRequest
         }
 
         return $columns;
-    }
-
-    /**
-     * @return array<\Closure(Validator): void>
-     */
-    public function after(): array
-    {
-        return [
-            function (Validator $validator) {
-                foreach ((array) $this->input('phones', []) as $i => $phone) {
-                    $number = (string) ($phone['number'] ?? '');
-                    if ($number !== '' && ! PhoneNumber::isPossible($number)) {
-                        $validator->errors()->add("phones.{$i}.number", __('customers.invalid_phone'));
-                    }
-                }
-            },
-        ];
     }
 
     /**

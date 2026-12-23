@@ -102,6 +102,7 @@ class BookingTextParser
     private function instructions(Company $company): string
     {
         $payer = str_replace("\n", "\n            ", SpokenPayer::rules());
+        $phones = str_replace("\n", "\n            ", SpokenPhone::RULE);
 
         return <<<TEXT
             You fill in a booking form of an appliance repair company from a message the office pasted (an SMS, an email or call notes).
@@ -116,6 +117,7 @@ class BookingTextParser
             appliance_type is one of the listed values. If the appliance is not stated, return "unknown". problem is a short
             description of what is wrong, in the message's words. Use "" (an empty string) for anything not in the message; never
             invent details.
+            {$phones}
             {$payer}
             TEXT;
     }
@@ -141,7 +143,8 @@ class BookingTextParser
                 continue;
             }
             foreach ($matches[0] as $number) {
-                if (! PhoneNumber::isPossible($number)) {
+                // A number that cannot be read is a phone only where the line says so ("phone 555 0142 99").
+                if (! PhoneNumber::isPossible($number) && ! preg_match('/\b(phone|cell|mobile|tel|call|text)\b|телефон|тел\.|\+\d/iu', $line)) {
                     continue;
                 }
                 if (preg_match(self::OCCUPANT_WORDS, $line) && $fields['occupant_phone'] === null) {
@@ -274,7 +277,7 @@ class BookingTextParser
     }
 
     /**
-     * Cleans the answer: known keys only, trimmed strings, phones in E.164, an appliance type the app knows.
+     * Cleans the answer: known keys only, trimmed strings, phones in E.164 (as written when they cannot be read), an appliance type the app knows.
      *
      * @param  array<string, mixed>  $raw
      * @return array<string, mixed>
@@ -282,7 +285,10 @@ class BookingTextParser
     private function normalize(array $raw, Company $company, string $text = '', ?User $user = null): array
     {
         $string = fn ($value, int $max = 255) => is_string($value) && trim($value) !== '' ? mb_substr(trim($value), 0, $max) : null;
-        $phone = fn ($value) => ($v = $string($value, 32)) !== null && PhoneNumber::isPossible($v, $company->country) ? PhoneNumber::normalize($v, $company->country) : null;
+        // A phone is never dropped: what cannot be read is kept as it is and marked as uncertain.
+        $country = $company->country;
+        $phone = SpokenPhone::read($raw['phone'] ?? null, $text, $country);
+        $occupantPhone = SpokenPhone::read($raw['occupant_phone'] ?? null, $text, $country);
         $address = function ($value) use ($string, $text) {
             if (! is_array($value) || $string($value['line1'] ?? null) === null) {
                 return null;
@@ -304,22 +310,32 @@ class BookingTextParser
             $raw['bill_to_address'] = $raw['billing_address'];
         }
 
+        $payer = SpokenPayer::read($raw, $text, $company, $user);
+        $billToPhone = $payer['bill_to']['phone'] ?? null;
+        $lost = $phone === null && $occupantPhone === null && blank($billToPhone) ? SpokenPhone::lost($text, $country) : null;
+
         return [
-            ...SpokenPayer::read($raw, $text, $company, $user),
+            ...$payer,
             'first_name' => $string($raw['first_name'] ?? null, 100),
             'last_name' => $string($raw['last_name'] ?? null, 100),
             'company_name' => $string($raw['company_name'] ?? null),
-            'phone' => $phone($raw['phone'] ?? null),
+            'phone' => $phone ?? $lost,
             'email' => $email !== null && filter_var($email, FILTER_VALIDATE_EMAIL) ? mb_strtolower($email) : null,
             'job_address' => $address($raw['job_address'] ?? null),
             'billing_address' => $address($raw['billing_address'] ?? null),
             'occupant_name' => $string($raw['occupant_name'] ?? null),
-            'occupant_phone' => $phone($raw['occupant_phone'] ?? null),
+            'occupant_phone' => $occupantPhone,
             'occupant_email' => ($occupantEmail = $string($raw['occupant_email'] ?? null)) !== null && filter_var($occupantEmail, FILTER_VALIDATE_EMAIL) ? mb_strtolower($occupantEmail) : null,
             'access_notes' => $string($raw['access_notes'] ?? null, 2000),
             'appliance_type' => ApplianceType::tryFrom((string) ($raw['appliance_type'] ?? ''))?->value,
             'appliance_brand' => $string($raw['appliance_brand'] ?? null, 100),
             'problem' => $string($raw['problem'] ?? null, 5000),
+            // The form marks these fields for a check (the names of QuickBookingParser::FIELDS).
+            'uncertain_fields' => [
+                ...($lost !== null || SpokenPhone::unsure($phone, $country) ? ['phone'] : []),
+                ...(SpokenPhone::unsure($occupantPhone, $country) ? ['tenant'] : []),
+                ...(SpokenPhone::unsure($billToPhone, $country) ? ['bill_to'] : []),
+            ],
         ];
     }
 }

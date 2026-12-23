@@ -1,4 +1,4 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { CloudUpload } from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
 import InputError from '@/components/input-error';
@@ -6,6 +6,7 @@ import { ScreenHeader } from '@/components/screen-header';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { Label } from '@/components/ui/label';
 import { useTrans } from '@/lib/i18n';
 import { connect, disconnect } from '@/routes/google-drive';
@@ -60,6 +61,7 @@ export default function Morning({
     folder: string;
 }) {
     const t = useTrans();
+    const country = usePage().props.auth.company?.country ?? 'US';
     const form = useForm<Settings>(settings);
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -104,17 +106,12 @@ export default function Morning({
                                 <Label htmlFor="morning-phone">
                                     {t('automation.morning_sms.phone')}
                                 </Label>
-                                <Input
+                                <PhoneInput
                                     id="morning-phone"
-                                    type="tel"
-                                    inputMode="tel"
-                                    autoComplete="tel"
+                                    country={country}
                                     value={form.data.morning_sms_phone}
-                                    onChange={(e) =>
-                                        form.setData(
-                                            'morning_sms_phone',
-                                            e.target.value,
-                                        )
+                                    onChange={(phone) =>
+                                        form.setData('morning_sms_phone', phone)
                                     }
                                     data-test="morning-sms-phone"
                                 />

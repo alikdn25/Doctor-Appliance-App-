@@ -19,6 +19,7 @@ use App\Services\AI\Problems\ProblemFinder;
 use App\Support\Billing\Money;
 use App\Support\Jobs\FreeWindows;
 use App\Support\Jobs\JobBacklog;
+use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -335,7 +336,7 @@ class AssistantTools
         return ['count' => $customers->count(), 'customers' => $customers->map(fn (Customer $c) => [
             'customer_id' => $c->id,
             'name' => $c->display_name,
-            'phone' => $c->primaryPhone?->number,
+            'phone' => PhoneNumber::display($c->primaryPhone?->number, currentCompany()->country) ?: null,
             'addresses' => $c->properties->map(fn ($p) => $p->fullAddress())->values()->all(),
         ])->values()->all()];
     }
@@ -384,7 +385,7 @@ class AssistantTools
         $payments = Payment::query()->whereIn('invoice_id', $invoices->pluck('id'))->latest('received_at')->limit(self::LIMIT)->get();
 
         return [
-            'customer' => ['customer_id' => $customer->id, 'name' => $customer->display_name, 'phone' => $customer->primaryPhone?->number, 'email' => $customer->primaryEmail?->email, 'notes' => $customer->notes],
+            'customer' => ['customer_id' => $customer->id, 'name' => $customer->display_name, 'phone' => PhoneNumber::display($customer->primaryPhone?->number, currentCompany()->country) ?: null, 'email' => $customer->primaryEmail?->email, 'notes' => $customer->notes],
             'jobs' => $jobs->map(fn (ServiceJob $j) => ['job_id' => $j->id, 'number' => $j->number, 'status' => $j->status->value, 'created' => $j->created_at?->toDateString(), 'problem' => $j->description])->values()->all(),
             'estimates' => $estimates->map(fn (Estimate $e) => ['estimate_id' => $e->id, 'number' => $e->number, 'status' => $e->status->value, 'total' => $this->money($e->total, $e->currency), 'issued_on' => $e->issued_on->toDateString()])->values()->all(),
             'invoices' => $invoices->map(fn (Invoice $i) => [

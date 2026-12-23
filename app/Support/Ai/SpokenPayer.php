@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Support\Billing\BillTo;
 use App\Support\Jobs\JobPayer;
 use App\Support\Locale\UnitAddress;
-use App\Support\PhoneNumber;
 
 /**
  * Who called, who pays and who goes together, read from a booking said, typed, pasted or photographed (December 23
@@ -101,8 +100,7 @@ class SpokenPayer
         }
         $manager = $string($raw['bill_to_manager'] ?? null)
             ?? ($name !== null && preg_match('/(?:\bmanager|(?<!\p{L})менеджер)\s*:?\s+(\p{L}[\p{L}\'-]*(?:\s+\p{Lu}[\p{L}\'-]*)?)/iu', $text, $m) === 1 ? $string($m[1]) : null);
-        $phone = $string($raw['bill_to_phone'] ?? null, 32);
-        $phone = $phone !== null && PhoneNumber::isPossible($phone, $company->country) ? PhoneNumber::normalize($phone, $company->country) : null;
+        $phone = SpokenPhone::read($raw['bill_to_phone'] ?? null, $text, $company->country);
         $email = $string($raw['bill_to_email'] ?? null, 254);
         $email = $email !== null && filter_var($email, FILTER_VALIDATE_EMAIL) ? mb_strtolower($email) : null;
         $billing = self::address(is_array($raw['bill_to_address'] ?? null) ? $raw['bill_to_address'] : []);

@@ -41,7 +41,6 @@ return [
     'deleted' => 'Customer deleted.',
     'delete' => 'Delete customer',
     'confirm_delete' => 'Delete customer ":name" with all their properties and appliances?',
-    'invalid_phone' => 'Enter a valid phone number.',
     'payment_terms_hint' => 'Due date of this customer\'s invoices, e.g. Net 30 for stratas and property managers.',
     'company_default_terms' => 'Company default (:terms)',
     'add_phone' => 'Add phone',

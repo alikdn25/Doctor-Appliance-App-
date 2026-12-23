@@ -123,9 +123,10 @@ test('the tenant comes back with the address on the next booking, and can be cha
     expect(inCompany($this->company, fn () => $this->property->fresh()->hasTenant()))->toBeFalse();
 });
 
-test('the edit sheet changes the tenant; a bad tenant phone is refused', function () {
+test('the edit sheet changes the tenant; a tenant phone that cannot be read is saved as typed', function () {
     $this->put(route('jobs.details', $this->job), ['occupant' => ['enabled' => true, 'name' => 'Ted', 'phone' => '12', 'email' => '']])
-        ->assertSessionHasErrors('occupant.phone');
+        ->assertSessionHasNoErrors();
+    expect(inCompany($this->company, fn () => $this->property->fresh()->site_contact_phone))->toBe('12');
 
     $this->put(route('jobs.details', $this->job), ['occupant' => ['enabled' => true, 'name' => 'Ted Tenant', 'phone' => '(778) 555-0101', 'email' => 'ted@example.com', 'access_notes' => 'Code 12']])
         ->assertSessionHasNoErrors();
@@ -243,9 +244,9 @@ test('a text from the tenant\'s number goes to the job where they are the tenant
     expect(tenantMessages($this->company)->last())->to->toBe('+16045550177')->to_tenant->toBeTrue()->service_job_id->toBe($this->job->id);
 });
 
-test('the tenant\'s phone is shown the national way, without +1', function () {
+test('the tenant\'s phone is shown as every US and Canadian number', function () {
     $this->get(route('jobs.show', $this->job))->assertOk();
-    expect(PhoneNumber::display('+16045550177', 'CA'))->toBe('(604) 555-0177');
+    expect(PhoneNumber::display('+16045550177', 'CA'))->toBe('+1 (604) 555-0177');
 });
 
 test('the AI puts the tenant into the tenant fields, the caller who pays stays the customer', function () {

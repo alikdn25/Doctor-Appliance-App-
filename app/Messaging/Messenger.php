@@ -14,6 +14,7 @@ use App\Models\SmsAccount;
 use App\Models\SmsRegistration;
 use App\Models\User;
 use App\Sms\SmsProvider;
+use App\Support\PhoneNumber;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use libphonenumber\PhoneNumberUtil;
@@ -148,6 +149,7 @@ class Messenger
 
         $reason = match (true) {
             $phone === null => __('messages.blocked.no_phone'),
+            ! PhoneNumber::isPossible($phone->number) => __('messages.blocked.bad_phone'),
             $phone->sms_opted_out_at !== null => __('messages.blocked.opted_out'),
             $account === null || $account->phone_number === null || ! $this->sms->isConfigured() => __('messages.blocked.no_account'),
             $this->needsRegistration($phone->number) && ! $this->registrationApproved() => __('messages.blocked.registration'),
@@ -215,7 +217,7 @@ class Messenger
      */
     public function smsToCustomerNumber(MessageKind $kind, Customer $customer, ?ServiceJob $job, string $number, string $body, User $user): Message
     {
-        $phone = $customer->phones()->where('number_normalized', $number)->first();
+        $phone = $customer->phones()->where('number_normalized', PhoneNumber::key($number))->first();
         if ($phone !== null) {
             return $this->sms($kind, $customer, $job, $body, $user, recipient: $phone);
         }
@@ -252,6 +254,7 @@ class Messenger
     public function numberBlockedReason(string $number): ?string
     {
         return match (true) {
+            ! PhoneNumber::isPossible($number) => __('messages.blocked.bad_phone'),
             $this->numberOptedOut($number) => __('messages.blocked.opted_out'),
             SmsAccount::query()->whereNotNull('phone_number')->doesntExist() || ! $this->sms->isConfigured() => __('messages.blocked.no_account'),
             $this->registrationBlocks($number) => __('messages.blocked.registration'),
@@ -310,6 +313,12 @@ class Messenger
             return;
         }
 
+        if (! PhoneNumber::isPossible((string) $message->to)) {
+            $message->update(['status' => 'blocked', 'status_reason' => __('messages.blocked.bad_phone')]);
+
+            return;
+        }
+
         $account = SmsAccount::query()->first();
         $phone = CustomerPhone::query()->where('customer_id', $message->customer_id)->where('number_normalized', $message->to)->first();
 
@@ -344,6 +353,7 @@ class Messenger
 
         return match (true) {
             $phone === null => __('messages.blocked.no_phone'),
+            ! PhoneNumber::isPossible($phone->number) => __('messages.blocked.bad_phone'),
             $phone->sms_opted_out_at !== null => __('messages.blocked.opted_out'),
             SmsAccount::query()->whereNotNull('phone_number')->doesntExist() || ! $this->sms->isConfigured() => __('messages.blocked.no_account'),
             $this->needsRegistration($phone->number) && ! $this->registrationApproved() => __('messages.blocked.registration'),

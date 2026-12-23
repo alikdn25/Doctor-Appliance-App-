@@ -60,7 +60,7 @@ import { StickyActionBar } from '@/components/ui/sticky-action-bar';
 import { Textarea } from '@/components/ui/textarea';
 import { TimeWindowChips } from '@/components/ui/time-window-chips';
 import { useTrans } from '@/lib/i18n';
-import { isPossiblePhone, usePhone } from '@/lib/phone';
+import { usePhone } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 import { index as brandsPage } from '@/routes/brands';
 import { create, index, lookup, parseMessage, store } from '@/routes/jobs';
@@ -150,6 +150,7 @@ type Parsed = {
         customer_role?: CustomerRole | null;
         bill_to?: SpokenBillTo | null;
         together_ids?: number[];
+        uncertain_fields?: string[];
     };
 };
 
@@ -236,6 +237,7 @@ const UNSURE_KEYS: Record<string, string> = {
     arrival: 'when',
     notes: 'notes',
     tenant: 'tenant',
+    bill_to: 'bill_to',
 };
 
 const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -430,7 +432,6 @@ export default function QuickBook({
     const [matches, setMatches] = useState<CustomerChoice[]>([]);
     // Where the matches came from: shown under the phone, or under the name fields.
     const [matchBy, setMatchBy] = useState<'phone' | 'name'>('phone');
-    const [phoneTouched, setPhoneTouched] = useState(false);
 
     // The first window that has not started yet today; after the last one, tomorrow's first.
     const upcomingToday = arrivalWindows.filter((w) => w.start > nowTime);
@@ -546,7 +547,9 @@ export default function QuickBook({
     // A search still running when Book is pressed is cancelled: a request after the booking would use up the
     // "Booked …" message before the next screen shows it.
     const lookupAbort = useRef<AbortController | null>(null);
-    const phoneDigits = data.new_customer.phone.replace(/\D/g, '');
+    // Sent as typed: the server finds a number in any format.
+    const typedPhone = data.new_customer.phone;
+    const phoneDigits = typedPhone.replace(/\D/g, '');
     const nameTerm =
         `${data.new_customer.first_name} ${data.new_customer.last_name}`.trim();
     useEffect(() => {
@@ -564,7 +567,7 @@ export default function QuickBook({
                 lookup({
                     query: byName
                         ? { search: nameTerm }
-                        : { search: phoneDigits, by: 'phone' },
+                        : { search: typedPhone, by: 'phone' },
                 }).url,
                 {
                     headers: { Accept: 'application/json' },
@@ -587,7 +590,7 @@ export default function QuickBook({
             clearTimeout(timer);
             controller.abort();
         };
-    }, [phoneDigits, nameTerm, nameSearch, existing]);
+    }, [typedPhone, phoneDigits, nameTerm, nameSearch, existing]);
 
     const useCustomer = (choice: CustomerChoice) => {
         setCustomer(choice);
@@ -772,6 +775,7 @@ export default function QuickBook({
             )
             .then((parsed: Parsed) => {
                 applyParsed(parsed);
+                markUnsure(parsed.fields, parsed.customer !== null);
                 setPhoneOwner(
                     parsed.phone_customer
                         ? { choice: parsed.phone_customer, parsed }
@@ -817,6 +821,26 @@ export default function QuickBook({
             : aiFilled.has(key)
               ? AI_FILLED
               : undefined;
+    // The fields the reading is not sure about (a phone that cannot be read is one) are marked "Check".
+    const markUnsure = (
+        f: { uncertain_fields?: string[]; appliance_type?: string | null },
+        foundCustomer: boolean,
+    ) => {
+        const unsure = new Set<string>();
+        for (const name of f.uncertain_fields ?? []) {
+            let key = UNSURE_KEYS[name];
+            if (!key) continue;
+            if (key === 'brand_model' && !f.appliance_type) key = 'problem';
+            if (
+                foundCustomer &&
+                ['first_name', 'last_name', 'phone', 'email'].includes(key)
+            ) {
+                key = 'customer';
+            }
+            unsure.add(key);
+        }
+        setAiUnsure(unsure);
+    };
     const mapsKey = auth.company?.google_maps_key ?? null;
 
     const applyQuick = (result: QuickResult) => {
@@ -1038,20 +1062,7 @@ export default function QuickBook({
 
         setAiFilled(filled);
         // Without an appliance type, brand and model go into the problem; a found customer stands for name and phone.
-        const unsure = new Set<string>();
-        for (const name of f.uncertain_fields ?? []) {
-            let key = UNSURE_KEYS[name];
-            if (!key) continue;
-            if (key === 'brand_model' && !f.appliance_type) key = 'problem';
-            if (
-                result.customer &&
-                ['first_name', 'last_name', 'phone', 'email'].includes(key)
-            ) {
-                key = 'customer';
-            }
-            unsure.add(key);
-        }
-        setAiUnsure(unsure);
+        markUnsure(f, result.customer !== null);
         setQuickInfo({
             matchedBy: result.matched_by,
             customerName: result.customer?.display_name ?? null,
@@ -1242,13 +1253,7 @@ export default function QuickBook({
         today,
     ]);
 
-    const phoneValid =
-        existing || isPossiblePhone(data.new_customer.phone, country);
-    const phoneError =
-        errors['new_customer.phone'] ??
-        (phoneTouched && data.new_customer.phone.trim() && !phoneValid
-            ? t('jobs.quick.phone_invalid')
-            : undefined);
+    const phoneError = errors['new_customer.phone'];
     const sending = useRef(false);
     const [saveMode, setSaveMode] = useState<'finish' | 'draft'>('finish');
     const submit = (event: FormEvent) => {
@@ -1704,7 +1709,6 @@ export default function QuickBook({
                                 country={country}
                                 value={data.new_customer.phone}
                                 aria-invalid={!!phoneError}
-                                onBlur={() => setPhoneTouched(true)}
                                 onChange={(phone) => {
                                     form.clearErrors('new_customer.phone');
                                     setNewCustomer({ phone });

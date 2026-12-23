@@ -59,7 +59,7 @@ test('a new booking texts and emails the confirmation with the 24-hour, $85 canc
     $address = inCompany($this->company, fn () => $this->property->fresh()->fullAddress());
     // No appliance on the job: "for … service" is left out.
     expect($sms)->toBe("Hi Paula, this is Doctor Appliance. Your appointment is confirmed for Friday, October 16, 1:00 p.m. - 3:00 p.m. at {$address}. "
-        .'We require 24 hours cancellation notice to avoid an $85 service call charge. Reply to this message or call (604) 739-8024 if you need to make any changes.');
+        .'We require 24 hours cancellation notice to avoid an $85 service call charge. Reply to this message or call +1 (604) 739-8024 if you need to make any changes.');
     Mail::assertQueued(BookingConfirmationMail::class, fn (BookingConfirmationMail $mail) => $mail->hasTo('payer@example.com')
         && $mail->subjectLine === 'Appointment confirmed — Doctor Appliance'
         && $mail->details['policy'] === 'We require 24 hours cancellation notice to avoid an $85 service call charge.');

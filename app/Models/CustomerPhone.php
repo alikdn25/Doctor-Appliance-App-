@@ -50,9 +50,9 @@ class CustomerPhone extends Model
     protected static function booted(): void
     {
         static::saving(function (CustomerPhone $phone) {
-            // Stored in E.164; number_normalized is kept for the search and duplicate indexes.
+            // Stored in E.164 (as typed when it cannot be read); number_normalized is what it is found and compared by.
             $phone->number = PhoneNumber::normalize($phone->number);
-            $phone->number_normalized = $phone->number;
+            $phone->number_normalized = PhoneNumber::key($phone->number);
             $phone->contact_name = filled($phone->contact_name) ? trim($phone->contact_name) : null;
         });
 

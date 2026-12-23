@@ -220,7 +220,7 @@ class SquareImporter
             'first_name' => $text($raw['given_name'] ?? null, 100),
             'last_name' => $text($raw['family_name'] ?? null, 100),
             'company_name' => $text($raw['company_name'] ?? null),
-            'phone' => $phone !== null && PhoneNumber::isPossible($phone, $company->country) ? PhoneNumber::normalize($phone, $company->country) : null,
+            'phone' => PhoneNumber::normalize($phone, $company->country) ?: null,
             'email' => $email !== null && filter_var($email, FILTER_VALIDATE_EMAIL) ? mb_strtolower($email) : null,
             'address' => $line1 !== null && $city !== null ? [
                 'line1' => $line1,
@@ -242,7 +242,7 @@ class SquareImporter
     {
         $linked = Customer::query()->where('square_customer_id', $data['square_id'])->first();
         $byPhone = $linked === null && $data['phone'] !== null
-            ? CustomerPhone::query()->where('number_normalized', $data['phone'])->whereHas('customer')->orderBy('id')->first()?->customer
+            ? CustomerPhone::query()->where('number_normalized', PhoneNumber::key($data['phone'], currentCompany()->country))->whereHas('customer')->orderBy('id')->first()?->customer
             : null;
         $byEmail = $linked === null && $byPhone === null && $data['email'] !== null
             ? CustomerEmail::query()->where('email', $data['email'])->whereHas('customer')->orderBy('id')->first()?->customer
@@ -344,7 +344,7 @@ class SquareImporter
         $record = ['customer_id' => $customer->id, 'filled' => $filled, 'previous_square_id' => $customer->square_customer_id, 'phone_ids' => [], 'email_ids' => [], 'property_ids' => []];
         $customer->forceFill(['square_customer_id' => $data['square_id'], 'square_updated_at' => $data['updated_at']])->save();
 
-        if ($data['phone'] !== null && ! $customer->phones()->where('number_normalized', $data['phone'])->exists()) {
+        if ($data['phone'] !== null && ! $customer->phones()->where('number_normalized', PhoneNumber::key($data['phone'], currentCompany()->country))->exists()) {
             $record['phone_ids'][] = $customer->phones()->create(['label' => 'mobile', 'number' => $data['phone'], 'is_primary' => ! $customer->phones()->exists()])->id;
         }
         if ($data['email'] !== null && ! $customer->emails()->where('email', $data['email'])->exists()) {

@@ -57,6 +57,7 @@ import { DateChips } from '@/components/ui/date-chips';
 import { StickyActionBar } from '@/components/ui/sticky-action-bar';
 import { TimeWindowChips } from '@/components/ui/time-window-chips';
 import { Input } from '@/components/ui/input';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompanyTime } from '@/lib/datetime';
@@ -518,7 +519,8 @@ export default function JobForm({
     }, [search]);
 
     // Matches for a new customer: the phone from 3 digits, else the name from 2 letters; a tap uses that customer.
-    const ncDigits = data.new_customer.phone.replace(/\D/g, '');
+    const newPhone = data.new_customer.phone;
+    const ncDigits = newPhone.replace(/\D/g, '');
     const ncName =
         `${data.new_customer.first_name} ${data.new_customer.last_name}`.trim();
     useEffect(() => {
@@ -531,7 +533,7 @@ export default function JobForm({
             fetch(
                 lookup({
                     query: byPhone
-                        ? { search: ncDigits, by: 'phone' }
+                        ? { search: newPhone, by: 'phone' }
                         : { search: ncName },
                 }).url,
                 {
@@ -550,10 +552,9 @@ export default function JobForm({
             clearTimeout(timer);
             controller.abort();
         };
-    }, [ncDigits, ncName, data.new_customer_mode]);
+    }, [ncDigits, newPhone, ncName, data.new_customer_mode]);
 
     // Duplicate warning for a new customer's phone (never blocks saving).
-    const newPhone = data.new_customer.phone;
     useEffect(() => {
         if (!data.new_customer_mode || newPhone.replace(/\D/g, '').length < 7) {
             setDuplicate(null);
@@ -759,12 +760,22 @@ export default function JobForm({
         className = '',
     ) => (
         <FormField id={id} label={label} error={error} className={className}>
-            <Input
-                id={id}
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                {...extra}
-            />
+            {extra.type === 'tel' ? (
+                <PhoneInput
+                    id={id}
+                    country={country}
+                    value={value}
+                    onChange={onChange}
+                    autoComplete={extra.autoComplete}
+                />
+            ) : (
+                <Input
+                    id={id}
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    {...extra}
+                />
+            )}
         </FormField>
     );
 

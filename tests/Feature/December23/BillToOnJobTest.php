@@ -214,8 +214,8 @@ test('the confirmation: the payer gets the cancellation amount, the tenant a tex
 
     $texts = inCompany($this->company, fn () => Message::query()->where('channel', 'sms')->get()->pluck('body', 'to'));
     expect($texts->keys()->sort()->values()->all())->toBe(['+16045550111', '+16045550142'])
-        ->and($texts['+16045550111'])->toContain('85')
-        ->and($texts['+16045550142'])->not->toContain('85');
+        ->and($texts['+16045550111'])->toContain('$85')
+        ->and($texts['+16045550142'])->not->toContain('$85');
 });
 
 test('the payer is never another company\'s customer, and a stranger cannot set it', function () {

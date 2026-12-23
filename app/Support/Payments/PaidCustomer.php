@@ -107,7 +107,8 @@ class PaidCustomer
         $raw = trim((string) ($data['phone'] ?? ''));
         $country = currentCompany()->country;
 
-        return $raw !== '' && PhoneNumber::isPossible($raw, $country) ? PhoneNumber::normalize($raw, $country) : null;
+        // A number that cannot be read is kept as typed.
+        return PhoneNumber::normalize($raw, $country) ?: null;
     }
 
     public static function findByPhone(?string $phone): ?Customer
@@ -116,7 +117,7 @@ class PaidCustomer
             return null;
         }
 
-        return CustomerPhone::query()->where('number_normalized', $phone)
+        return CustomerPhone::query()->where('number_normalized', PhoneNumber::key($phone))
             ->whereHas('customer', fn ($q) => $q->where('is_walk_in', false))
             ->with('customer')->orderBy('id')->first()?->customer;
     }
@@ -161,7 +162,7 @@ class PaidCustomer
             null,
             [
                 'type' => 'residential',
-                'first_name' => self::text($data['first_name'] ?? null) ?? ($phone ?? __('charges.customer')),
+                'first_name' => self::text($data['first_name'] ?? null) ?? ($phone !== null ? PhoneNumber::display($phone, currentCompany()->country) : __('charges.customer')),
                 'last_name' => self::text($data['last_name'] ?? null),
                 ...$this->billing($data, $property),
             ],
@@ -184,7 +185,7 @@ class PaidCustomer
         $email = self::email($data);
         $property = self::address($data['property'] ?? null);
 
-        if ($phone !== null && ! $customer->phones()->where('number_normalized', $phone)->exists()) {
+        if ($phone !== null && ! $customer->phones()->where('number_normalized', PhoneNumber::key($phone))->exists()) {
             $row = new CustomerPhone(['number' => $phone, 'label' => 'mobile']);
             $row->customer()->associate($customer);
             $row->is_primary = ! $customer->phones()->exists();
@@ -200,7 +201,7 @@ class PaidCustomer
 
         $first = self::text($data['first_name'] ?? null);
         $last = self::text($data['last_name'] ?? null);
-        if ($first !== null && ($customer->first_name === null || $customer->first_name === '' || $customer->first_name === $customer->phones()->value('number'))) {
+        if ($first !== null && ($customer->first_name === null || $customer->first_name === '' || PhoneNumber::digits($customer->first_name) === PhoneNumber::digits($customer->phones()->value('number')))) {
             $customer->first_name = $first;
         }
         if ($last !== null && blank($customer->last_name)) {

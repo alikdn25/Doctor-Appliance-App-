@@ -1,0 +1,450 @@
+[
+    {
+        "country": "CA",
+        "input": "6045550142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "604-555-0142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "1 604 555 0142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "+16045550142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "(604) 555-0142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "16045550142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "604.555.0142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "+1 (604) 555-0142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "+1 604 555 0142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "442079460958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "011442079460958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "00442079460958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "+442079460958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "+44 20 7946 0958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "011 44 20 7946 0958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "+011 44 20 7946 0958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "+380501234567",
+        "stored": "+380501234567",
+        "shown": "+380 50 123 4567",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "380501234567",
+        "stored": "+380501234567",
+        "shown": "+380 50 123 4567",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "011380501234567",
+        "stored": "+380501234567",
+        "shown": "+380 50 123 4567",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "00380501234567",
+        "stored": "+380501234567",
+        "shown": "+380 50 123 4567",
+        "readable": true
+    },
+    {
+        "country": "CA",
+        "input": "555-0142",
+        "stored": "555-0142",
+        "shown": "555-0142",
+        "readable": false
+    },
+    {
+        "country": "CA",
+        "input": "604555014",
+        "stored": "604555014",
+        "shown": "604555014",
+        "readable": false
+    },
+    {
+        "country": "CA",
+        "input": "12",
+        "stored": "12",
+        "shown": "12",
+        "readable": false
+    },
+    {
+        "country": "CA",
+        "input": "604 555 01421",
+        "stored": "604 555 01421",
+        "shown": "604 555 01421",
+        "readable": false
+    },
+    {
+        "country": "CA",
+        "input": "999999999999999",
+        "stored": "999999999999999",
+        "shown": "999999999999999",
+        "readable": false
+    },
+    {
+        "country": "CA",
+        "input": "0000000000",
+        "stored": "0000000000",
+        "shown": "0000000000",
+        "readable": false
+    },
+    {
+        "country": "US",
+        "input": "6045550142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "604-555-0142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "1 604 555 0142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "+16045550142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "(604) 555-0142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "16045550142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "604.555.0142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "+1 (604) 555-0142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "+1 604 555 0142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "442079460958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "011442079460958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "00442079460958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "+442079460958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "+44 20 7946 0958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "011 44 20 7946 0958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "+011 44 20 7946 0958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "+380501234567",
+        "stored": "+380501234567",
+        "shown": "+380 50 123 4567",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "380501234567",
+        "stored": "+380501234567",
+        "shown": "+380 50 123 4567",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "011380501234567",
+        "stored": "+380501234567",
+        "shown": "+380 50 123 4567",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "00380501234567",
+        "stored": "+380501234567",
+        "shown": "+380 50 123 4567",
+        "readable": true
+    },
+    {
+        "country": "US",
+        "input": "555-0142",
+        "stored": "555-0142",
+        "shown": "555-0142",
+        "readable": false
+    },
+    {
+        "country": "US",
+        "input": "604555014",
+        "stored": "604555014",
+        "shown": "604555014",
+        "readable": false
+    },
+    {
+        "country": "US",
+        "input": "12",
+        "stored": "12",
+        "shown": "12",
+        "readable": false
+    },
+    {
+        "country": "US",
+        "input": "604 555 01421",
+        "stored": "604 555 01421",
+        "shown": "604 555 01421",
+        "readable": false
+    },
+    {
+        "country": "US",
+        "input": "999999999999999",
+        "stored": "999999999999999",
+        "shown": "999999999999999",
+        "readable": false
+    },
+    {
+        "country": "US",
+        "input": "0000000000",
+        "stored": "0000000000",
+        "shown": "0000000000",
+        "readable": false
+    },
+    {
+        "country": "GB",
+        "input": "020 7946 0958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "GB",
+        "input": "02079460958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "GB",
+        "input": "442079460958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "GB",
+        "input": "+44 20 7946 0958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "GB",
+        "input": "00442079460958",
+        "stored": "+442079460958",
+        "shown": "+44 20 7946 0958",
+        "readable": true
+    },
+    {
+        "country": "GB",
+        "input": "+16045550142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "GB",
+        "input": "6045550142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "GB",
+        "input": "1 604 555 0142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "GB",
+        "input": "0016045550142",
+        "stored": "+16045550142",
+        "shown": "+1 (604) 555-0142",
+        "readable": true
+    },
+    {
+        "country": "AU",
+        "input": "0412 345 678",
+        "stored": "+61412345678",
+        "shown": "+61 412 345 678",
+        "readable": true
+    },
+    {
+        "country": "AU",
+        "input": "+61412345678",
+        "stored": "+61412345678",
+        "shown": "+61 412 345 678",
+        "readable": true
+    },
+    {
+        "country": "AU",
+        "input": "61412345678",
+        "stored": "+61412345678",
+        "shown": "+61 412 345 678",
+        "readable": true
+    }
+]

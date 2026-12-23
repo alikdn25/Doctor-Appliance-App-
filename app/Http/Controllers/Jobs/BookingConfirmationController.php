@@ -86,10 +86,14 @@ class BookingConfirmationController extends Controller
             return;
         }
 
+        // "SMS not sent: check the phone number" is a sentence of its own, also next to an email that went.
+        $badPhone = str_contains((string) ($sent['reason'] ?? ''), (string) __('booking_confirmation.status.bad_phone'));
+
         Inertia::flash('toast', $channels === []
-            ? ['type' => 'error', 'message' => __('jobs.confirmation.not_sent', ['reason' => $sent['reason']])]
+            ? ['type' => 'error', 'message' => $badPhone ? $sent['reason'] : __('jobs.confirmation.not_sent', ['reason' => $sent['reason']])]
             : ['type' => 'success', 'message' => __('booking_confirmation.status.sent', ['channels' => implode(', ', $channels), 'time' => __('booking_confirmation.status.now')])
-                .(($sent['send_after'] ?? null) !== null ? ' '.__('messages.sms_queued', ['time' => $sent['send_after']]) : '')]);
+                .(($sent['send_after'] ?? null) !== null ? ' '.__('messages.sms_queued', ['time' => $sent['send_after']]) : '')
+                .($badPhone ? '. '.$sent['reason'] : '')]);
     }
 
     /**

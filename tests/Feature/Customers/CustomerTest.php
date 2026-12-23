@@ -86,13 +86,13 @@ test('a customer without any name saves as "Unnamed customer"', function () {
     expect(inCompany($this->company, fn () => Customer::sole()->display_name))->toBe('Unnamed customer');
 });
 
-test('invalid phones, emails and enum values are rejected', function () {
+test('invalid emails and enum values are rejected; a phone that cannot be read is no error', function () {
     $this->post(route('customers.store'), customerPayload([
         'type' => 'alien',
         'lead_source' => 'tv',
         'phones' => [['label' => 'mobile', 'number' => '12']],
         'emails' => [['label' => 'personal', 'email' => 'not-an-email']],
-    ]))->assertSessionHasErrors(['type', 'lead_source', 'phones.0.number', 'emails.0.email']);
+    ]))->assertSessionHasErrors(['type', 'lead_source', 'emails.0.email'])->assertSessionDoesntHaveErrors(['phones.0.number']);
 });
 
 test('commercial customers are displayed by company name', function () {

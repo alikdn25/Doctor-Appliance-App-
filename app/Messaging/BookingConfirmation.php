@@ -11,6 +11,7 @@ use App\Models\Message;
 use App\Models\ServiceJob;
 use App\Models\User;
 use App\Support\Jobs\JobPayer;
+use App\Support\PhoneNumber;
 use Illuminate\Support\Facades\Mail;
 
 /**
@@ -137,6 +138,7 @@ class BookingConfirmation
             $company->sms_mode === SmsMode::Off => __('jobs.confirmation.sms_off'),
             $company->sms_mode === SmsMode::Automatic => $this->messenger->smsBlockedReason($customer),
             $phone === null => __('messages.blocked.no_phone'),
+            ! PhoneNumber::isPossible($phone->number) => __('messages.blocked.bad_phone'),
             $phone->sms_opted_out_at !== null => __('messages.blocked.opted_out'),
             default => null,
         };
@@ -184,20 +186,31 @@ class BookingConfirmation
         $phone = $this->messenger->mobile($customer);
         $channel = null;
         $to = null;
-        if ($settings['by_sms']) {
+        if ($settings['by_sms'] && $company->sms_mode !== SmsMode::Off && $phone !== null && ! PhoneNumber::isPossible($phone->number)) {
+            // A number that cannot be read is never texted; the job says so and the email goes as usual.
+            $smsStatus = 'failed';
+            $reasons[] = (string) __('booking_confirmation.status.bad_phone');
+        } elseif ($settings['by_sms']) {
             $blocked = $company->sms_mode === SmsMode::Automatic ? $this->messenger->smsBlockedReason($customer) : null;
             if ($company->sms_mode === SmsMode::Automatic && $blocked !== null) {
                 // Not even tried (no phone, opted out, no SMS number): the reason is shown on the job.
                 $smsStatus = $phone === null ? 'none' : 'failed';
                 $reasons[] = __('booking_confirmation.status.sms').': '.$blocked;
             } elseif ($company->sms_mode === SmsMode::Automatic) {
-                $sms = $this->messenger->sms(MessageKind::BookingConfirmation, $customer, $job, $body, $user);
-                $smsStatus = $sms->status === 'blocked' ? 'failed' : 'sent';
-                if ($sms->status === 'blocked') {
-                    $reasons[] = __('booking_confirmation.status.sms').': '.$sms->status_reason;
-                } else {
-                    $channel = self::SMS;
-                    $to = $sms->to;
+                try {
+                    $sms = $this->messenger->sms(MessageKind::BookingConfirmation, $customer, $job, $body, $user);
+                    $smsStatus = $sms->status === 'blocked' ? 'failed' : 'sent';
+                    if ($sms->status === 'blocked') {
+                        $reasons[] = __('booking_confirmation.status.sms').': '.$sms->status_reason;
+                    } else {
+                        $channel = self::SMS;
+                        $to = $sms->to;
+                    }
+                } catch (\Throwable $e) {
+                    // The booking is saved and the email goes whatever happens to the text.
+                    report($e);
+                    $smsStatus = 'failed';
+                    $reasons[] = __('booking_confirmation.status.sms').': '.__('booking_confirmation.status.sms_failed');
                 }
             } elseif ($company->sms_mode === SmsMode::TechnicianPhone && $phone !== null && $phone->sms_opted_out_at === null) {
                 // The page opens the phone's messages app with the text.
@@ -262,10 +275,22 @@ class BookingConfirmation
         }
 
         // The tenant gets their own SMS (no cancellation policy); invoices, receipts and reports never go to them.
-        $tenantStatus = $this->sendToTenant($job, $payer, $user, $settings);
+        try {
+            $tenantStatus = $this->sendToTenant($job, $payer, $user, $settings);
+        } catch (\Throwable $e) {
+            report($e);
+            $tenantStatus = 'failed';
+        }
+        $tenantPhone = $settings['by_sms'] && $company->sms_mode === SmsMode::Automatic
+            ? (Messenger::tenantPhone($job) ?? ($payer !== null && $payer->id !== $job->customer_id ? $this->messenger->mobile($job->customer)?->number : null))
+            : null;
+        $badTenant = $tenantPhone !== null && ! PhoneNumber::isPossible($tenantPhone);
+        if ($badTenant) {
+            $reasons[] = (string) __('booking_confirmation.status.bad_tenant_phone');
+        }
 
         $reason = $reasons === [] ? null : implode('; ', $reasons);
-        $this->remember($job, $smsStatus, $emailStatus, $channel === null ? $reason : ($smsStatus === 'failed' || $emailStatus === 'failed' ? $reason : null));
+        $this->remember($job, $smsStatus, $emailStatus, $channel === null || $badTenant || $smsStatus === 'failed' || $emailStatus === 'failed' ? $reason : null);
 
         return [
             'channel' => $channel,

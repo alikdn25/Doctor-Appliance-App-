@@ -141,13 +141,13 @@ test('in a company of one person the job goes to them', function () {
     expect(inCompany($this->company, fn () => ServiceJob::sole()->visits()->sole()->assignees()->count()))->toBe(0);
 });
 
-test('a phone, when given, must be a real number; the full job form saves without a customer too', function () {
-    $this->post(route('jobs.store'), anyBooking(['new_customer' => ['phone' => '12']]))->assertSessionHasErrors('new_customer.phone');
-    expect(inCompany($this->company, fn () => ServiceJob::count()))->toBe(0);
+test('a phone that cannot be read is saved as typed; the full job form saves without a customer too', function () {
+    $this->post(route('jobs.store'), anyBooking(['new_customer' => ['phone' => '555-01']]))->assertSessionHasNoErrors();
+    expect(inCompany($this->company, fn () => ServiceJob::with('customer.primaryPhone')->sole()->customer->primaryPhone->number))->toBe('555-01');
 
     // No required fields (owner's task of November 25): an "Unnamed customer" is made.
     $this->post(route('jobs.store'), ['brand_id' => $this->brand->id, 'job_type' => 'repair'])->assertSessionHasNoErrors();
-    expect(inCompany($this->company, fn () => ServiceJob::with('customer')->sole()->customer->display_name))->toBe('Unnamed customer');
+    expect(inCompany($this->company, fn () => ServiceJob::with('customer')->latest('id')->first()->customer->display_name))->toBe('Unnamed customer');
 });
 
 test('another company customer is never used by a booking', function () {

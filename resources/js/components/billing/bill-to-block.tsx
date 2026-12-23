@@ -20,7 +20,7 @@ import {
     SheetTitle,
 } from '@/components/ui/sheet';
 import { useTrans } from '@/lib/i18n';
-import { usePhone } from '@/lib/phone';
+import { phoneMatches, usePhone } from '@/lib/phone';
 
 /** A company to bill (a property manager, strata, a commercial customer): sent as `bill_to`. */
 export type BillToCompany = {
@@ -115,13 +115,14 @@ export function BillToBlock({
 
         return q === ''
             ? options
-            : options.filter((o) =>
-                  [o.company_name, o.manager, o.email, o.phone]
-                      .join(' ')
-                      .toLowerCase()
-                      .includes(q),
+            : options.filter(
+                  (o) =>
+                      [o.company_name, o.manager, o.email, o.phone]
+                          .join(' ')
+                          .toLowerCase()
+                          .includes(q) || phoneMatches(o.phone, q, country),
               );
-    }, [options, query]);
+    }, [options, query, country]);
     const set = (patch: Partial<BillToCompany>) =>
         value && onChange({ ...value, ...patch });
     const pick = (company: BillToCompany | null) => {

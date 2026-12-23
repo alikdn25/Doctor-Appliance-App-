@@ -1,16 +1,23 @@
 import { Form, Head, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { useTrans } from '@/lib/i18n';
+import { formatPhone } from '@/lib/phone';
 import { edit } from '@/routes/profile';
 
 export default function Profile() {
     const { auth } = usePage().props;
     const t = useTrans();
+    const country = auth.company?.country ?? 'US';
+    const [phone, setPhone] = useState(() =>
+        formatPhone(auth.user.phone as string | null, country),
+    );
 
     return (
         <>
@@ -75,13 +82,13 @@ export default function Profile() {
                                 <Label htmlFor="phone">
                                     {t('settings.profile.phone')}
                                 </Label>
-                                <Input
+                                <PhoneInput
                                     id="phone"
-                                    type="tel"
                                     className="mt-1 block w-full"
-                                    defaultValue={auth.user.phone ?? ''}
                                     name="phone"
-                                    autoComplete="tel"
+                                    country={country}
+                                    value={phone}
+                                    onChange={setPhone}
                                 />
                                 <InputError
                                     className="mt-2"

@@ -6,11 +6,11 @@ use App\Enums\ApplianceType;
 use App\Models\Company;
 use App\Models\User;
 use App\Support\Ai\SpokenPayer;
+use App\Support\Ai\SpokenPhone;
 use App\Support\Jobs\JobAppliances;
 use App\Support\Jobs\SpokenTime;
 use App\Support\Locale\UnitAddress;
 use App\Support\Parts\PartNeeded;
-use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 
 /**
@@ -27,7 +27,7 @@ class QuickBookingParser
     /** Field names the AI may list in uncertain_fields. */
     public const FIELDS = [
         'first_name', 'last_name', 'phone', 'email', 'address', 'unit', 'buzzer', 'appliance_type', 'brand', 'model',
-        'serial_number', 'problem', 'date', 'arrival', 'notes', 'tenant',
+        'serial_number', 'problem', 'date', 'arrival', 'notes', 'tenant', 'bill_to',
     ];
 
     public function __construct(private readonly AiService $ai) {}
@@ -203,6 +203,7 @@ class QuickBookingParser
         $windows = implode(', ', array_map(fn (array $w) => "{$w['start']}-{$w['end']}", $company->arrivalWindows()));
 
         $payer = str_replace("\n", "\n            ", SpokenPayer::rules());
+        $phones = str_replace("\n", "\n              ", SpokenPhone::RULE);
 
         return <<<TEXT
             You fill in the booking form of a repair company (appliance repair, handyman) from a text the office typed, dictated
@@ -223,8 +224,9 @@ class QuickBookingParser
               квартирант mark the tenant. The tenant's name, phone and email go into tenant_name, tenant_phone and tenant_email,
               never into the customer's fields; "" when no tenant is named. "My tenant Anna 604 555 1234" -> tenant_name "Anna",
               tenant_phone "6045551234".
-            - phone: the customer's phone as digits only (no spaces or dashes), with the country code if given (the company is
-              in country {$company->country}); the app formats it.
+            - phone: the customer's phone without spaces or dashes, with "+" and the country code when it is given (the company
+              is in country {$company->country}); the app formats it.
+            - {$phones}
             - address: the street address of the job (line1 = house number and street, without the unit). unit = apartment, suite
               or unit number. buzzer = buzzer, entry or gate code. When there is no address, all address fields are "".
               North American addresses are written UNIT-HOUSE STREET: the unit comes first. "67-9715 161 St, Surrey" -> unit "67",
@@ -275,8 +277,8 @@ class QuickBookingParser
             Photos and screenshots: the message may come with photos (a screenshot of the customer's SMS, email or web form, a
             note, an appliance rating plate). Read the customer's first and last name, phone, email, address, appliance, brand,
             model, serial number, problem, date and time from them and from the text together. Take only what you can
-            actually read: a value that is cut off, blurred or unreadable (e.g. a phone with a digit you cannot read) is ""
-            and never completed or guessed. Ignore the phone's own status bar, the app's buttons and the sender's company
+            actually read: a value that is cut off, blurred or unreadable is "" and never completed or guessed, except a phone:
+            give its digits you can read and put "phone" in uncertain_fields. Ignore the phone's own status bar, the app's buttons and the sender's company
             signature; the customer is the person asking for the repair. Without photos, use the text only.
 
             Example.
@@ -289,7 +291,7 @@ class QuickBookingParser
     }
 
     /**
-     * Known keys only, trimmed strings, a phone in E.164, a real date and HH:MM times.
+     * Known keys only, trimmed strings, a phone in E.164 (as said when it cannot be read), a real date and HH:MM times.
      *
      * @param  array<string, mixed>  $raw
      * @return array<string, mixed>
@@ -297,7 +299,19 @@ class QuickBookingParser
     private function normalize(array $raw, Company $company, string $text = '', ?User $user = null): array
     {
         $string = fn ($value, int $max = 255) => is_string($value) && trim($value) !== '' ? mb_substr(trim($value), 0, $max) : null;
-        $phone = $string($raw['phone'] ?? null, 32);
+        $country = $company->country;
+        $payer = SpokenPayer::read($raw, $text, $company, $user);
+        // A phone is never dropped: what cannot be read is kept as it is and marked as uncertain.
+        $phone = SpokenPhone::read($raw['phone'] ?? null, $text, $country);
+        $tenantPhone = SpokenPhone::read($raw['tenant_phone'] ?? null, $text, $country);
+        $billToPhone = $payer['bill_to']['phone'] ?? null;
+        $lost = $phone === null && $tenantPhone === null && blank($billToPhone) ? SpokenPhone::lost($text, $country) : null;
+        $uncertain = [
+            ...(is_array($raw['uncertain_fields'] ?? null) ? array_intersect(array_filter($raw['uncertain_fields'], 'is_string'), self::FIELDS) : []),
+            ...($lost !== null || SpokenPhone::unsure($phone, $country) ? ['phone'] : []),
+            ...(SpokenPhone::unsure($tenantPhone, $country) ? ['tenant'] : []),
+            ...(SpokenPhone::unsure($billToPhone, $country) ? ['bill_to'] : []),
+        ];
         $email = $string($raw['email'] ?? null);
         $hasParts = collect(is_array($raw['parts'] ?? null) ? $raw['parts'] : [])->contains(fn ($part) => is_array($part) && $string($part['name'] ?? null) !== null);
         // "67-9715 161 St": the number before the dash is always the unit (an answer that says otherwise is corrected).
@@ -334,7 +348,7 @@ class QuickBookingParser
         return [
             'first_name' => $string($raw['first_name'] ?? null, 100),
             'last_name' => $string($raw['last_name'] ?? null, 100),
-            'phone' => $phone !== null && PhoneNumber::isPossible($phone, $company->country) ? PhoneNumber::normalize($phone, $company->country) : null,
+            'phone' => $phone ?? $lost,
             'email' => $email !== null && filter_var($email, FILTER_VALIDATE_EMAIL) ? mb_strtolower($email) : null,
             'address' => $address,
             'unit' => $fixed['unit'],
@@ -352,8 +366,7 @@ class QuickBookingParser
             'arrival_end' => $end,
             'notes' => $string($raw['notes'] ?? null, 5000),
             'tenant_name' => $string($raw['tenant_name'] ?? null),
-            'tenant_phone' => ($tenantPhone = $string($raw['tenant_phone'] ?? null, 32)) !== null && PhoneNumber::isPossible($tenantPhone, $company->country)
-                ? PhoneNumber::normalize($tenantPhone, $company->country) : null,
+            'tenant_phone' => $tenantPhone,
             'tenant_email' => ($tenantEmail = $string($raw['tenant_email'] ?? null)) !== null && filter_var($tenantEmail, FILTER_VALIDATE_EMAIL) ? mb_strtolower($tenantEmail) : null,
             'parts' => collect(is_array($raw['parts'] ?? null) ? $raw['parts'] : [])
                 ->filter(fn ($part) => is_array($part) && $string($part['name'] ?? null) !== null)
@@ -364,10 +377,8 @@ class QuickBookingParser
                     'supplier' => $string($part['supplier'] ?? null, 255),
                 ])->values()->all(),
             'need_parts' => ($raw['need_parts'] ?? false) === true || $hasParts || PartNeeded::said($text),
-            ...SpokenPayer::read($raw, $text, $company, $user),
-            'uncertain_fields' => is_array($raw['uncertain_fields'] ?? null)
-                ? array_values(array_unique(array_intersect(array_filter($raw['uncertain_fields'], 'is_string'), self::FIELDS)))
-                : [],
+            ...$payer,
+            'uncertain_fields' => array_values(array_unique($uncertain)),
         ];
     }
 }

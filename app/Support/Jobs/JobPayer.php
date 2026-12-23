@@ -11,7 +11,6 @@ use App\Models\Invoice;
 use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Support\Billing\BillTo;
-use App\Support\PhoneNumber;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -82,11 +81,6 @@ class JobPayer
     {
         if ($role === null && $billTo === null) {
             return;
-        }
-
-        if (filled($billTo['phone'] ?? null) && in_array($billTo['kind'] ?? null, ['landlord', 'company'], true)
-            && ! PhoneNumber::isPossible((string) $billTo['phone'], currentCompany()->country)) {
-            throw ValidationException::withMessages(['bill_to.phone' => __('customers.invalid_phone')]);
         }
 
         DB::transaction(function () use ($job, $role, $billTo) {

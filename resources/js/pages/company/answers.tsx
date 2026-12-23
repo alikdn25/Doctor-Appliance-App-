@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
 import InputError from '@/components/input-error';
@@ -6,6 +6,7 @@ import { ScreenHeader } from '@/components/screen-header';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useTrans } from '@/lib/i18n';
@@ -56,6 +57,7 @@ export default function Answers({
     currency: string;
 }) {
     const t = useTrans();
+    const country = usePage().props.auth.company?.country ?? 'US';
     const form = useForm<Settings>(settings);
     const errors = form.errors as Record<string, string | undefined>;
     const submit = (event: FormEvent) => {
@@ -217,19 +219,19 @@ export default function Answers({
                                 <Label htmlFor={`tech-phone-${i}`}>
                                     {t('answers.settings.phone')}
                                 </Label>
-                                <Input
+                                <PhoneInput
                                     id={`tech-phone-${i}`}
-                                    type="tel"
-                                    inputMode="tel"
+                                    autoComplete="off"
+                                    country={country}
                                     value={tech.phone}
-                                    onChange={(e) =>
+                                    onChange={(phone) =>
                                         form.setData(
                                             'outside_technicians',
                                             techs.map((x, j) =>
                                                 j === i
                                                     ? {
                                                           ...x,
-                                                          phone: e.target.value,
+                                                          phone,
                                                       }
                                                     : x,
                                             ),

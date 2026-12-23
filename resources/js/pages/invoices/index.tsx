@@ -60,6 +60,7 @@ export default function InvoicesIndex({
     creators?: { value: string; label: string }[];
 }) {
     const t = useTrans();
+    const phoneText = usePhone();
     const money = useMoney();
     const time = useCompanyTime();
 
@@ -253,7 +254,7 @@ export default function InvoicesIndex({
                                     render: (r) =>
                                         r.walk_in
                                             ? t('invoices.walk_in')
-                                            : [r.customer, r.phone]
+                                            : [r.customer, phoneText(r.phone)]
                                                   .filter(Boolean)
                                                   .join(' · '),
                                 },
