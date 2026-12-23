@@ -10,6 +10,7 @@ import {
 import type { ReactNode } from 'react';
 import { ContactLines, TogetherLine } from '@/components/jobs/contact-lines';
 import type { JobContact } from '@/components/jobs/contact-lines';
+import { ReadyToBePaidCard } from '@/components/cabinet/ready-card';
 import { ScreenHeader } from '@/components/screen-header';
 import { useCompanyTime } from '@/lib/datetime';
 import { useTrans } from '@/lib/i18n';
@@ -104,7 +105,13 @@ function Block({
  * "Today" (owner's task of November 18): the morning summary as a screen — the day's jobs in order, jobs without an
  * address, unanswered texts (from the night too), unpaid invoices and parts to receive. Built by code, no AI.
  */
-export default function Today({ summary }: { summary: Summary }) {
+export default function Today({
+    summary,
+    readyToBePaid = null,
+}: {
+    summary: Summary;
+    readyToBePaid?: string | null;
+}) {
     const t = useTrans();
     const time = useCompanyTime();
     const empty = (
@@ -193,6 +200,7 @@ export default function Today({ summary }: { summary: Summary }) {
                 subtitle={time.dateOnly(summary.date)}
             />
             <div className="mx-auto w-full max-w-2xl space-y-4 p-4 pb-28 sm:p-6">
+                {readyToBePaid && <ReadyToBePaidCard amount={readyToBePaid} />}
                 {noDate.length > 0 && (
                     <Block
                         icon={<CalendarOff />}

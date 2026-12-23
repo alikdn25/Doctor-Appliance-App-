@@ -22,6 +22,7 @@ use App\Enums\WarrantyUnit;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Customers\CustomerController;
 use App\Http\Controllers\Parts\PartsController;
+use App\Http\Controllers\Payouts\MyCabinetController;
 use App\Http\Controllers\Tasks\TaskController;
 use App\Http\Requests\Jobs\JobRequest;
 use App\Messaging\BookingConfirmation;
@@ -69,6 +70,7 @@ use App\Support\Jobs\UnscheduledJobs;
 use App\Support\Locale\LocalTime;
 use App\Support\Parts\JobParts;
 use App\Support\Payments\ReceiptSender;
+use App\Support\Payouts\ReviewBonuses;
 use App\Support\PhoneNumber;
 use App\Support\Routing\DayOrder;
 use App\Support\Ui\SavedToast;
@@ -418,6 +420,8 @@ class JobController extends Controller
             'tab' => $tab,
             'canTasks' => Gate::allows('viewAny', Task::class),
             'othersOnDay' => $othersOnDay,
+            // "Ready to be paid" of a technician, on today's list.
+            'readyToBePaid' => $tab === 'day' && $date->equalTo($today) ? MyCabinetController::ready($user) : null,
             'date' => $date->toDateString(),
             'today' => $today->toDateString(),
             'search' => $search,
@@ -780,6 +784,8 @@ class JobController extends Controller
             // "Request review" on a closed job, any number of times, with the history (December 3 task).
             'reviewPrompt' => JobReviewRequestController::closed($job) && $job->customer !== null && Gate::allows('work', $job)
                 ? app(ReviewRequests::class)->promptForJob($job) : null,
+            // "Review received" with a bonus for the technician: the Owner, on a closed job.
+            'reviewReceived' => Gate::allows('managePayouts') && ReviewBonuses::allowed($job) ? (ReviewBonuses::present([$job->id])[$job->id] ?? null) : null,
             'possibleWarranty' => PossibleWarranty::for($job->customer_id, currentCompany(), $job->id, CarbonImmutable::instance($job->created_at)),
             'can' => [
                 'update' => $canUpdate,

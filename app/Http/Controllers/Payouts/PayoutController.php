@@ -2,62 +2,59 @@
 
 namespace App\Http\Controllers\Payouts;
 
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Membership;
 use App\Models\ServiceJob;
-use App\Models\User;
+use App\Support\Billing\MoneyInput;
 use App\Support\Locale\Currencies;
+use App\Support\Payouts\TechnicianLedger;
 use App\Support\Payouts\TechnicianPayouts;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
-use Inertia\Response;
 
 /**
- * Team → technician → Payouts (Owner only) and the technician's own My earnings (view only).
+ * The share of one job and "Paid out" (Owner only). The screens are in TechnicianController.
  */
 class PayoutController extends Controller
 {
     public const METHODS = ['e_transfer', 'cash', 'cheque', 'bank_transfer', 'other'];
 
-    public function show(Request $request, Membership $membership): Response
+    /** Team → Payouts opens the technician's cabinet on its Payouts tab. */
+    public function show(Membership $membership): RedirectResponse
     {
-        $technician = $this->technician($membership);
-        [$from, $to] = $this->period($request);
+        TechnicianController::authorizeTechnician($membership);
 
-        return Inertia::render('team/payouts', [
-            'member' => ['id' => $membership->id, 'name' => $technician->name],
-            'period' => ['from' => $from, 'to' => $to],
-            'pending' => TechnicianPayouts::pending($technician, $from, $to),
-            'history' => TechnicianPayouts::history($technician),
-            'methods' => array_map(fn (string $m) => ['value' => $m, 'label' => __("payouts.methods.{$m}")], self::METHODS),
-            'currency' => currentCompany()->currency,
-            'today' => CarbonImmutable::now(currentCompany()->timezone)->toDateString(),
-        ]);
+        return to_route('technicians.show', ['membership' => $membership, 'tab' => 'payouts']);
     }
 
     public function share(Request $request, Membership $membership, ServiceJob $job): RedirectResponse
     {
-        $technician = $this->technician($membership);
-        abort_unless(ServiceJob::query()->assignedTo($technician)->whereKey($job->id)->exists(), 404);
+        TechnicianController::authorizeTechnician($membership);
+        abort_unless(ServiceJob::query()->assignedTo($membership->user)->whereKey($job->id)->exists(), 404);
 
+        $request->replace(MoneyInput::cleanPaths($request->input(), ['share_value']));
         $data = $request->validate([
             'share_type' => ['required', Rule::in(['percent', 'amount'])],
-            'share_value' => ['nullable', 'numeric', 'min:0', $request->input('share_type') === 'percent' ? 'max:100' : 'max:10000000'],
-        ]);
+            'share_value' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', $request->input('share_type') === 'percent' ? 'max:100' : 'max:10000000'],
+        ], [], ['share_value' => __('payouts.columns.share')]);
 
-        TechnicianPayouts::setShare($technician, $job, $data['share_type'], isset($data['share_value']) ? (string) $data['share_value'] : null);
+        TechnicianPayouts::setShare($membership, $job, $data['share_type'], isset($data['share_value']) ? (string) $data['share_value'] : null);
+
+        $row = (new TechnicianLedger($membership, unpaidOnly: true))->rows()->firstWhere('job.id', $job->id);
+        $over = $row === null ? [] : TechnicianPayouts::overShared([$job->id => $row['profit']]);
+        if ($over !== []) {
+            Inertia::flash('toast', ['type' => 'warning', 'message' => __('cabinet.over.job', ['number' => $job->number, 'percent' => $over[$job->id]])]);
+        }
 
         return back();
     }
 
     public function store(Request $request, Membership $membership): RedirectResponse
     {
-        $technician = $this->technician($membership);
+        TechnicianController::authorizeTechnician($membership);
+        $request->replace(MoneyInput::cleanPaths($request->input(), ['amount']));
         $data = $request->validate([
             'job_ids' => ['required', 'array', 'min:1'],
             'job_ids.*' => ['integer'],
@@ -66,10 +63,13 @@ class PayoutController extends Controller
             'method' => ['required', Rule::in(self::METHODS)],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
+            // The total on the screen (minor units) and the key of this tap.
+            'expected' => ['nullable', 'integer'],
+            'request_key' => ['nullable', 'string', 'max:64'],
         ]);
 
         TechnicianPayouts::payOut(
-            $technician,
+            $membership,
             $request->user(),
             array_map('intval', $data['job_ids']),
             $data['paid_on'],
@@ -77,39 +77,12 @@ class PayoutController extends Controller
             $data['method'],
             $data['from'] ?? null,
             $data['to'] ?? null,
+            $data['request_key'] ?? null,
+            isset($data['expected']) ? (int) $data['expected'] : null,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('payouts.paid_out_done')]);
 
         return back();
-    }
-
-    /**
-     * My earnings: the technician's own jobs, shares, status and payouts. View only.
-     */
-    public function earnings(Request $request): Response
-    {
-        abort_unless($request->user()->hasRole(UserRole::Technician), 403);
-
-        return Inertia::render('team/earnings', TechnicianPayouts::earnings($request->user()));
-    }
-
-    private function technician(Membership $membership): User
-    {
-        Gate::authorize('managePayouts');
-        abort_unless($membership->role === UserRole::Technician, 404);
-
-        return $membership->user;
-    }
-
-    /**
-     * @return array{0: string, 1: string}
-     */
-    private function period(Request $request): array
-    {
-        [$from, $to] = TechnicianPayouts::currentWeek();
-        $validated = $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d']]);
-
-        return [$validated['from'] ?? $from, $validated['to'] ?? $to];
     }
 }

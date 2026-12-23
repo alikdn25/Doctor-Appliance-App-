@@ -26,7 +26,7 @@ class BusinessExpense extends Model
 
     protected function casts(): array
     {
-        return ['spent_on' => 'date:Y-m-d', 'amount' => 'integer', 'tax_amount' => 'integer', 'taxes' => 'array', 'paid_by_technician' => 'boolean'];
+        return ['spent_on' => 'date:Y-m-d', 'amount' => 'integer', 'tax_amount' => 'integer', 'taxes' => 'array', 'paid_by_technician' => 'boolean', 'reimbursed_amount' => 'integer'];
     }
 
     public function total(): int

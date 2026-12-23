@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\InvoiceStatus;
+use App\Enums\JobStatus;
 use App\Enums\UserRole;
 use App\Models\Brand;
 use App\Models\BusinessExpense;
@@ -9,16 +10,16 @@ use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\JobVisit;
+use App\Models\Membership;
 use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\TechnicianPayout;
-use App\Models\TechnicianPayoutShare;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
- * Technician share and payouts (December 3 task, section 2): profit = paid invoices without taxes − job costs; the
- * Owner types a % or $ share per job; "To pay out" = shares + expenses the technician paid; unpaid jobs never count.
+ * Technician share and payouts (December 3 and 24 tasks): profit = invoices without taxes − job costs; the technician's
+ * percent or a share typed for one job; "To pay out" = shares + bonuses + expenses the technician paid.
  */
 
 beforeEach(function () {
@@ -45,7 +46,15 @@ function techJob(User $tech, int $total, int $tax, bool $paid = true): ServiceJo
         'status' => $paid ? InvoiceStatus::Paid : InvoiceStatus::Unpaid, 'paid_at' => $paid ? now() : null,
     ])->save();
 
+    // Closed on the day of the work.
+    $job->forceFill(['status' => $paid ? JobStatus::Paid : JobStatus::AwaitingPayment, 'completed_at' => now(), 'closed_at' => now()])->save();
+
     return $job;
+}
+
+function techPercent(int|float|string|null $percent, ?Membership $membership = null): void
+{
+    test()->actingAs(test()->owner)->put(route('technicians.percent', $membership ?? test()->membership), ['percent' => $percent])->assertSessionHasNoErrors();
 }
 
 function techExpense(ServiceJob $job, User $by, int $amount, bool $paidByTech): void
@@ -56,81 +65,106 @@ function techExpense(ServiceJob $job, User $by, int $amount, bool $paidByTech): 
     });
 }
 
-test('the payouts tab sums % and $ shares with the expenses the technician paid; jobs without a share stay out', function () {
+/** The Owner's screen of the technician. */
+function techPage(array $query = []): array
+{
+    return test()->actingAs(test()->owner)->get(route('technicians.show', ['membership' => test()->membership, ...$query]))->assertOk()->viewData('page')['props'];
+}
+
+test('payouts sum % and $ shares with the expenses the technician paid; jobs without a share stay out', function () {
     // $560 with $60 taxes, $100 of costs paid by the technician: profit $400.
     $a = techJob($this->tech, 56000, 6000);
     techExpense($a, $this->tech, 10000, true);
     // $300 with no taxes, $50 paid by the company: profit $250.
     $b = techJob($this->tech, 30000, 0);
     techExpense($b, $this->owner, 5000, false);
-    // No share typed.
+    // No share.
     $c = techJob($this->tech, 20000, 0);
-    // Not paid: never in the list.
+    // Not paid: never paid out.
     $unpaid = techJob($this->tech, 99900, 0, paid: false);
 
     $this->actingAs($this->owner);
     $this->put(route('team.payouts.share', [$this->membership, $a]), ['share_type' => 'percent', 'share_value' => 50])->assertRedirect();
     $this->put(route('team.payouts.share', [$this->membership, $b]), ['share_type' => 'amount', 'share_value' => '80.50'])->assertRedirect();
 
-    $this->get(route('team.payouts', $this->membership))->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->component('team/payouts')
-        ->where('period.from', '2026-11-30')->where('period.to', '2026-12-06')
-        ->has('pending.rows', 3)
-        ->where('pending.missing', 1)
-        // 50% of $400 = $200 + $100 back; $80.50 + $0 back.
-        ->where('pending.total', 20000 + 10000 + 8050));
-
-    $ids = collect(test()->get(route('team.payouts', $this->membership))->viewData('page')['props']['pending']['rows'])->pluck('job_id');
-    expect($ids->all())->not->toContain($unpaid->id);
+    $jobs = collect(techPage()['jobs'])->keyBy('job_id');
+    // 50% of $400 = $200 + $100 back; $80.50 + $0 back.
+    expect($jobs[$a->id]['due'])->toBe(30000)->and($jobs[$b->id]['due'])->toBe(8050)
+        ->and($jobs[$a->id]['revenue'])->toBe('$500.00')->and($jobs[$a->id]['expenses'])->toBe('$100.00')->and($jobs[$a->id]['profit'])->toBe('$400.00')
+        ->and($jobs[$c->id]['missing'])->toBeTrue()->and($jobs[$c->id]['payable'])->toBeFalse()
+        ->and($jobs[$unpaid->id]['payable'])->toBeFalse();
 
     $this->post(route('team.payouts.store', $this->membership), [
         'job_ids' => [$a->id, $b->id, $c->id, $unpaid->id], 'paid_on' => '2026-12-02', 'method' => 'e_transfer',
-    ])->assertRedirect();
+    ])->assertSessionHasNoErrors();
 
     $payout = TechnicianPayout::query()->withoutGlobalScopes()->sole();
     expect($payout->amount)->toBe(38050)->and($payout->method)->toBe('e_transfer');
-    // Paid out: frozen, gone from the list, the share can no longer change.
-    $this->get(route('team.payouts', $this->membership))->assertInertia(fn (Assert $page) => $page
-        ->has('pending.rows', 1)->where('pending.rows.0.job_id', $c->id)->has('history', 1));
+
+    // Paid out: in the history and frozen, whatever happens to the job.
+    techExpense($a, $this->owner, 9900, false);
     $this->put(route('team.payouts.share', [$this->membership, $a]), ['share_type' => 'percent', 'share_value' => 10])->assertSessionHasErrors('share_value');
-    expect(TechnicianPayoutShare::query()->withoutGlobalScopes()->where('service_job_id', $a->id)->value('share_amount'))->toBe(20000);
+    $page = techPage();
+    $jobs = collect($page['jobs'])->keyBy('job_id');
+    expect($page['cabinet']['ready'])->toBe('$0.00')->and($page['cabinet']['history'])->toHaveCount(1)
+        ->and($page['cabinet']['history'][0]['jobs'])->toHaveCount(2)
+        ->and($jobs[$a->id]['status'])->toBe('paid_out')->and($jobs[$a->id]['share'])->toBe('$200.00')->and($jobs[$a->id]['can_change'])->toBeFalse();
 });
 
-test('the share can change until paid out and a cleared share leaves the total', function () {
+test('the share of a job can change until paid out and a cleared share leaves the total', function () {
     $a = techJob($this->tech, 10000, 0);
     $this->actingAs($this->owner);
     $this->put(route('team.payouts.share', [$this->membership, $a]), ['share_type' => 'percent', 'share_value' => 30]);
     $this->put(route('team.payouts.share', [$this->membership, $a]), ['share_type' => 'percent', 'share_value' => 40]);
-    $this->get(route('team.payouts', $this->membership))->assertInertia(fn (Assert $page) => $page->where('pending.total', 4000));
+    expect(techPage()['cabinet']['ready'])->toBe('$40.00');
     $this->put(route('team.payouts.share', [$this->membership, $a]), ['share_type' => 'percent', 'share_value' => null]);
-    $this->get(route('team.payouts', $this->membership))->assertInertia(fn (Assert $page) => $page->where('pending.total', 0)->where('pending.missing', 1));
+    expect(techPage()['cabinet']['ready'])->toBe('$0.00')->and(techPage()['jobs'][0]['missing'])->toBeTrue();
 });
 
-test('jobs paid outside the period are not listed', function () {
-    $this->travelTo('2026-11-20 20:00:00');
-    techJob($this->tech, 10000, 0);
+test('unpaid jobs of past weeks are in the payout without choosing a period', function () {
+    techPercent(40);
+    $this->travelTo('2026-08-20 20:00:00');
+    $old = techJob($this->tech, 10000, 0);
     $this->travelTo('2026-12-02 20:00:00');
-    $this->actingAs($this->owner)->get(route('team.payouts', $this->membership))->assertInertia(fn (Assert $page) => $page->has('pending.rows', 0));
-    $this->get(route('team.payouts', ['membership' => $this->membership, 'from' => '2026-11-16', 'to' => '2026-11-22']))->assertInertia(fn (Assert $page) => $page->has('pending.rows', 1));
+
+    $page = techPage(['tab' => 'payouts']);
+    expect($page['tab'])->toBe('payouts')->and($page['cabinet']['ready'])->toBe('$40.00')
+        ->and($page['jobs'][0]['payable'])->toBeTrue()->and($page['jobs'][0]['ready_on'])->toBe('2026-08-20');
+    $this->post(route('team.payouts.store', $this->membership), ['job_ids' => [$old->id], 'paid_on' => '2026-12-02', 'method' => 'cash'])->assertSessionHasNoErrors();
+    expect(TechnicianPayout::query()->withoutGlobalScopes()->sole()->amount)->toBe(4000);
 });
 
-test('payouts are for the owner only; the technician sees My earnings', function () {
+test('shares and payouts are for the Owner only, Team → Payouts opens the cabinet', function () {
     $a = techJob($this->tech, 10000, 0);
-    $admin = memberOf($this->company, UserRole::Admin);
-    $this->actingAs($admin)->get(route('team.payouts', $this->membership))->assertForbidden();
-    $this->actingAs($this->tech)->get(route('team.payouts', $this->membership))->assertForbidden();
-    $this->actingAs($this->tech)->put(route('team.payouts.share', [$this->membership, $a]), ['share_type' => 'percent', 'share_value' => 90])->assertForbidden();
+    foreach ([memberOf($this->company, UserRole::Admin), $this->tech] as $person) {
+        $this->actingAs($person);
+        $this->get(route('technicians.index'))->assertForbidden();
+        $this->get(route('technicians.show', $this->membership))->assertForbidden();
+        $this->get(route('technicians.need-to-close', $this->membership))->assertForbidden();
+        $this->get(route('team.payouts', $this->membership))->assertForbidden();
+        $this->put(route('technicians.percent', $this->membership), ['percent' => 90])->assertForbidden();
+        $this->post(route('technicians.percent.apply', $this->membership))->assertForbidden();
+        $this->put(route('team.payouts.share', [$this->membership, $a]), ['share_type' => 'percent', 'share_value' => 90])->assertForbidden();
+        $this->post(route('team.payouts.store', $this->membership), ['job_ids' => [$a->id], 'paid_on' => '2026-12-02', 'method' => 'cash'])->assertForbidden();
+        $this->put(route('jobs.review-received', $a), ['people' => [['user_id' => $this->tech->id, 'amount' => 50]]])->assertForbidden();
+        $this->delete(route('jobs.review-received.destroy', $a))->assertForbidden();
+    }
 
-    $this->actingAs($this->owner)->put(route('team.payouts.share', [$this->membership, $a]), ['share_type' => 'amount', 'share_value' => 25]);
-    $this->actingAs($this->tech)->get(route('earnings.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->component('team/earnings')->has('rows', 1)->where('rows.0.status', 'pending')->where('rows.0.share', '$25.00'));
-    $this->actingAs($this->owner)->get(route('earnings.index'))->assertForbidden();
+    $this->actingAs($this->owner);
+    $this->get(route('team.payouts', $this->membership))->assertRedirect(route('technicians.show', ['membership' => $this->membership, 'tab' => 'payouts']));
+    $this->get(route('cabinet.index'))->assertForbidden();
+    // Only technicians have a cabinet.
+    $this->get(route('technicians.show', $this->owner->membershipFor($this->company)))->assertNotFound();
 });
 
-test('another company cannot see or pay this technician', function () {
-    techJob($this->tech, 10000, 0);
-    $other = memberOf(Company::factory()->create(), UserRole::Owner);
-    $this->actingAs($other)->get(route('team.payouts', $this->membership))->assertNotFound();
+test('another company cannot see, change or pay this technician', function () {
+    $job = techJob($this->tech, 10000, 0);
+    $this->actingAs(memberOf(Company::factory()->create(), UserRole::Owner));
+    $this->get(route('technicians.show', $this->membership))->assertNotFound();
+    $this->put(route('technicians.percent', $this->membership), ['percent' => 10])->assertNotFound();
+    $this->post(route('team.payouts.store', $this->membership), ['job_ids' => [$job->id], 'paid_on' => '2026-12-02', 'method' => 'cash'])->assertNotFound();
+    $this->put(route('jobs.review-received', $job), ['people' => []])->assertNotFound();
+    $this->get(route('technicians.index'))->assertInertia(fn (Assert $page) => $page->has('technicians', 0));
 });
 
 test('expenses can be marked paid by technician', function () {

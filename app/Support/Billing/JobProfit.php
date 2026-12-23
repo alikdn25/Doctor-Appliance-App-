@@ -22,6 +22,38 @@ use App\Models\TaxRate;
 class JobProfit
 {
     /**
+     * Revenue without taxes and costs of many jobs in a few queries, for the technicians' shares: the same amounts as
+     * for() with every cost counted; processor fees are not a cost here.
+     *
+     * @param  list<int>  $jobIds
+     * @return array<int, array{revenue: int, cost: int}>
+     */
+    public static function many(array $jobIds): array
+    {
+        $currency = currentCompany()->currency;
+        $result = array_fill_keys($jobIds, ['revenue' => 0, 'cost' => 0]);
+
+        if ($jobIds === []) {
+            return $result;
+        }
+
+        foreach (Invoice::query()->whereIn('service_job_id', $jobIds)->where('currency', $currency)
+            ->where('status', '!=', InvoiceStatus::Void->value)->with('items')->get() as $invoice) {
+            $result[$invoice->service_job_id]['revenue'] += $invoice->revenueAfterRefunds();
+            $result[$invoice->service_job_id]['cost'] += (int) $invoice->items->sum(fn (InvoiceItem $item) => $item->totalCost());
+        }
+        foreach (JobCostItem::query()->whereIn('service_job_id', $jobIds)->where('currency', $currency)->get() as $item) {
+            $result[$item->service_job_id]['cost'] += $item->totalCost();
+        }
+        $recoverable = TaxRate::query()->where('is_recoverable', true)->pluck('id')->all();
+        foreach (BusinessExpense::query()->whereIn('service_job_id', $jobIds)->where('currency', $currency)->get() as $expense) {
+            $result[$expense->service_job_id]['cost'] += $expense->cost($recoverable);
+        }
+
+        return $result;
+    }
+
+    /**
      * @return array{revenue: int, cost: int|null, fees: int, profit: int|null, margin: float|null}
      */
     /**

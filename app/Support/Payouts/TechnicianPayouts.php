@@ -2,224 +2,224 @@
 
 namespace App\Support\Payouts;
 
-use App\Enums\InvoiceStatus;
+use App\Enums\JobStatus;
 use App\Models\BusinessExpense;
-use App\Models\Invoice;
+use App\Models\Membership;
 use App\Models\ServiceJob;
 use App\Models\TechnicianPayout;
 use App\Models\TechnicianPayoutShare;
 use App\Models\User;
-use App\Support\Billing\JobProfit;
 use App\Support\Billing\Money;
-use App\Support\Locale\Currencies;
-use Carbon\CarbonImmutable;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The technician's share and payouts (December 3 task, section 2). Payments all go to the company; the Owner types
- * a share per paid job (a percent of the job's profit or an amount), and pays it out with the expenses the technician
- * paid themselves.
- *
- * Profit of a job = paid invoices without taxes − the job's costs (My expenses, parts, materials).
- * Only fully paid jobs count; a job without a share typed is highlighted and stays out of the total.
+ * Changes to the technicians' shares and payouts (December 3 and 24 tasks). Payments all go to the company; the
+ * technician gets a percent of each job's profit, set by the Owner for the technician and changed for one job when
+ * needed. The amounts are counted by TechnicianLedger.
  */
 class TechnicianPayouts
 {
     /**
-     * Monday–Sunday of the week of $day (company time), as Y-m-d strings.
-     *
-     * @return array{0: string, 1: string}
+     * The job was closed or opened again: closed, each of its technicians gets a share with their percent of this
+     * moment (a share already there stays); opened again, a share that came from the percent goes away.
      */
-    public static function currentWeek(?CarbonImmutable $day = null): array
+    public static function syncClosed(ServiceJob $job): void
     {
-        $day ??= CarbonImmutable::now(currentCompany()->timezone);
-
-        return [$day->startOfWeek(CarbonImmutable::MONDAY)->toDateString(), $day->endOfWeek(CarbonImmutable::SUNDAY)->toDateString()];
-    }
-
-    /**
-     * The technician's fully paid jobs (paid date in the period, when given), with when each was paid.
-     *
-     * @return Collection<int, array{job: ServiceJob, paid_at: CarbonImmutable}>
-     */
-    public static function paidJobs(User $technician, ?string $from = null, ?string $to = null): Collection
-    {
-        $timezone = currentCompany()->timezone;
-        $jobs = ServiceJob::query()->assignedTo($technician)
-            ->whereHas('invoices', fn ($q) => $q->where('status', '!=', InvoiceStatus::Void->value))
-            ->with(['customer', 'invoices' => fn ($q) => $q->where('status', '!=', InvoiceStatus::Void->value)])
-            ->get();
-
-        return $jobs->map(function (ServiceJob $job) {
-            $invoices = $job->invoices;
-            $paid = $invoices->isNotEmpty() && $invoices->sum('total') > 0
-                && $invoices->every(fn (Invoice $i) => $i->status === InvoiceStatus::Paid || ($i->balance <= 0 && $i->amount_paid > 0));
-            $paidAt = $invoices->max('paid_at');
-
-            return $paid && $paidAt !== null ? ['job' => $job, 'paid_at' => CarbonImmutable::parse($paidAt)] : null;
-        })->filter()
-            ->filter(function (array $row) use ($from, $to, $timezone) {
-                $day = $row['paid_at']->setTimezone($timezone)->toDateString();
-
-                return ($from === null || $day >= $from) && ($to === null || $day <= $to);
-            })
-            ->sortBy(fn (array $row) => $row['paid_at'])->values();
-    }
-
-    /**
-     * What the technician paid themselves for the job ("Paid by technician" in My expenses).
-     */
-    public static function reimbursement(ServiceJob $job, User $technician): int
-    {
-        return (int) BusinessExpense::query()->where('service_job_id', $job->id)->where('created_by', $technician->id)
-            ->where('paid_by_technician', true)->where('currency', currentCompany()->currency)->get()
-            ->sum(fn (BusinessExpense $e) => $e->total());
-    }
-
-    /**
-     * The share in minor units: a percent of the profit (never below zero) or the amount typed.
-     */
-    public static function shareAmount(?TechnicianPayoutShare $share, int $profit): ?int
-    {
-        if ($share === null) {
-            return null;
-        }
-
-        return $share->share_type === TechnicianPayoutShare::PERCENT
-            ? max(0, (int) round($profit * (float) $share->share_value / 100))
-            : Currencies::toMinor((string) $share->share_value, currentCompany()->currency);
-    }
-
-    /**
-     * Rows of the Payouts tab: paid jobs of the period not paid out yet.
-     *
-     * @return array{rows: list<array<string, mixed>>, total: int, total_formatted: string, missing: int}
-     */
-    public static function pending(User $technician, ?string $from, ?string $to): array
-    {
-        $company = currentCompany();
-        $paidOut = TechnicianPayoutShare::query()->where('user_id', $technician->id)->whereNotNull('technician_payout_id')->pluck('service_job_id')->all();
-        $shares = TechnicianPayoutShare::query()->where('user_id', $technician->id)->whereNull('technician_payout_id')->get()->keyBy('service_job_id');
-
-        $rows = self::paidJobs($technician, $from, $to)
-            ->reject(fn (array $row) => in_array($row['job']->id, $paidOut, true))
-            ->map(fn (array $row) => self::row($row['job'], $row['paid_at'], $technician, $shares->get($row['job']->id)))
-            ->values()->all();
-
-        $total = (int) collect($rows)->where('has_share', true)->sum(fn (array $row) => $row['share_amount'] + $row['reimbursement']);
-
-        return [
-            'rows' => $rows,
-            'total' => $total,
-            'total_formatted' => Money::format($total, $company->currency, $company->locale),
-            'missing' => collect($rows)->where('has_share', false)->count(),
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    public static function row(ServiceJob $job, CarbonImmutable $paidAt, User $technician, ?TechnicianPayoutShare $share): array
-    {
-        $company = currentCompany();
-        $money = JobProfit::for($job, true);
-        $revenue = (int) $money['revenue'];
-        $expenses = (int) ($money['cost'] ?? 0);
-        $profit = $revenue - $expenses;
-        $shareAmount = self::shareAmount($share, $profit);
-        $reimbursement = self::reimbursement($job, $technician);
-        $format = fn (int $minor) => Money::format($minor, $company->currency, $company->locale);
-
-        return [
-            'job_id' => $job->id,
-            'number' => $job->number,
-            'url' => route('jobs.show', $job),
-            'paid_on' => $paidAt->setTimezone($company->timezone)->toDateString(),
-            'customer' => $job->customer?->display_name,
-            'revenue' => $revenue,
-            'revenue_formatted' => $format($revenue),
-            'expenses' => $expenses,
-            'expenses_formatted' => $format($expenses),
-            'profit' => $profit,
-            'profit_formatted' => $format($profit),
-            'has_share' => $share !== null,
-            'share_type' => $share?->share_type,
-            'share_value' => $share === null ? null : rtrim(rtrim((string) $share->share_value, '0'), '.'),
-            'share_amount' => (int) $shareAmount,
-            'share_amount_formatted' => $shareAmount === null ? null : $format($shareAmount),
-            'reimbursement' => $reimbursement,
-            'reimbursement_formatted' => $format($reimbursement),
-        ];
-    }
-
-    /**
-     * Sets (or clears, with a null value) the share of a job not paid out yet.
-     */
-    public static function setShare(User $technician, ServiceJob $job, ?string $type, ?string $value): void
-    {
-        $existing = TechnicianPayoutShare::query()->where('user_id', $technician->id)->where('service_job_id', $job->id)->first();
-
-        if ($existing?->technician_payout_id !== null) {
-            throw ValidationException::withMessages(['share_value' => __('payouts.errors.paid_out')]);
-        }
-
-        if ($value === null || trim($value) === '') {
-            $existing?->delete();
+        if (! $job->isFinished()) {
+            TechnicianPayoutShare::withoutCompanyScope()->where('company_id', $job->company_id)->where('service_job_id', $job->id)
+                ->where('is_auto', true)->whereNull('technician_payout_id')->delete();
 
             return;
         }
 
-        $share = $existing ?? new TechnicianPayoutShare(['service_job_id' => $job->id, 'user_id' => $technician->id]);
-        $share->fill(['share_type' => $type, 'share_value' => $value])->save();
+        if ($job->status === JobStatus::Cancelled) {
+            return;
+        }
+
+        foreach (JobCrew::technicians((int) $job->company_id, [$job->id])[$job->id] ?? [] as $userId => $person) {
+            if ($person['percent'] !== null) {
+                self::insertShares((int) $job->company_id, $userId, [$job->id], (string) $person['percent']);
+            }
+        }
     }
 
     /**
-     * "Paid out": the jobs with a share go to History; the amounts are frozen.
-     *
-     * @param  list<int>  $jobIds
+     * "Share, %" of the technician. Jobs closed before keep the percent they had; jobs without any get the new one.
      */
-    public static function payOut(User $technician, User $owner, array $jobIds, string $paidOn, ?int $amount, string $method, ?string $from, ?string $to): TechnicianPayout
+    public static function setPercent(Membership $membership, ?string $percent): void
     {
-        return DB::transaction(function () use ($technician, $owner, $jobIds, $paidOn, $amount, $method, $from, $to) {
-            $company = currentCompany();
-            $paid = self::paidJobs($technician)->keyBy(fn (array $row) => $row['job']->id);
-            $shares = TechnicianPayoutShare::query()->where('user_id', $technician->id)->whereNull('technician_payout_id')
-                ->whereIn('service_job_id', $jobIds)->lockForUpdate()->get()
-                // Unpaid jobs never go into a payout.
-                ->filter(fn (TechnicianPayoutShare $s) => $paid->has($s->service_job_id));
+        DB::transaction(function () use ($membership, $percent) {
+            $membership = Membership::query()->lockForUpdate()->findOrFail($membership->id);
+            $first = $membership->payout_share_percent ?? $percent;
 
-            if ($shares->isEmpty()) {
-                throw ValidationException::withMessages(['amount' => __('payouts.errors.nothing')]);
+            if ($first !== null) {
+                self::fillMissing($membership->user, $first);
             }
 
-            $frozen = $shares->map(function (TechnicianPayoutShare $share) use ($paid, $technician) {
-                $row = self::row($paid[$share->service_job_id]['job'], $paid[$share->service_job_id]['paid_at'], $technician, $share);
+            $membership->forceFill(['payout_share_percent' => $percent])->save();
+        });
+    }
 
-                return [$share, $row];
-            });
-            $computed = (int) $frozen->sum(fn (array $pair) => $pair[1]['share_amount'] + $pair[1]['reimbursement']);
+    /**
+     * "Apply to all unpaid jobs": every job not paid out yet gets the technician's percent, typed shares too.
+     */
+    public static function applyToUnpaid(Membership $membership): void
+    {
+        DB::transaction(function () use ($membership) {
+            $membership = Membership::query()->lockForUpdate()->findOrFail($membership->id);
+            $percent = $membership->payout_share_percent ?? throw ValidationException::withMessages(['percent' => __('cabinet.errors.no_percent')]);
+
+            self::fillMissing($membership->user, $percent);
+            TechnicianPayoutShare::query()->where('user_id', $membership->user_id)->whereNull('technician_payout_id')
+                ->update(['share_type' => TechnicianPayoutShare::PERCENT, 'share_value' => $percent, 'is_auto' => true]);
+        });
+    }
+
+    private static function fillMissing(User $technician, string $percent): void
+    {
+        $jobIds = ServiceJob::query()->finished()->assignedTo($technician)
+            ->whereNotIn('id', TechnicianPayoutShare::query()->where('user_id', $technician->id)->select('service_job_id'))
+            ->pluck('id')->all();
+
+        self::insertShares(currentCompany()->id, $technician->id, $jobIds, $percent);
+    }
+
+    /**
+     * @param  list<int>  $jobIds
+     */
+    private static function insertShares(int $companyId, int $userId, array $jobIds, string $percent): void
+    {
+        foreach (array_chunk($jobIds, 500) as $chunk) {
+            DB::table('technician_payout_shares')->insertOrIgnore(array_map(fn (int $jobId) => [
+                'company_id' => $companyId, 'service_job_id' => $jobId, 'user_id' => $userId,
+                'share_type' => TechnicianPayoutShare::PERCENT, 'share_value' => $percent, 'is_auto' => true,
+                'created_at' => now(), 'updated_at' => now(),
+            ], $chunk));
+        }
+    }
+
+    /**
+     * Another percent or amount for one job not paid out yet; cleared, the job goes back to the technician's percent.
+     */
+    public static function setShare(Membership $membership, ServiceJob $job, string $type, ?string $value): void
+    {
+        DB::transaction(function () use ($membership, $job, $type, $value) {
+            $membership = Membership::query()->lockForUpdate()->findOrFail($membership->id);
+            $existing = TechnicianPayoutShare::query()->where('user_id', $membership->user_id)->where('service_job_id', $job->id)->lockForUpdate()->first();
+
+            if ($existing?->technician_payout_id !== null) {
+                throw ValidationException::withMessages(['share_value' => __('payouts.errors.paid_out')]);
+            }
+
+            if ($value === null || trim($value) === '') {
+                $existing?->delete();
+                if ($membership->payout_share_percent !== null && $job->isFinished()) {
+                    self::insertShares(currentCompany()->id, $membership->user_id, [$job->id], $membership->payout_share_percent);
+                }
+
+                return;
+            }
+
+            $share = $existing ?? new TechnicianPayoutShare(['service_job_id' => $job->id, 'user_id' => $membership->user_id]);
+            $share->fill(['share_type' => $type, 'share_value' => $value, 'is_auto' => false])->save();
+        });
+    }
+
+    /**
+     * Of the shared jobs given, those where the technicians' shares together take more than the whole profit, with the
+     * percent they add up to.
+     *
+     * @param  array<int, int>  $profits  job id → profit
+     * @return array<int, float>
+     */
+    public static function overShared(array $profits): array
+    {
+        $crews = array_filter(JobCrew::technicians(currentCompany()->id, array_keys($profits)), fn (array $crew) => count($crew) > 1);
+        $shares = TechnicianPayoutShare::query()->whereIn('service_job_id', array_keys($crews))->get()->groupBy('service_job_id');
+        $over = [];
+
+        foreach ($crews as $jobId => $crew) {
+            $own = ($shares->get($jobId) ?? collect())->keyBy('user_id');
+            $total = 0.0;
+            foreach ($crew as $userId => $person) {
+                $share = $own->get($userId);
+                $total += match (true) {
+                    $share === null => $person['percent'] ?? 0,
+                    $share->share_type === TechnicianPayoutShare::PERCENT => (float) $share->share_value,
+                    $profits[$jobId] > 0 => TechnicianLedger::shareAmount($share->share_type, (float) $share->share_value, 0) / $profits[$jobId] * 100,
+                    default => 0,
+                };
+            }
+            if (round($total, 2) > 100) {
+                $over[$jobId] = round($total, 1);
+            }
+        }
+
+        return $over;
+    }
+
+    /**
+     * "Paid out": the ticked jobs go to the history with their amounts frozen — the share, the bonus and the money back for
+     * parts, whatever of them is ready. Payouts of one technician run one after another, and the same tap sent twice
+     * ($key) is saved once.
+     *
+     * @param  list<int>  $jobIds
+     * @param  int|null  $expected  The total the Owner saw; a different one now is refused
+     */
+    public static function payOut(Membership $membership, User $owner, array $jobIds, string $paidOn, ?int $amount, string $method, ?string $from = null, ?string $to = null, ?string $key = null, ?int $expected = null): TechnicianPayout
+    {
+        return DB::transaction(function () use ($membership, $owner, $jobIds, $paidOn, $amount, $method, $from, $to, $key, $expected) {
+            $membership = Membership::query()->lockForUpdate()->findOrFail($membership->id);
+            $done = $key === null ? null : TechnicianPayout::query()->where('request_key', $key)->where('user_id', $membership->user_id)->first();
+
+            if ($done !== null) {
+                return $done;
+            }
+
+            $rows = (new TechnicianLedger($membership, unpaidOnly: true))->rows()
+                ->filter(fn (array $row) => TechnicianCabinet::payable($row) && in_array($row['job']->id, $jobIds, true));
+            $total = (int) $rows->sum('due');
+
+            if ($total === 0) {
+                throw ValidationException::withMessages(['amount' => __('payouts.errors.nothing')]);
+            }
+            if ($expected !== null && $expected !== $total) {
+                throw ValidationException::withMessages(['amount' => __('cabinet.errors.changed')]);
+            }
 
             $payout = TechnicianPayout::create([
-                'user_id' => $technician->id,
+                'user_id' => $membership->user_id,
                 'paid_on' => $paidOn,
-                'amount' => $amount ?? $computed,
-                'currency' => $company->currency,
+                'amount' => $amount ?? $total,
+                'currency' => currentCompany()->currency,
                 'method' => $method,
                 'period_start' => $from,
                 'period_end' => $to,
                 'created_by' => $owner->id,
+                'request_key' => $key,
             ]);
 
-            foreach ($frozen as [$share, $row]) {
-                $share->forceFill([
-                    'technician_payout_id' => $payout->id,
-                    'revenue' => $row['revenue'],
-                    'expenses' => $row['expenses'],
-                    'share_amount' => $row['share_amount'],
-                    'reimbursement' => $row['reimbursement'],
-                ])->save();
+            foreach ($rows as $row) {
+                if ($row['share_ready'] && $row['share'] !== null) {
+                    $share = $row['share_row'] ?? new TechnicianPayoutShare(['service_job_id' => $row['job']->id, 'user_id' => $membership->user_id,
+                        'share_type' => $row['share_type'], 'share_value' => (string) $row['share_value'], 'is_auto' => true]);
+                    $share->forceFill([
+                        'technician_payout_id' => $payout->id,
+                        'revenue' => $row['revenue'],
+                        'expenses' => $row['expenses'],
+                        'share_amount' => $row['share'],
+                        'reimbursement' => $row['reimbursement_due'],
+                        'earned_on' => $row['earned_on'],
+                    ])->save();
+                }
+                if ($row['bonus_due'] > 0) {
+                    $row['bonus']->forceFill(['technician_payout_id' => $payout->id])->save();
+                }
+                foreach ($row['due_expenses'] as $expense) {
+                    // Bookkeeping of the payout, not a correction of the expense: no change log entry.
+                    BusinessExpense::query()->whereKey($expense->id)->toBase()->update(['technician_payout_id' => $payout->id, 'reimbursed_amount' => $expense->total()]);
+                }
             }
 
             return $payout;
@@ -227,59 +227,48 @@ class TechnicianPayouts
     }
 
     /**
-     * Past payouts with their jobs.
+     * Past payouts with their jobs. Safe for the technician: only their own amounts.
      *
      * @return list<array<string, mixed>>
      */
     public static function history(User $technician): array
     {
         $company = currentCompany();
-        $format = fn (int $minor, ?string $currency = null) => Money::format($minor, $currency ?? $company->currency, $company->locale);
 
-        return TechnicianPayout::query()->where('user_id', $technician->id)->with('shares.job')
+        return TechnicianPayout::query()->where('user_id', $technician->id)
+            ->with(['shares.job.customer', 'bonuses.job.customer', 'expenses.job.customer'])
             ->orderByDesc('paid_on')->orderByDesc('id')->get()
-            ->map(fn (TechnicianPayout $p) => [
-                'id' => $p->id,
-                'paid_on' => $p->paid_on->toDateString(),
-                'amount' => $format($p->amount, $p->currency),
-                'method' => $p->method,
-                'method_label' => __("payouts.methods.{$p->method}"),
-                'jobs' => $p->shares->map(fn (TechnicianPayoutShare $s) => [
-                    'number' => $s->job?->number,
-                    'share' => $format((int) $s->share_amount, $p->currency),
-                    'reimbursement' => $format((int) $s->reimbursement, $p->currency),
-                ])->values()->all(),
-            ])->values()->all();
-    }
+            ->map(function (TechnicianPayout $payout) use ($company) {
+                $format = fn (int $minor) => $minor === 0 ? null : Money::format($minor, $payout->currency, $company->locale);
+                $jobs = [];
 
-    /**
-     * The technician's own view (My earnings): every paid job with its share and status, and the payouts.
-     *
-     * @return array<string, mixed>
-     */
-    public static function earnings(User $technician): array
-    {
-        $company = currentCompany();
-        $shares = TechnicianPayoutShare::query()->where('user_id', $technician->id)->get()->keyBy('service_job_id');
-        $format = fn (?int $minor) => $minor === null ? null : Money::format($minor, $company->currency, $company->locale);
-
-        $rows = self::paidJobs($technician)->sortByDesc(fn (array $row) => $row['paid_at'])->values()
-            ->map(function (array $row) use ($technician, $shares, $format, $company) {
-                $share = $shares->get($row['job']->id);
-                $paidOut = $share?->technician_payout_id !== null;
-                $live = $paidOut ? null : self::row($row['job'], $row['paid_at'], $technician, $share);
+                foreach ($payout->shares as $share) {
+                    $jobs[$share->service_job_id] = ['job' => $share->job, 'share' => (int) $share->share_amount, 'bonus' => 0, 'reimbursement' => (int) $share->reimbursement];
+                }
+                foreach ($payout->bonuses as $bonus) {
+                    $jobs[$bonus->service_job_id] ??= ['job' => $bonus->job, 'share' => 0, 'bonus' => 0, 'reimbursement' => 0];
+                    $jobs[$bonus->service_job_id]['bonus'] = (int) $bonus->amount;
+                }
+                // With a share in the same payout the money back is already frozen on it.
+                foreach ($payout->expenses->whereNotIn('service_job_id', $payout->shares->pluck('service_job_id'))->groupBy('service_job_id') as $jobId => $expenses) {
+                    $jobs[$jobId] ??= ['job' => $expenses->first()->job, 'share' => 0, 'bonus' => 0, 'reimbursement' => 0];
+                    $jobs[$jobId]['reimbursement'] = (int) $expenses->sum('reimbursed_amount');
+                }
 
                 return [
-                    'job_id' => $row['job']->id,
-                    'number' => $row['job']->number,
-                    'paid_on' => $row['paid_at']->setTimezone($company->timezone)->toDateString(),
-                    'customer' => $row['job']->customer?->display_name,
-                    'share' => $paidOut ? $format($share->share_amount) : ($share === null ? null : $live['share_amount_formatted']),
-                    'reimbursement' => $paidOut ? $format($share->reimbursement) : $live['reimbursement_formatted'],
-                    'status' => $paidOut ? 'paid_out' : 'pending',
+                    'id' => $payout->id,
+                    'paid_on' => $payout->paid_on->toDateString(),
+                    'amount' => Money::format($payout->amount, $payout->currency, $company->locale),
+                    'method' => $payout->method,
+                    'method_label' => __("payouts.methods.{$payout->method}"),
+                    'jobs' => array_values(array_map(fn (array $line) => [
+                        'number' => $line['job']?->number,
+                        'customer' => $line['job']?->customer?->display_name,
+                        'share' => $format($line['share']),
+                        'bonus' => $format($line['bonus']),
+                        'reimbursement' => $format($line['reimbursement']),
+                    ], $jobs)),
                 ];
-            })->all();
-
-        return ['rows' => $rows, 'payouts' => self::history($technician)];
+            })->values()->all();
     }
 }

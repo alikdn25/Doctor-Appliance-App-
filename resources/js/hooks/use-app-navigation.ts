@@ -32,13 +32,13 @@ import { calendar, dashboard, expensesHub, map as mapPage } from '@/routes';
 import { index as adminCompanies } from '@/routes/admin/companies';
 import { index as assistantPage } from '@/routes/assistant';
 import { index as brands } from '@/routes/brands';
+import { index as cabinetPage } from '@/routes/cabinet';
 import { bookingBot, changeLog } from '@/routes/company';
 import { edit as googleProfiles } from '@/routes/company/google-profiles';
 import { edit as messaging } from '@/routes/company/messaging';
 import { edit as services } from '@/routes/company/services';
 import { edit as companySettings } from '@/routes/company/settings';
 import { index as customers } from '@/routes/customers';
-import { index as earningsPage } from '@/routes/earnings';
 import { index as expenses } from '@/routes/expenses';
 import { index as invoices } from '@/routes/invoices';
 import { index as jobs, mine as myJobs } from '@/routes/jobs';
@@ -48,6 +48,7 @@ import { index as shoppingList } from '@/routes/shopping-list';
 import { index as statistics } from '@/routes/statistics';
 import { index as taxes } from '@/routes/taxes';
 import { index as team } from '@/routes/team';
+import { index as technicians } from '@/routes/technicians';
 import { index as trash } from '@/routes/trash';
 import { index as trips } from '@/routes/trips';
 
@@ -131,10 +132,10 @@ export function useAppNavigation(): AppNavigation {
         can.viewBusinessExpenses &&
         item('my-expenses', 'nav.my_expenses', expenses(), Wallet);
 
-    // A technician's share and payouts, view only (December 3 task).
-    const earnings =
-        can.viewEarnings &&
-        item('earnings', 'nav.my_earnings', earningsPage(), BadgeDollarSign);
+    // A technician's money, jobs to close and statistics, view only (December 24 task).
+    const cabinet =
+        can.viewCabinet &&
+        item('cabinet', 'nav.my_cabinet', cabinetPage(), BadgeDollarSign);
     // Each person's own shopping list (December 3 task), in More for everyone.
     const shopping =
         can.useShoppingList &&
@@ -173,6 +174,16 @@ export function useAppNavigation(): AppNavigation {
     // Booking (Quick booking · Book customer) lives only in the round "+" (owner's task of November 23).
     const main = [
         today && { ...today, title: 'nav.my_jobs' },
+        cabinet,
+        // The technicians' cabinets and payouts, the Owner only; Solo has no technicians.
+        can.managePayouts &&
+            !auth.company?.works_alone &&
+            item(
+                'technicians',
+                'nav.technicians',
+                technicians(),
+                BadgeDollarSign,
+            ),
         calendarItem,
         map,
         !field && jobsItem,
@@ -189,7 +200,6 @@ export function useAppNavigation(): AppNavigation {
     ].filter(Boolean) as AppNavItem[];
 
     const fieldMoney = [
-        earnings,
         mileage,
         fieldWorker
             ? myExpenses
@@ -216,7 +226,6 @@ export function useAppNavigation(): AppNavigation {
                     ),
                 ]
               : [
-                    earnings,
                     fieldWorker
                         ? myExpenses
                         : can.viewBusinessExpenses &&

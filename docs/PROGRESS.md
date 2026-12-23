@@ -1,3 +1,23 @@
+# December 24 — Owner's task: technician's cabinet and payouts (done)
+
+1. **Share, %** (`company_user.payout_share_percent`): fills in on closing (`ServiceJob::updated` →
+   `TechnicianPayouts::syncClosed`), "Apply to all unpaid jobs", another share for one job, a warning over 100%.
+2. **One calculation** (`App\Support\Payouts\TechnicianLedger`) for the technician's and the Owner's screens, payouts and
+   statistics (`TechnicianStats`); `NeedToClose` says what a job misses.
+3. **Review received** (`ReviewBonuses`, `technician_review_bonuses`): job page and the technician's Jobs, push
+   `review_received`.
+4. **My cabinet** (`pages/cabinet/mine.tsx`, `need-to-close.tsx`) replaces My earnings (`/my-earnings` redirects); the
+   "Ready to be paid" card on Today. `TechnicianCabinet::view()` is all the technician's device gets.
+5. **Technicians** (`pages/cabinet/technicians.tsx`, `technician.tsx`): Overview, Jobs, Payouts. Payouts mark the share,
+   the bonus and each expense, so what is added later goes to the next payout; `request_key` stops a second payout.
+
+- Tests: `tests/Feature/December24/TechnicianCabinetTest.php`, `Team/PayoutsTest`, isolation and role tests;
+  `tests/browser/zzzz-december-24.spec.ts` (360 and 412 px, `BrowserCabinetSeeder`).
+- Screenshots: `docs/screenshots/december-24/*-{360,412}.png`.
+- Migration: `2026_12_24_000100_add_technician_cabinet` (only adds columns and a table; marks the expenses of jobs paid
+  out before).
+- Next: deploy with `php artisan migrate`; the Owner sets Share, % for each technician.
+
 # December 23 — Owner's task: who pays and two addresses, week grid, one schedule per person, jobs together, phones and WhatsApp (done)
 
 1. **Readable**: every `dark:` class and the dark block of `app.css` are gone. Primary, Call and "No address" colours, the
