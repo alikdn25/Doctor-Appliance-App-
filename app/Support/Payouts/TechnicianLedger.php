@@ -13,6 +13,7 @@ use App\Models\ServiceJob;
 use App\Models\TechnicianPayoutShare;
 use App\Models\TechnicianReviewBonus;
 use App\Models\User;
+use App\Support\Billing\CashOnHand;
 use App\Support\Billing\JobProfit;
 use App\Support\Locale\Currencies;
 use Carbon\CarbonImmutable;
@@ -59,6 +60,8 @@ class TechnicianLedger
     /** @var Collection<int, array<string, mixed>>|null */
     private ?Collection $rows = null;
 
+    private ?CashOnHand $cash = null;
+
     public readonly User $technician;
 
     /**
@@ -97,6 +100,25 @@ class TechnicianLedger
             'need_to_close' => $rows->whereNotNull('todo')->count(),
             'missing' => $rows->filter(fn (array $row) => self::missingShare($row))->count(),
         ];
+    }
+
+    public function cash(): CashOnHand
+    {
+        return $this->cash ??= new CashOnHand($this->technician);
+    }
+
+    /**
+     * The settlement (December 26 task), the one calculation of every screen and of the payout: to pay out minus the cash
+     * the technician has. Above zero the company owes the technician, below zero the technician owes the company.
+     *
+     * @return array{share: int, cash: int, balance: int}
+     */
+    public function settlement(): array
+    {
+        $share = (int) $this->rows()->sum('due');
+        $cash = $this->cash()->total();
+
+        return ['share' => $share, 'cash' => $cash, 'balance' => $share - $cash];
     }
 
     /** Paid by the customer and closed, but there is no share to count. */

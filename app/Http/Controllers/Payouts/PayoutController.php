@@ -56,7 +56,8 @@ class PayoutController extends Controller
         TechnicianController::authorizeTechnician($membership);
         $request->replace(MoneyInput::cleanPaths($request->input(), ['amount']));
         $data = $request->validate([
-            'job_ids' => ['required', 'array', 'min:1'],
+            // Empty: only money owed back for cash taken off before.
+            'job_ids' => ['present', 'array'],
             'job_ids.*' => ['integer'],
             'paid_on' => ['required', 'date'],
             'amount' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
@@ -65,6 +66,9 @@ class PayoutController extends Controller
             'to' => ['nullable', 'date'],
             // The total on the screen (minor units) and the key of this tap.
             'expected' => ['nullable', 'integer'],
+            // "Deduct cash in hand", on by default, and the cash on the screen.
+            'deduct_cash' => ['nullable', 'boolean'],
+            'expected_cash' => ['nullable', 'integer'],
             'request_key' => ['nullable', 'string', 'max:64'],
         ]);
 
@@ -79,6 +83,8 @@ class PayoutController extends Controller
             $data['to'] ?? null,
             $data['request_key'] ?? null,
             isset($data['expected']) ? (int) $data['expected'] : null,
+            (bool) ($data['deduct_cash'] ?? true),
+            isset($data['expected_cash']) ? (int) $data['expected_cash'] : null,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('payouts.paid_out_done')]);

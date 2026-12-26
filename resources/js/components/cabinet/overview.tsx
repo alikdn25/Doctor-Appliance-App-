@@ -1,6 +1,8 @@
 import { Link } from '@inertiajs/react';
 import { CheckCircle2, ChevronRight, ListChecks } from 'lucide-react';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { Money } from '@/components/cabinet/money-row';
 import { PayoutHistory } from '@/components/cabinet/payout-history';
 import { Stats } from '@/components/cabinet/stats';
 import type { Cabinet, CabinetJob } from '@/components/cabinet/types';
@@ -16,48 +18,22 @@ const PAGE = 20;
 
 const FILTERS = ['all', 'waiting', 'ready', 'paid_out'] as const;
 
-/** The technician's cabinet from top to bottom; the Owner sees the same on Overview. */
+/** The technician's cabinet from top to bottom; the Owner sees the same on Overview, with their own card on top. */
 export function CabinetOverview({
     cabinet,
     needToCloseUrl,
+    settlement,
 }: {
     cabinet: Cabinet;
     needToCloseUrl: string;
+    /** The card with the share, the cash and the result. */
+    settlement?: ReactNode;
 }) {
     const t = useTrans();
-    const parts = (['shares', 'bonuses', 'reimbursements'] as const).filter(
-        (part) => cabinet.ready_parts[part],
-    );
 
     return (
         <>
-            <section className="da-card space-y-3 p-4">
-                <div>
-                    <h2 className="text-sm font-medium text-muted-foreground">
-                        {t('cabinet.ready')}
-                    </h2>
-                    <p
-                        className="text-4xl font-bold [overflow-wrap:anywhere] text-[#116130] tabular-nums"
-                        data-test="cabinet-ready"
-                    >
-                        {cabinet.ready}
-                    </p>
-                </div>
-                {parts.length > 0 && (
-                    <dl className="space-y-1 text-sm">
-                        {parts.map((part) => (
-                            <div key={part} className="flex justify-between">
-                                <dt className="text-muted-foreground">
-                                    {t(`cabinet.ready_parts.${part}`)}
-                                </dt>
-                                <dd className="font-medium tabular-nums">
-                                    {cabinet.ready_parts[part]}
-                                </dd>
-                            </div>
-                        ))}
-                    </dl>
-                )}
-            </section>
+            {settlement}
 
             <section
                 className="da-card flex items-center justify-between gap-3 px-4 py-3"
@@ -239,30 +215,6 @@ export function JobHead({ job }: { job: CabinetJob }) {
             >
                 {t(`cabinet.jobs.status.${job.status}`)}
             </Badge>
-        </div>
-    );
-}
-
-export function Money({
-    label,
-    value,
-    strong = false,
-}: {
-    label: string;
-    value: string;
-    strong?: boolean;
-}) {
-    return (
-        <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd
-                className={cn(
-                    'tabular-nums',
-                    strong ? 'font-semibold' : 'text-muted-foreground',
-                )}
-            >
-                {value}
-            </dd>
         </div>
     );
 }

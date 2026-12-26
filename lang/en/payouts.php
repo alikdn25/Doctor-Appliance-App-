@@ -25,6 +25,8 @@ return [
         'cheque' => 'Cheque',
         'bank_transfer' => 'Bank transfer',
         'other' => 'Other',
+        // Covered by the technician's cash in full.
+        'offset' => 'Cash in hand',
     ],
     'errors' => [
         'paid_out' => 'This job is already paid out.',

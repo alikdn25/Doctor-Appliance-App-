@@ -68,7 +68,7 @@ return [
         'other_ways' => 'Other ways to pay (payment link, QR code, check …)',
         'failed' => 'Payment did not go through: :error',
         'cancelled' => 'Payment was cancelled. Nothing was charged.',
-        'confirm_cash' => 'Mark :amount paid in cash?',
+        'paid_cash' => 'Paid in cash',
         'confirm_transfer' => 'Mark :amount paid by :method?',
     ],
 

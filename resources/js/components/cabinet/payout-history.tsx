@@ -1,8 +1,9 @@
 import type { PayoutHistoryRow } from '@/components/cabinet/types';
+import { Money } from '@/components/cabinet/money-row';
 import { DateText } from '@/components/ui/date-text';
 import { useTrans } from '@/lib/i18n';
 
-/** Past payouts: date, amount, method and the jobs in each. */
+/** Past payouts: date, what was transferred and how; open, the share, the cash taken off and the jobs. */
 export function PayoutHistory({ history }: { history: PayoutHistoryRow[] }) {
     const t = useTrans();
 
@@ -42,6 +43,33 @@ export function PayoutHistory({ history }: { history: PayoutHistoryRow[] }) {
                                 {payout.amount}
                             </span>
                         </summary>
+                        <dl
+                            className="grid gap-1 border-t border-border/60 px-3 py-2 text-sm"
+                            data-test="payout-history-sums"
+                        >
+                            <Money
+                                label={t('cash.payout.history_share')}
+                                value={payout.share}
+                                strong
+                            />
+                            {payout.cash && (
+                                <Money
+                                    label={t('cash.payout.history_cash')}
+                                    value={payout.cash}
+                                    strong
+                                />
+                            )}
+                            <Money
+                                label={t('cash.payout.history_transfer')}
+                                value={payout.amount}
+                                strong
+                            />
+                            <Money
+                                label={t('payouts.method')}
+                                value={payout.method_label}
+                                strong
+                            />
+                        </dl>
                         <ul className="divide-y divide-border/60 border-t border-border/60 px-3">
                             {payout.jobs.map((job, index) => (
                                 <li key={index} className="py-2 text-sm">

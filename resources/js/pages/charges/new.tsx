@@ -212,8 +212,12 @@ export default function NewCharge(props: Props) {
                                 report,
                             ).finally(() => router.visit(paid.paid_url));
                         }}
-                        payload={(method) => ({
+                        balance={totals.total_minor}
+                        payload={(method, amount) => ({
                             method,
+                            ...(method === 'cash'
+                                ? { cash_received: amount }
+                                : {}),
                             draft: {
                                 ...body,
                                 customer: customerOpen ? customer : null,

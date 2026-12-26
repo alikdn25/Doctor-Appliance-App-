@@ -947,8 +947,9 @@ set up is built, stays off and says what is missing.
 
 #### 7.24.2 No Cash on hand
 
-- The Cash on hand line and page are removed from every screen (My Jobs, More, Expenses & taxes). Cash payments are
-  still recorded; the cash of a period is shown only in Statistics (money by payment method).
+- The Cash on hand line and page are removed from My Jobs, More and Expenses & taxes. Since December 26 (§7.33) cash is
+  shown in the job, on the Technicians screen, in the technician's cabinet and on the technician's card on Today; no
+  other screen gets the line back. The cash of a period is in Statistics (money by payment method).
 
 #### 7.24.3 Fields for Statistics
 
@@ -1311,8 +1312,8 @@ RU / EN, independent of the keyboard.**
 - **Review received** (Owner; a closed job, on the job page and in the technician's Jobs): date, bonus, note, all
   optional; on a shared job who gets it and how much. The bonus is its own line of the payout, can change until paid
   out and, after a payout, goes to the next one. The technician gets one push: "New review! +$20" or "New review!".
-- **My cabinet** (technician, view only; second in More, a card with the amount on Today; replaces My earnings): Ready to
-  be paid (shares + bonuses + money back for parts, for all unpaid time), Waiting for customer payment, "Need to close:
+- **My cabinet** (technician, view only; second in More, a card with the result on Today; replaces My earnings): the
+  settlement (§7.33: My share = shares + bonuses + money back for parts, for all unpaid time), Waiting for customer payment, "Need to close:
   N" or "All done", statistics, My jobs (All, Waiting for customer, Ready, Paid out), Payout history. The server sends
   the technician only their own share, bonuses and money back: no profit, costs, percent or other technicians.
 - **Need to close**: a job not closed after its day (Close job), finished without an invoice (Create invoice), an invoice
@@ -1328,6 +1329,34 @@ RU / EN, independent of the keyboard.**
   Team → Payouts opens the same screen.
 - A share and the money back for parts are ready when the customer has paid and the job is closed (or its share was
   typed); on a job closed without a charge the money back is ready at once. A bonus is ready at once.
+
+### 7.33 Cash with the technician and the settlement (owner's task of December 26)
+
+- **Every window with Cash** (Close job, Take payment, Mark as paid, Close by voice) has two fields, none required:
+  "Cash received" (the balance with taxes, can be changed) and "Who has the cash" (the technicians of the job and the
+  Owner; by default the person marking the payment, and the job's technician when the office does it for them). Less
+  than the balance is a part payment: the rest stays unpaid.
+- **On the job**: "Cash: $315 · Anton", a row per cash payment. A tap changes the amount (the invoice's payment follows)
+  and who has the cash, on closed jobs too. The office always can; a technician only their own cash, until it is handed
+  over or settled. The old values are in the change log. Cash recorded before without a person says "Choose who has it"
+  and counts for nobody until then.
+- **Cash in hand** = cash received by the technician − handed over − settled in payouts, also from jobs not closed or paid
+  in part. A cancelled payment, another method, a deleted job and a refund in cash change it at once. A refund in cash
+  comes out of the payment's cash while its holder still has it, otherwise from the person giving it back. Cash with the
+  Owner is not in the settlement.
+- **Result** = to pay out (shares + bonuses + money back for parts, §7.32) − cash in hand. Above zero the company owes the
+  technician, below zero the technician owes the company, zero is "All settled". One calculation
+  (`TechnicianLedger::settlement`) for every screen and for the payout. Shares, records and statistics do not depend on
+  cash.
+- **Owner**: the card on top of Overview and Payouts ("You owe Anton $55.00" / "Anton owes you $80.00", Technician's share,
+  Cash in hand with the list of jobs), and cash and result on every card of Technicians. "Cash handed over" (Owner only:
+  amount, all of it by default; date; note) can be undone.
+- **Paid out**: the share of the ticked jobs, minus cash, to transfer; "Deduct cash in hand" is on by default. The cash is
+  settled together with the payout, in one step, up to the share; more cash than share transfers 0 and the rest stays for
+  the next payout. A payment cancelled after it was settled leaves the past payout as it is and is paid back with the next
+  one. History: share, taken off in cash, transferred, method.
+- **Technician**: the same card in My cabinet ("You will receive $55.00" / "You owe the company $80.00") and the result on
+  Today; only their own money, and a debt is never red.
 
 ## 8. Google review requests
 

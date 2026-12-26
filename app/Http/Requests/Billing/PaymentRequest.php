@@ -38,6 +38,7 @@ class PaymentRequest extends FormRequest
             'method' => ['nullable', Rule::in(array_map(fn (PaymentMethod $m) => $m->value, PaymentMethod::manual(currentCompany())))],
             'reference' => ['nullable', 'string', 'max:100'],
             'note' => ['nullable', 'string', 'max:1000'],
+            'cash_holder_id' => ['nullable', 'integer'],
             'receipt' => ['nullable', 'file', 'image', 'max:8192'],
             'received_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$this->today()],
         ];

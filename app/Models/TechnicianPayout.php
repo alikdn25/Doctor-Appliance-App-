@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
  * @property int $company_id
  * @property int $user_id
  * @property Carbon $paid_on
- * @property int $amount Minor units
+ * @property int $amount Minor units; what was transferred (after the cash taken off)
  * @property string $currency
  * @property string $method
  * @property Carbon|null $period_start
@@ -26,6 +26,9 @@ use Illuminate\Support\Carbon;
 class TechnicianPayout extends Model
 {
     use BelongsToCompany;
+
+    /** Method of a payout covered by the technician's cash in full: nothing was transferred. */
+    public const OFFSET = 'offset';
 
     protected $fillable = ['user_id', 'paid_on', 'amount', 'currency', 'method', 'period_start', 'period_end', 'created_by', 'request_key'];
 
@@ -50,6 +53,16 @@ class TechnicianPayout extends Model
     public function expenses(): HasMany
     {
         return $this->hasMany(BusinessExpense::class)->withTrashed();
+    }
+
+    /**
+     * The technician's cash taken off this payout.
+     *
+     * @return HasMany<CashMovement, $this>
+     */
+    public function cashOffsets(): HasMany
+    {
+        return $this->hasMany(CashMovement::class)->where('type', CashMovement::OFFSET);
     }
 
     /** @return BelongsTo<User, $this> */

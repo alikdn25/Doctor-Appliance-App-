@@ -20,6 +20,7 @@ class VoidBillingRecord
     public function __construct(
         private readonly SyncInvoice $syncInvoice,
         private readonly AuditLogger $audit,
+        private readonly CashLedger $cash,
     ) {}
 
     public function payment(Payment $payment, User $user, ?string $reason): void
@@ -38,6 +39,8 @@ class VoidBillingRecord
 
             $payment->forceFill(['voided_at' => now(), 'voided_by' => $user->id, 'void_reason' => $reason])->save();
             $this->syncInvoice->handle($payment->invoice()->firstOrFail(), $user);
+            // The cash leaves the person who had it.
+            $this->cash->paymentVoided($payment, $user);
 
             $this->audit->record('payment.voided', $payment, [
                 'invoice_id' => $payment->invoice_id,

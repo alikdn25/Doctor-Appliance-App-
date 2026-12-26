@@ -9,6 +9,8 @@ import {
     toMinor,
     useMoney,
 } from '@/components/billing/money';
+import { CashHolderField } from '@/components/billing/cash-fields';
+import type { CashSetup } from '@/components/billing/cash-fields';
 import { NumberHint } from '@/components/billing/number-hint';
 import { FormField } from '@/components/form-field';
 import { Button } from '@/components/ui/button';
@@ -44,6 +46,7 @@ export function PaymentDialog({
     currency,
     methods,
     today,
+    cash,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -52,6 +55,8 @@ export function PaymentDialog({
     currency: string;
     methods: Option[];
     today: string;
+    /** Who may have the cash (December 26 task). */
+    cash: CashSetup;
 }) {
     const t = useTrans();
     const money = useMoney(currency);
@@ -64,6 +69,7 @@ export function PaymentDialog({
         note: string;
         received_on: string;
         receipt: File | null;
+        cash_holder_id: number | null;
     }>({
         amount: fromMinor(balance, currency),
         method: '',
@@ -71,6 +77,7 @@ export function PaymentDialog({
         note: '',
         received_on: today,
         receipt: null,
+        cash_holder_id: cash.holder_id,
     });
 
     useEffect(() => {
@@ -83,6 +90,7 @@ export function PaymentDialog({
                 note: '',
                 received_on: today,
                 receipt: null,
+                cash_holder_id: cash.holder_id,
             });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -98,6 +106,7 @@ export function PaymentDialog({
             amount: normalizeNumber(d.amount),
             reference: referenceLabel[d.method] ? d.reference : '',
             receipt: d.method === 'cash' ? d.receipt : null,
+            cash_holder_id: d.method === 'cash' ? d.cash_holder_id : null,
         }));
         form.post(store(invoiceId).url, {
             preserveScroll: true,
@@ -117,7 +126,7 @@ export function PaymentDialog({
                         {t('invoices.balance')}: {money(balance)}
                     </DialogDescription>
                 </DialogHeader>
-                <form onSubmit={submit} className="space-y-4">
+                <form onSubmit={submit} className="min-w-0 space-y-4">
                     <div
                         role="radiogroup"
                         aria-label={t('payments.fields.method')}
@@ -149,7 +158,18 @@ export function PaymentDialog({
 
                     <FormField
                         id="payment-amount"
-                        label={t('payments.fields.amount')}
+                        label={t(
+                            method === 'cash'
+                                ? 'cash.received'
+                                : 'payments.fields.amount',
+                        )}
+                        hint={
+                            method === 'cash' && amount > 0 && amount < balance
+                                ? t('cash.received_hint', {
+                                      amount: money(balance - amount),
+                                  })
+                                : undefined
+                        }
                         error={form.errors.amount}
                     >
                         <div className="flex gap-2">
@@ -193,6 +213,18 @@ export function PaymentDialog({
                             }
                         />
                     </FormField>
+
+                    {method === 'cash' && (
+                        <CashHolderField
+                            id="payment-cash-holder"
+                            people={cash.people}
+                            value={form.data.cash_holder_id}
+                            onChange={(id) =>
+                                form.setData('cash_holder_id', id)
+                            }
+                            error={form.errors.cash_holder_id}
+                        />
+                    )}
 
                     {referenceLabel[method] && (
                         <FormField
@@ -248,7 +280,7 @@ export function PaymentDialog({
                             <Button
                                 asChild
                                 variant="outline"
-                                className="cursor-pointer justify-start"
+                                className="w-full min-w-0 cursor-pointer justify-start"
                             >
                                 <label>
                                     <Camera />

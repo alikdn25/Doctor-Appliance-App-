@@ -28,6 +28,7 @@ use App\Payments\PaymentProviders;
 use App\Services\AuditLogger;
 use App\Support\Billing\BillingPresenter;
 use App\Support\Billing\BillTo;
+use App\Support\Billing\CashHolders;
 use App\Support\Billing\RefundAmounts;
 use App\Support\Billing\Warranties;
 use App\Support\Jobs\JobPresenter;
@@ -525,6 +526,10 @@ class InvoiceController extends Controller
             // they were on the invoice, and how the paid money came in.
             'refund' => Gate::allows('refund', $invoice) ? self::refundSetup($invoice) : null,
             'paymentMethods' => PaymentMethod::manualOptions(currentCompany()),
+            // Who has the cash (December 26 task): for a new payment, and of each cash payment saved.
+            'cashSetup' => CashHolders::setup($invoice->job, request()->user()),
+            'cashPayments' => $invoice->payments->where('method', PaymentMethod::Cash)->whereNull('refunded_payment_id')
+                ->map(fn (Payment $p) => CashHolders::row($p, $invoice->job, request()->user()))->values(),
             'today' => $this->today(),
             'online' => $this->online($invoice, $providers, $links),
             'delivery' => BillingPresenter::delivery($invoice),

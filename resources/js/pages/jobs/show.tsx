@@ -36,6 +36,7 @@ import {
 import { Fragment, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApplianceImage } from '@/components/appliance-image';
+import type { CashSetup } from '@/components/billing/cash-fields';
 import { DocumentList } from '@/components/billing/document-list';
 import { useMoney } from '@/components/billing/money';
 import { PaymentDialog } from '@/components/billing/payment-dialog';
@@ -80,6 +81,8 @@ import type { PartItem, SupplierOption } from '@/components/parts/types';
 import { VoiceCloseSheet } from '@/components/jobs/voice-close-sheet';
 import { ReviewReceivedButton } from '@/components/cabinet/review-received';
 import type { ReviewReceived } from '@/components/cabinet/types';
+import { JobCash } from '@/components/jobs/job-cash';
+import type { CashPayment } from '@/components/jobs/job-cash';
 import { CloseJobSheet } from '@/components/jobs/close-job-sheet';
 import type { CloseSheetSetup } from '@/components/jobs/close-job-sheet';
 import type {
@@ -314,6 +317,9 @@ type Props = {
     paymentMethods: Option[];
     /** The Close job window (owner's task of November 26); null once the job is closed. */
     closeSheet: CloseSheetSetup | null;
+    /** Cash of the job and who has it (December 26 task). */
+    cashPayments: CashPayment[];
+    cashSetup: CashSetup;
     applianceCategories: Option[];
 };
 
@@ -605,6 +611,8 @@ export default function JobShow({
     messaging,
     payable,
     closeSheet,
+    cashPayments,
+    cashSetup,
     paymentMethods,
     receipt,
     applianceCategories,
@@ -1370,6 +1378,7 @@ export default function JobShow({
                             </span>
                         )}
                     </div>
+                    <JobCash payments={cashPayments} />
                     <div
                         className="flex items-start gap-3"
                         data-test="job-customer"
@@ -2424,6 +2433,7 @@ export default function JobShow({
                     currency={paying.currency}
                     methods={paymentMethods}
                     today={today}
+                    cash={cashSetup}
                 />
             )}
 
@@ -2527,6 +2537,7 @@ export default function JobShow({
                     open={voiceCloseOpen}
                     onOpenChange={setVoiceCloseOpen}
                     jobId={job.id}
+                    cashSetup={cashSetup}
                     applianceCategories={applianceCategories}
                 />
             )}

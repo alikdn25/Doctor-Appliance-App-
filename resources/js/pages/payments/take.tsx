@@ -67,6 +67,7 @@ export default function TakePaymentPage(props: Props) {
                     screen={props}
                     amount={invoice.balance_input}
                     amountLabel={invoice.balance_formatted}
+                    balance={invoice.balance}
                     editable
                     payload={(method, amount) => ({
                         method,

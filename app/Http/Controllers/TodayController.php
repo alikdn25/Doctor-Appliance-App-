@@ -18,7 +18,7 @@ class TodayController extends Controller
     {
         return Inertia::render('today', [
             'summary' => MorningSummary::for($request->user()),
-            'readyToBePaid' => MyCabinetController::ready($request->user()),
+            'mySettlement' => MyCabinetController::today($request->user()),
         ]);
     }
 }

@@ -9,7 +9,13 @@ import {
     Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { currencyDecimals, useMoney } from '@/components/billing/money';
+import { CashFields, emptyCash } from '@/components/billing/cash-fields';
+import type { CashSetup } from '@/components/billing/cash-fields';
+import {
+    currencyDecimals,
+    normalizeNumber,
+    useMoney,
+} from '@/components/billing/money';
 import { TaxIncludedSwitch } from '@/components/billing/tax-included-switch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -111,11 +117,14 @@ export function VoiceCloseSheet({
     open,
     onOpenChange,
     jobId,
+    cashSetup,
     applianceCategories = [],
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     jobId: number;
+    /** Who may have the cash (December 26 task). */
+    cashSetup: CashSetup;
     applianceCategories?: Option[];
 }) {
     const t = useTrans();
@@ -125,6 +134,7 @@ export function VoiceCloseSheet({
     const [draft, setDraft] = useState<Draft | null>(null);
     const [totals, setTotals] = useState<Money | null>(null);
     const [taxes, setTaxes] = useState<Tax[]>([]);
+    const [cash, setCash] = useState(emptyCash);
     const money = useMoney(totals?.currency);
     const decimals = currencyDecimals(totals?.currency ?? 'USD');
     const recalcTimer = useRef<number | undefined>(undefined);
@@ -134,6 +144,7 @@ export function VoiceCloseSheet({
         if (open) {
             setDraft(null);
             setTotals(null);
+            setCash(emptyCash);
             setError(null);
         }
     }, [open]);
@@ -263,6 +274,15 @@ export function VoiceCloseSheet({
                         description: line.description.trim(),
                         amount: amountOf(line.amount),
                     })),
+                ...(draft.payment === 'cash'
+                    ? {
+                          cash_received:
+                              cash.amount === null
+                                  ? null
+                                  : normalizeNumber(cash.amount),
+                          cash_holder_id: cash.holderId ?? cashSetup.holder_id,
+                      }
+                    : {}),
                 send,
             } as never,
             {
@@ -747,6 +767,16 @@ export function VoiceCloseSheet({
                                 label={t('automation.voice_close.payment')}
                                 className="flex w-full flex-wrap [&>button]:flex-1"
                             />
+                            {draft.payment === 'cash' && totals.total > 0 && (
+                                <CashFields
+                                    idPrefix="voice"
+                                    setup={cashSetup}
+                                    value={cash}
+                                    onChange={setCash}
+                                    currency={totals.currency}
+                                    balance={totals.total}
+                                />
+                            )}
                         </div>
 
                         {/* Status and appliance */}

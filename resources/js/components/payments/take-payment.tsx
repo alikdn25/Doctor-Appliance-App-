@@ -7,6 +7,9 @@ import {
     WifiOff,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { CashFields, emptyCash } from '@/components/billing/cash-fields';
+import type { CashSetup } from '@/components/billing/cash-fields';
+import { normalizeNumber, toMinor } from '@/components/billing/money';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
@@ -33,6 +36,8 @@ export type ChargeScreen = {
     /** The "Service call" chip's line (Company → Invoices). */
     service_call: ServiceCall;
     methods: { cash: boolean; e_transfer_label: string };
+    /** Who may have the cash. */
+    cash: CashSetup;
     reader: { connected: boolean; session_url: string; settings_url: string };
     urls: { preview: string; lookup: string; store: string };
 };
@@ -129,6 +134,7 @@ export function TakePayment({
     screen,
     amount,
     amountLabel,
+    balance,
     editable,
     payload,
     onPaid,
@@ -139,8 +145,10 @@ export function TakePayment({
     amount: string;
     /** Formatted for display, e.g. "$168.00". */
     amountLabel: string;
+    /** What is owed in minor units; without it `amount` is. */
+    balance?: number;
     editable: boolean;
-    /** The body of POST charges for this method and amount. */
+    /** The body of POST charges for this method and amount (for Cash: what was received). */
     payload: (method: Method, amount: string) => Record<string, unknown>;
     /** Instead of opening the Paid screen (the Close job window goes on to "Receipt & review"). */
     onPaid?: (paid: PaidResult) => void;
@@ -160,6 +168,8 @@ export function TakePayment({
     // The full SDK error (code, message, debugCode, details) under the plain message.
     const [errorDetails, setErrorDetails] = useState<string | null>(null);
     const [confirm, setConfirm] = useState<Method | null>(null);
+    const [cash, setCash] = useState(emptyCash);
+    const owed = balance ?? toMinor(amount, screen.currency);
 
     // The paired reader connects as soon as the screen opens.
     useEffect(() => {
@@ -182,7 +192,16 @@ export function TakePayment({
         try {
             const started = await post<StoreResponse>(
                 screen.urls.store,
-                payload(method, value),
+                method === 'cash'
+                    ? {
+                          ...payload(
+                              method,
+                              normalizeNumber(cash.amount ?? ''),
+                          ),
+                          cash_holder_id:
+                              cash.holderId ?? screen.cash.holder_id,
+                      }
+                    : payload(method, value),
             );
 
             if (started.status === 'paid') {
@@ -351,7 +370,14 @@ export function TakePayment({
                         size="lg"
                         loading={busy === 'cash'}
                         disabled={busy !== null && busy !== 'cash'}
-                        onClick={() => setConfirm('cash')}
+                        onClick={() => {
+                            // The amount on top, when it was changed.
+                            setCash({
+                                ...emptyCash,
+                                amount: editable ? value : null,
+                            });
+                            setConfirm('cash');
+                        }}
                         data-test="charge-cash"
                     >
                         <Banknote /> {t('charges.take.cash')}
@@ -390,7 +416,7 @@ export function TakePayment({
                 onOpenChange={(open) => !open && setConfirm(null)}
                 title={
                     confirm === 'cash'
-                        ? t('charges.take.confirm_cash', { amount: shown })
+                        ? t('charges.take.paid_cash')
                         : t('charges.take.confirm_transfer', {
                               amount: shown,
                               method: screen.methods.e_transfer_label,
@@ -406,7 +432,18 @@ export function TakePayment({
                     setConfirm(null);
                     if (method) void run(method);
                 }}
-            />
+            >
+                {confirm === 'cash' && (
+                    <CashFields
+                        idPrefix="take"
+                        setup={screen.cash}
+                        value={cash}
+                        onChange={setCash}
+                        currency={screen.currency}
+                        balance={owed}
+                    />
+                )}
+            </ConfirmDialog>
         </div>
     );
 }

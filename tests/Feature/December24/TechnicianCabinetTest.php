@@ -448,9 +448,9 @@ test('Need to close lists what is missing with the right action, and done jobs l
 test('Today shows the technician what is ready, and nobody else', function () {
     cabPercent($this->tom, 40);
     cabinetJob([$this->tom]);
-    $this->actingAs($this->tom)->get(route('jobs.mine'))->assertInertia(fn (Assert $page) => $page->where('readyToBePaid', '$40.00'));
-    $this->get(route('jobs.mine', ['date' => '2026-12-03']))->assertInertia(fn (Assert $page) => $page->where('readyToBePaid', null));
-    $this->get(route('today'))->assertInertia(fn (Assert $page) => $page->where('readyToBePaid', '$40.00'));
+    $this->actingAs($this->tom)->get(route('jobs.mine'))->assertInertia(fn (Assert $page) => $page->where('mySettlement', ['state' => 'to_technician', 'amount' => '$40.00']));
+    $this->get(route('jobs.mine', ['date' => '2026-12-03']))->assertInertia(fn (Assert $page) => $page->where('mySettlement', null));
+    $this->get(route('today'))->assertInertia(fn (Assert $page) => $page->where('mySettlement', ['state' => 'to_technician', 'amount' => '$40.00']));
     $this->get('/my-earnings')->assertRedirect('/my-cabinet');
-    $this->actingAs($this->owner)->get(route('jobs.mine'))->assertInertia(fn (Assert $page) => $page->where('readyToBePaid', null));
+    $this->actingAs($this->owner)->get(route('jobs.mine'))->assertInertia(fn (Assert $page) => $page->where('mySettlement', null));
 });

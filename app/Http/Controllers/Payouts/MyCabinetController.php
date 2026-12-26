@@ -55,10 +55,14 @@ class MyCabinetController extends Controller
         return response()->noContent();
     }
 
-    /** "Ready to be paid" for the card on Today; null for everyone who is not a technician. */
-    public static function ready(User $user): ?string
+    /**
+     * The result for the card on Today; null for everyone who is not a technician.
+     *
+     * @return array{state: string, amount: string}|null
+     */
+    public static function today(User $user): ?array
     {
-        return $user->hasRole(UserRole::Technician) ? TechnicianCabinet::readyToday(self::own($user)) : null;
+        return $user->hasRole(UserRole::Technician) ? TechnicianCabinet::today(self::own($user)) : null;
     }
 
     private static function own(User $user): Membership

@@ -2,6 +2,8 @@ import { router } from '@inertiajs/react';
 import { Check } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { CashHolderField } from '@/components/billing/cash-fields';
+import type { CashSetup } from '@/components/billing/cash-fields';
 import { fromMinor } from '@/components/billing/money';
 import type { PaymentData } from '@/components/billing/types';
 import { FormField } from '@/components/form-field';
@@ -28,10 +30,13 @@ import type { Option } from '@/types';
 export function EditPaymentDialog({
     payment,
     methods,
+    cash,
     onOpenChange,
 }: {
     payment: PaymentData | null;
     methods: Option[];
+    /** Who has the cash of this payment; who would for one changed to Cash. */
+    cash: CashSetup;
     onOpenChange: (open: boolean) => void;
 }) {
     const t = useTrans();
@@ -43,12 +48,14 @@ export function EditPaymentDialog({
         reference: '',
         note: '',
     });
+    const [holderId, setHolderId] = useState<number | null>(null);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
 
     useEffect(() => {
         if (!payment) return;
         setErrors({});
+        setHolderId(cash.holder_id);
         setForm({
             amount: String(fromMinor(payment.amount, payment.currency)),
             method: payment.method,
@@ -62,6 +69,8 @@ export function EditPaymentDialog({
     }, [payment?.id]);
 
     const fromProvider = payment?.provider != null;
+    const asksHolder =
+        form.method === 'cash' && !fromProvider && !payment?.is_refund;
     const allMethods =
         payment && !methods.some((m) => m.value === payment.method)
             ? [
@@ -76,7 +85,10 @@ export function EditPaymentDialog({
         setBusy(true);
         const data = fromProvider
             ? { received_on: form.received_on, note: form.note }
-            : form;
+            : {
+                  ...form,
+                  cash_holder_id: asksHolder ? holderId : null,
+              };
         router.patch(update(payment.id).url, data, {
             preserveScroll: true,
             onSuccess: () => onOpenChange(false),
@@ -132,6 +144,15 @@ export function EditPaymentDialog({
                             ))}
                         </NativeSelect>
                     </FormField>
+                    {asksHolder && (
+                        <CashHolderField
+                            id="edit-payment-holder"
+                            people={cash.people}
+                            value={holderId}
+                            onChange={setHolderId}
+                            error={errors.cash_holder_id}
+                        />
+                    )}
                     <FormField
                         id="edit-payment-date"
                         label={t('payments.fields.received_on')}

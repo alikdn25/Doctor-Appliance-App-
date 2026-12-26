@@ -33,6 +33,11 @@ export type CabinetStats = {
 export type PayoutHistoryRow = {
     id: number;
     paid_on: string;
+    /** The share, bonuses and money back of the payout. */
+    share: string;
+    /** Taken off for the cash the technician had; null when nothing was. */
+    cash: string | null;
+    /** Transferred. */
     amount: string;
     method_label: string;
     jobs: {
@@ -44,10 +49,38 @@ export type PayoutHistoryRow = {
     }[];
 };
 
+/** Who owes whom: the one result of every screen. */
+export type SettlementResult = {
+    state: 'to_technician' | 'to_company' | 'settled';
+    amount: string;
+};
+
+export type Settlement = SettlementResult & {
+    share: string;
+    cash: string;
+    cash_minor: number;
+    cash_input: string;
+    lines: {
+        date: string;
+        customer: string | null;
+        number: number | null;
+        url: string | null;
+        amount: string;
+    }[];
+};
+
+export type HandedOver = {
+    id: number;
+    date: string;
+    amount: string;
+    note: string | null;
+};
+
 export type Cabinet = {
     /** New on every load; an old one means the screen came back from the browser history. */
     stamp: string;
     ready: string;
+    settlement: Settlement;
     ready_parts: {
         shares: string | null;
         bonuses: string | null;
