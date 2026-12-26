@@ -2,7 +2,9 @@
 
 namespace App\Support\Payouts;
 
+use App\Models\CashMovement;
 use App\Models\Membership;
+use App\Models\ServiceJob;
 use App\Support\Billing\Money;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -17,7 +19,7 @@ class TechnicianCabinet
     /**
      * @return array<string, mixed>
      */
-    public static function view(TechnicianLedger $ledger): array
+    public static function view(TechnicianLedger $ledger, bool $forOwner = false): array
     {
         $totals = $ledger->totals();
 
@@ -25,6 +27,7 @@ class TechnicianCabinet
             // A new value on every load: a screen restored by "back" sees it is an old one and loads again.
             'stamp' => Str::random(12),
             'ready' => self::money($totals['ready']),
+            'settlement' => self::settlement($ledger, $forOwner),
             'ready_parts' => [
                 'shares' => self::amount($totals['shares']),
                 'bonuses' => self::amount($totals['bonuses']),
@@ -36,6 +39,69 @@ class TechnicianCabinet
             'jobs' => $ledger->rows()->where('status', '!=', TechnicianLedger::OPEN)->map(fn (array $row) => self::job($row))->values()->all(),
             'history' => TechnicianPayouts::history($ledger->technician),
         ];
+    }
+
+    /**
+     * The card with the share, the cash and the result, and what the cash is made of.
+     *
+     * @return array<string, mixed>
+     */
+    public static function settlement(TechnicianLedger $ledger, bool $forOwner): array
+    {
+        $lines = $ledger->cash()->lines();
+        $own = $forOwner ? null : ServiceJob::query()->assignedTo($ledger->technician)->whereKey($lines->pluck('job.id')->filter())->pluck('id')->flip();
+
+        return [
+            ...self::result($ledger->settlement()),
+            'share' => self::money($ledger->settlement()['share']),
+            'cash' => self::money($ledger->settlement()['cash']),
+            // Minor units, for the payout window and "Cash handed over".
+            'cash_minor' => $ledger->settlement()['cash'],
+            'cash_input' => Money::input(max(0, $ledger->settlement()['cash']), currentCompany()->currency),
+            'lines' => $lines->map(fn (array $line) => [
+                'date' => $line['on'],
+                'customer' => $line['customer'],
+                'number' => $line['job']?->number,
+                'url' => $line['job'] === null || $line['job']->trashed() || ($own !== null && ! $own->has($line['job']->id)) ? null : route('jobs.show', $line['job']),
+                'amount' => self::money($line['amount']),
+            ])->all(),
+        ];
+    }
+
+    /**
+     * Who owes whom, and how much.
+     *
+     * @param  array{share: int, cash: int, balance: int}  $settlement
+     * @return array{state: string, amount: string}
+     */
+    private static function result(array $settlement): array
+    {
+        return [
+            'state' => match (true) {
+                $settlement['balance'] > 0 => 'to_technician',
+                $settlement['balance'] < 0 => 'to_company',
+                default => 'settled',
+            },
+            'amount' => self::money(abs($settlement['balance'])),
+        ];
+    }
+
+    /**
+     * "Cash handed over" entries that still count, newest first (the Owner undoes a wrong one).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function handedOver(Membership $membership): array
+    {
+        return CashMovement::query()->where('user_id', $membership->user_id)->where('type', CashMovement::DEPOSIT)
+            ->whereNotIn('id', CashMovement::query()->whereNotNull('reverses_id')->select('reverses_id'))
+            ->orderByDesc('occurred_on')->orderByDesc('id')->get()
+            ->map(fn (CashMovement $m) => [
+                'id' => $m->id,
+                'date' => $m->occurred_on->toDateString(),
+                'amount' => Money::format(-$m->amount, $m->currency, currentCompany()->locale),
+                'note' => $m->note,
+            ])->all();
     }
 
     /**
@@ -135,6 +201,9 @@ class TechnicianCabinet
             'is_active' => $membership->is_active,
             'percent' => self::percent($membership),
             'due' => $totals['ready'],
+            'cash_minor' => $ledger->settlement()['cash'],
+            'cash' => self::money($ledger->settlement()['cash']),
+            'settlement' => self::result($ledger->settlement()),
             'ready' => self::money($totals['ready']),
             'waiting' => self::money($totals['waiting']),
             'waiting_count' => $totals['waiting_count'],
@@ -149,10 +218,14 @@ class TechnicianCabinet
         return $membership->payout_share_percent === null ? null : self::number((float) $membership->payout_share_percent);
     }
 
-    /** "Ready to be paid" on Today: the technician's own. */
-    public static function readyToday(Membership $membership): string
+    /**
+     * The card on Today: the technician's own result.
+     *
+     * @return array{state: string, amount: string}
+     */
+    public static function today(Membership $membership): array
     {
-        return self::money((new TechnicianLedger($membership, unpaidOnly: true))->totals()['ready']);
+        return self::result((new TechnicianLedger($membership, unpaidOnly: true))->settlement());
     }
 
     public static function money(int $minor): string

@@ -10,7 +10,8 @@ import {
 import type { ReactNode } from 'react';
 import { ContactLines, TogetherLine } from '@/components/jobs/contact-lines';
 import type { JobContact } from '@/components/jobs/contact-lines';
-import { ReadyToBePaidCard } from '@/components/cabinet/ready-card';
+import { SettlementTodayCard } from '@/components/cabinet/today-card';
+import type { SettlementResult } from '@/components/cabinet/types';
 import { ScreenHeader } from '@/components/screen-header';
 import { useCompanyTime } from '@/lib/datetime';
 import { useTrans } from '@/lib/i18n';
@@ -107,10 +108,10 @@ function Block({
  */
 export default function Today({
     summary,
-    readyToBePaid = null,
+    mySettlement = null,
 }: {
     summary: Summary;
-    readyToBePaid?: string | null;
+    mySettlement?: SettlementResult | null;
 }) {
     const t = useTrans();
     const time = useCompanyTime();
@@ -200,7 +201,7 @@ export default function Today({
                 subtitle={time.dateOnly(summary.date)}
             />
             <div className="mx-auto w-full max-w-2xl space-y-4 p-4 pb-28 sm:p-6">
-                {readyToBePaid && <ReadyToBePaidCard amount={readyToBePaid} />}
+                {mySettlement && <SettlementTodayCard result={mySettlement} />}
                 {noDate.length > 0 && (
                     <Block
                         icon={<CalendarOff />}

@@ -45,7 +45,7 @@ test('cash on site: Mark as paid from the job, then the review question and Comp
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('radio', { name: 'Cash' }).click();
     // Half now: the rest stays owed and the button shows it.
-    await dialog.getByLabel('Amount').fill('50');
+    await dialog.getByLabel('Cash received').fill('50');
     await dialog.getByRole('button', { name: /Mark as paid · / }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText(/\$62\.00/).first()).toBeVisible();

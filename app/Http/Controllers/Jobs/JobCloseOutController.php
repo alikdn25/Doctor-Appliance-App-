@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Jobs;
 
 use App\Http\Controllers\Billing\ChargeController;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Billing\DocumentRequest;
 use App\Models\GoogleProfile;
 use App\Models\Payment;
 use App\Models\ServiceJob;
 use App\Models\User;
 use App\Support\Billing\Money;
+use App\Support\Billing\MoneyInput;
 use App\Support\Jobs\JobCloseOut;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -36,11 +38,12 @@ class JobCloseOutController extends Controller
         $invoice = JobCloseOut::openInvoice($job);
 
         return [
-            ...app(ChargeController::class)->screen(),
+            ...app(ChargeController::class)->screen($job),
             'invoice' => $invoice === null ? null : [
                 'id' => $invoice->id,
                 'number' => $invoice->number,
                 'total' => Money::format($invoice->balance, $invoice->currency, $company->locale),
+                'balance_input' => Money::input($invoice->balance, $invoice->currency),
                 'url' => route('invoices.show', $invoice),
             ],
             'can_take_card' => Gate::allows('takeCharges'),
@@ -106,11 +109,13 @@ class JobCloseOutController extends Controller
     public function store(Request $request, ServiceJob $job, JobCloseOut $closeOut): RedirectResponse
     {
         Gate::authorize('work', $job);
+        $request->replace(MoneyInput::cleanPaths($request->input(), ['cash_received']));
         $data = $request->validate([
             'token' => ['required', 'string', 'max:64'],
             'method' => ['required', Rule::in(JobCloseOut::METHODS)],
             'payment_id' => ['nullable', 'integer'],
             'note' => ['nullable', 'string', 'max:5000'],
+            ...self::cashRules(),
             ...self::lineRules(),
             ...self::emailRules(),
         ]);
@@ -158,6 +163,19 @@ class JobCloseOutController extends Controller
             'lines.*.tax_rate_ids' => ['nullable', 'array', 'max:10'],
             'lines.*.tax_rate_ids.*' => ['integer'],
             'amounts_include_tax' => ['nullable', 'boolean'],
+        ];
+    }
+
+    /**
+     * "Cash received" and "Who has the cash" (December 26 task); empty = the whole balance and the default person.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public static function cashRules(): array
+    {
+        return [
+            'cash_received' => ['nullable', 'numeric', 'min:0', 'max:1000000', DocumentRequest::moneyRule(currentCompany()->currency)],
+            'cash_holder_id' => ['nullable', 'integer'],
         ];
     }
 

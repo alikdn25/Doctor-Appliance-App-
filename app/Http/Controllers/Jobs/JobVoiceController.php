@@ -14,6 +14,7 @@ use App\Services\AI\BookingEditor;
 use App\Services\AI\VoiceCloser;
 use App\Support\Billing\ChargeLines;
 use App\Support\Billing\DocumentTotals;
+use App\Support\Billing\MoneyInput;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -85,11 +86,13 @@ class JobVoiceController extends Controller
     public function confirmClose(Request $request, ServiceJob $job, VoiceCloser $closer): RedirectResponse
     {
         Gate::authorize('work', $job);
+        $request->replace(MoneyInput::cleanPaths($request->input(), ['cash_received']));
         $data = $request->validate([
             'note' => ['nullable', 'string', 'max:5000'],
             ...self::lineRules(),
             'amounts_include_tax' => ['required', 'boolean'],
             'payment' => ['required', Rule::in(VoiceCloser::PAYMENTS)],
+            ...JobCloseOutController::cashRules(),
             'status' => ['required', Rule::in(VoiceCloser::STATUSES)],
             'part_name' => ['nullable', 'string', 'max:255'],
             'appliance_type' => ['nullable', Rule::enum(ApplianceCategory::class)],

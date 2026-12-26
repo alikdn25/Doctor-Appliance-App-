@@ -12,9 +12,11 @@ use App\Models\Service;
 use App\Models\ServiceJob;
 use App\Payments\PaymentProviderException;
 use App\Payments\Square\SquareProvider;
+use App\Support\Billing\CashHolders;
 use App\Support\Billing\ChargeLines;
 use App\Support\Billing\DocumentTotals;
 use App\Support\Billing\Money;
+use App\Support\Billing\MoneyInput;
 use App\Support\Locale\Currencies;
 use App\Support\Payments\ChargeCheckout;
 use App\Support\Payments\PaidCustomer;
@@ -58,7 +60,7 @@ class ChargeController extends Controller
 
         $job->loadMissing('customer');
 
-        return Inertia::render('charges/new', [...$this->screen(), 'job' => [
+        return Inertia::render('charges/new', [...$this->screen($job), 'job' => [
             'id' => $job->id,
             'number' => $job->number,
             'customer' => $job->customer?->display_name,
@@ -135,7 +137,7 @@ class ChargeController extends Controller
         $invoice->loadMissing('customer');
 
         return Inertia::render('payments/take', [
-            ...$this->screen(),
+            ...$this->screen($invoice->job),
             'invoice' => [
                 'id' => $invoice->id,
                 'number' => $invoice->number,
@@ -183,10 +185,14 @@ class ChargeController extends Controller
     {
         Gate::authorize('takeCharges');
         $company = currentCompany();
+        $request->replace(MoneyInput::cleanPaths($request->input(), ['amount', 'cash_received']));
         $data = $request->validate([
             'method' => ['required', Rule::in(array_map(fn (PaymentMethod $m) => $m->value, ChargeCheckout::METHODS))],
             'invoice_id' => ['nullable', 'integer'],
             'amount' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
+            // Cash (December 26 task): what was received on a charge without a booking, and who has it.
+            'cash_received' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
+            'cash_holder_id' => ['nullable', 'integer'],
             'draft' => ['required_without:invoice_id', 'nullable', 'array'],
             ...$this->lineRules('draft.'),
             ...$this->customerRules('draft.customer.'),
@@ -209,6 +215,8 @@ class ChargeController extends Controller
             $invoice === null ? $data['draft'] : null,
             $invoice !== null && isset($data['amount']) ? Currencies::toMinor($data['amount'], $invoice->currency) : null,
             $method,
+            $invoice === null && filled($data['cash_received'] ?? null) ? Currencies::toMinor($data['cash_received'], $company->currency) : null,
+            isset($data['cash_holder_id']) ? (int) $data['cash_holder_id'] : null,
         );
 
         if ($charge->isPaid()) {
@@ -334,7 +342,7 @@ class ChargeController extends Controller
      *
      * @return array<string, mixed>
      */
-    public function screen(): array
+    public function screen(?ServiceJob $job = null): array
     {
         $company = currentCompany();
         $square = app(SquareProvider::class);
@@ -365,6 +373,8 @@ class ChargeController extends Controller
                 'cash' => $company->accepts_cash !== false,
                 'e_transfer_label' => PaymentMethod::BankTransfer->label(),
             ],
+            // "Cash received" and "Who has the cash".
+            'cash' => CashHolders::setup($job, request()->user()),
             'reader' => [
                 'connected' => $connection !== null && $connection->location_id !== null,
                 'session_url' => route('payments.reader.session'),

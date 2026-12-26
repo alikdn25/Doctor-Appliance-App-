@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { OwnerJobs } from '@/components/cabinet/owner-jobs';
 import { OwnerPayouts } from '@/components/cabinet/owner-payouts';
 import { CabinetOverview } from '@/components/cabinet/overview';
+import { SettlementCard } from '@/components/cabinet/settlement-card';
 import { SharePercent } from '@/components/cabinet/share-percent';
-import type { Cabinet, OwnerJob } from '@/components/cabinet/types';
+import type { Cabinet, HandedOver, OwnerJob } from '@/components/cabinet/types';
 import { ScreenHeader } from '@/components/screen-header';
 import { SwipeTabs } from '@/components/ui/swipe-tabs';
 import { useFreshPage } from '@/hooks/use-fresh-page';
@@ -19,6 +20,7 @@ type Props = {
     tab: Tab;
     cabinet: Cabinet;
     jobs: OwnerJob[];
+    handedOver: HandedOver[];
     methods: Option[];
     today: string;
 };
@@ -29,6 +31,7 @@ export default function Technician({
     tab: initialTab,
     cabinet,
     jobs,
+    handedOver,
     methods,
     today,
 }: Props) {
@@ -42,6 +45,12 @@ export default function Technician({
         url.searchParams.set('tab', next);
         window.history.replaceState(window.history.state, '', url);
     };
+    const settlement = (
+        <SettlementCard
+            cabinet={cabinet}
+            owner={{ member, handedOver, today }}
+        />
+    );
     const share = <SharePercent key={member.percent} member={member} />;
 
     return (
@@ -59,6 +68,7 @@ export default function Technician({
                             label: t('cabinet.tabs.overview'),
                             content: (
                                 <div className="space-y-4">
+                                    {settlement}
                                     {share}
                                     <CabinetOverview
                                         cabinet={cabinet}
@@ -87,14 +97,18 @@ export default function Technician({
                             value: 'payouts',
                             label: t('cabinet.tabs.payouts'),
                             content: (
-                                <OwnerPayouts
-                                    jobs={jobs}
-                                    history={cabinet.history}
-                                    memberId={member.id}
-                                    methods={methods}
-                                    today={today}
-                                    onSetShares={() => choose('jobs')}
-                                />
+                                <div className="space-y-4">
+                                    {settlement}
+                                    <OwnerPayouts
+                                        cash={cabinet.settlement.cash_minor}
+                                        jobs={jobs}
+                                        history={cabinet.history}
+                                        memberId={member.id}
+                                        methods={methods}
+                                        today={today}
+                                        onSetShares={() => choose('jobs')}
+                                    />
+                                </div>
                             ),
                         },
                     ]}

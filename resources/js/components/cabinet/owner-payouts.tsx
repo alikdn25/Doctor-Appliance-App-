@@ -1,7 +1,8 @@
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { useRef, useState } from 'react';
-import { useMoney } from '@/components/billing/money';
+import { normalizeNumber, toMinor, useMoney } from '@/components/billing/money';
+import { Money } from '@/components/cabinet/money-row';
 import { PayoutHistory } from '@/components/cabinet/payout-history';
 import type { OwnerJob, PayoutHistoryRow } from '@/components/cabinet/types';
 import { FormField } from '@/components/form-field';
@@ -18,19 +19,19 @@ import {
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Section } from '@/components/ui/section';
+import { SwitchRow } from '@/components/ui/switch-row';
 import { useTrans } from '@/lib/i18n';
+import { newKey } from '@/lib/request-key';
 import { store as payOut } from '@/routes/team/payouts';
 import type { Option } from '@/types';
 
-const newKey = () =>
-    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-
 /**
  * The Owner's Payouts tab: everything not paid out yet (a period is optional), all jobs ticked, and "Paid out", which
- * freezes the amounts and moves the jobs to History.
+ * takes the technician's cash off the transfer, freezes the amounts and moves the jobs to History.
  */
 export function OwnerPayouts({
     jobs,
+    cash,
     history,
     memberId,
     methods,
@@ -38,6 +39,8 @@ export function OwnerPayouts({
     onSetShares,
 }: {
     jobs: OwnerJob[];
+    /** Cash in hand, minor units; below zero = taken off before for a payment cancelled since. */
+    cash: number;
     history: PayoutHistoryRow[];
     memberId: number;
     methods: Option[];
@@ -47,9 +50,11 @@ export function OwnerPayouts({
 }) {
     const t = useTrans();
     const money = useMoney();
+    const currency = usePage().props.auth.company?.currency ?? 'USD';
     const [period, setPeriod] = useState({ from: '', to: '' });
     const [off, setOff] = useState<number[]>([]);
     const [paying, setPaying] = useState(false);
+    const [deduct, setDeduct] = useState(true);
     // One key per payout: the same tap sent twice is saved once.
     const key = useRef(newKey());
     const form = useForm({ paid_on: today, amount: '', method: 'e_transfer' });
@@ -61,17 +66,25 @@ export function OwnerPayouts({
     const missing = jobs.filter((job) => job.missing).length;
     const ticked = rows.filter((job) => !off.includes(job.job_id));
     const total = ticked.reduce((sum, job) => sum + job.due, 0);
+    const offset = deduct ? Math.min(cash, total) : 0;
+    const transfer = total - offset;
     const filtered = period.from !== '' || period.to !== '';
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.transform((data) => ({
             ...data,
-            amount: data.amount === '' ? null : data.amount,
+            // Nothing to transfer: the fields are hidden.
+            amount:
+                transfer === 0 || data.amount.trim() === ''
+                    ? null
+                    : normalizeNumber(data.amount),
             job_ids: ticked.map((job) => job.job_id),
             from: period.from || null,
             to: period.to || null,
             expected: total,
+            deduct_cash: deduct,
+            expected_cash: deduct ? cash : null,
             request_key: key.current,
         }));
         form.post(payOut(memberId).url, {
@@ -239,8 +252,12 @@ export function OwnerPayouts({
                 </div>
                 <Button
                     className="h-14 w-full text-base"
-                    disabled={total === 0}
-                    onClick={() => setPaying(true)}
+                    disabled={total === 0 && cash >= 0}
+                    onClick={() => {
+                        setDeduct(true);
+                        form.clearErrors();
+                        setPaying(true);
+                    }}
                     data-test="payout-paid-out"
                 >
                     {t('payouts.paid_out')}
@@ -263,6 +280,57 @@ export function OwnerPayouts({
                         <p className="text-sm text-muted-foreground">
                             {t('cabinet.payouts.jobs')}: {ticked.length}
                         </p>
+                        <div
+                            className="da-raised grid gap-2 rounded-2xl p-3 text-sm"
+                            data-test="payout-sums"
+                        >
+                            <dl className="grid gap-1">
+                                <Money
+                                    label={t('cash.payout.share')}
+                                    value={money(total)}
+                                    strong
+                                />
+                                {offset >= 0 ? (
+                                    <Money
+                                        label={t('cash.payout.minus')}
+                                        value={money(
+                                            offset === 0 ? 0 : -offset,
+                                        )}
+                                        strong
+                                    />
+                                ) : (
+                                    <Money
+                                        label={t('cash.payout.back')}
+                                        value={money(
+                                            offset === 0 ? 0 : -offset,
+                                        )}
+                                        strong
+                                    />
+                                )}
+                            </dl>
+                            <p className="flex items-baseline justify-between gap-3 border-t border-border/60 pt-2 font-semibold">
+                                <span>{t('cash.payout.transfer')}</span>
+                                <span
+                                    className="text-2xl font-bold tabular-nums"
+                                    data-test="payout-transfer"
+                                >
+                                    {money(transfer)}
+                                </span>
+                            </p>
+                            {cash - offset > 0 && (
+                                <p className="text-xs text-muted-foreground">
+                                    {t('cash.payout.left', {
+                                        amount: money(cash - offset),
+                                    })}
+                                </p>
+                            )}
+                        </div>
+                        <SwitchRow
+                            checked={deduct}
+                            onChange={setDeduct}
+                            label={t('cash.payout.deduct')}
+                            testId="deduct-cash"
+                        />
                         <FormField
                             id="paid_on"
                             label={t('payouts.paid_on')}
@@ -277,50 +345,71 @@ export function OwnerPayouts({
                                 }
                             />
                         </FormField>
-                        <FormField
-                            id="amount"
-                            label={t('payouts.pay_amount')}
-                            error={form.errors.amount}
-                        >
-                            <Input
-                                id="amount"
-                                inputMode="decimal"
-                                placeholder={money(total)}
-                                value={form.data.amount}
-                                onChange={(e) =>
-                                    form.setData('amount', e.target.value)
-                                }
-                            />
-                        </FormField>
-                        <FormField id="method" label={t('payouts.method')}>
-                            <NativeSelect
-                                id="method"
-                                value={form.data.method}
-                                onChange={(e) =>
-                                    form.setData('method', e.target.value)
-                                }
-                            >
-                                {methods.map((method) => (
-                                    <option
-                                        key={method.value}
-                                        value={method.value}
+                        {transfer > 0 && (
+                            <>
+                                <FormField
+                                    id="amount"
+                                    label={t('payouts.pay_amount')}
+                                    error={form.errors.amount}
+                                >
+                                    <Input
+                                        id="amount"
+                                        inputMode="decimal"
+                                        placeholder={money(transfer)}
+                                        value={form.data.amount}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'amount',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </FormField>
+                                <FormField
+                                    id="method"
+                                    label={t('payouts.method')}
+                                >
+                                    <NativeSelect
+                                        id="method"
+                                        value={form.data.method}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'method',
+                                                e.target.value,
+                                            )
+                                        }
                                     >
-                                        {method.label}
-                                    </option>
-                                ))}
-                            </NativeSelect>
-                        </FormField>
-                        <InputError message={errors.job_ids} />
+                                        {methods.map((method) => (
+                                            <option
+                                                key={method.value}
+                                                value={method.value}
+                                            >
+                                                {method.label}
+                                            </option>
+                                        ))}
+                                    </NativeSelect>
+                                </FormField>
+                            </>
+                        )}
+                        <InputError
+                            message={
+                                errors.job_ids ??
+                                (transfer === 0 ? errors.amount : undefined)
+                            }
+                        />
                         <Button
                             type="submit"
                             loading={form.processing}
                             data-test="payout-confirm"
                         >
-                            {form.data.amount.trim() === ''
-                                ? t('cabinet.payouts.pay', {
-                                      amount: money(total),
-                                  })
-                                : t('payouts.paid_out')}
+                            {t('cabinet.payouts.pay', {
+                                amount: money(
+                                    transfer === 0 ||
+                                        form.data.amount.trim() === ''
+                                        ? transfer
+                                        : toMinor(form.data.amount, currency),
+                                ),
+                            })}
                         </Button>
                     </form>
                 </DialogContent>

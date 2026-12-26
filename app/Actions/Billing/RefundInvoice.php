@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Payments\PaymentProviderException;
 use App\Payments\PaymentProviders;
 use App\Services\AuditLogger;
+use App\Support\Billing\CashOnHand;
 use App\Support\Billing\Money;
 use App\Support\Billing\RefundAmounts;
 use Illuminate\Support\Facades\DB;
@@ -136,9 +137,12 @@ class RefundInvoice
         $refund->user_id = $user->id;
         $refund->save();
 
-        // Cash handed back leaves the person's cash on hand.
+        // Cash given back comes out of the cash of the payment while its holder still has it; else the person refunding
+        // gives it.
         if ($method === PaymentMethod::Cash) {
-            app(CashLedger::class)->collected($refund, $user);
+            $holder = CashLedger::current($payment)?->user;
+            $has = $holder !== null && (new CashOnHand($holder))->leftOf($payment) >= $amount;
+            app(CashLedger::class)->collected($refund, $has ? $holder : $user, $user);
         }
     }
 

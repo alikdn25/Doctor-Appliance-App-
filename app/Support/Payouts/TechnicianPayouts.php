@@ -2,6 +2,7 @@
 
 namespace App\Support\Payouts;
 
+use App\Actions\Billing\CashLedger;
 use App\Enums\JobStatus;
 use App\Models\BusinessExpense;
 use App\Models\Membership;
@@ -161,15 +162,18 @@ class TechnicianPayouts
 
     /**
      * "Paid out": the ticked jobs go to the history with their amounts frozen — the share, the bonus and the money back for
-     * parts, whatever of them is ready. Payouts of one technician run one after another, and the same tap sent twice
-     * ($key) is saved once.
+     * parts, whatever of them is ready. The cash the technician has is taken off at once, up to the whole amount
+     * ($deduct); the rest of it stays for the next payout. Payouts of one technician run one after another, and the same
+     * tap sent twice ($key) is saved once.
      *
      * @param  list<int>  $jobIds
+     * @param  int|null  $amount  What was transferred; null = the total minus the cash
      * @param  int|null  $expected  The total the Owner saw; a different one now is refused
+     * @param  int|null  $expectedCash  The same for the cash on hand
      */
-    public static function payOut(Membership $membership, User $owner, array $jobIds, string $paidOn, ?int $amount, string $method, ?string $from = null, ?string $to = null, ?string $key = null, ?int $expected = null): TechnicianPayout
+    public static function payOut(Membership $membership, User $owner, array $jobIds, string $paidOn, ?int $amount, string $method, ?string $from = null, ?string $to = null, ?string $key = null, ?int $expected = null, bool $deduct = true, ?int $expectedCash = null): TechnicianPayout
     {
-        return DB::transaction(function () use ($membership, $owner, $jobIds, $paidOn, $amount, $method, $from, $to, $key, $expected) {
+        return DB::transaction(function () use ($membership, $owner, $jobIds, $paidOn, $amount, $method, $from, $to, $key, $expected, $deduct, $expectedCash) {
             $membership = Membership::query()->lockForUpdate()->findOrFail($membership->id);
             $done = $key === null ? null : TechnicianPayout::query()->where('request_key', $key)->where('user_id', $membership->user_id)->first();
 
@@ -177,28 +181,38 @@ class TechnicianPayouts
                 return $done;
             }
 
-            $rows = (new TechnicianLedger($membership, unpaidOnly: true))->rows()
+            $ledger = new TechnicianLedger($membership, unpaidOnly: true);
+            $rows = $ledger->rows()
                 ->filter(fn (array $row) => TechnicianCabinet::payable($row) && in_array($row['job']->id, $jobIds, true));
             $total = (int) $rows->sum('due');
 
-            if ($total === 0) {
+            $cash = $deduct ? $ledger->cash()->total() : 0;
+            // Below zero: cash taken off before for a payment cancelled since, paid back now.
+            $offset = min($cash, $total);
+
+            if ($total === 0 && $offset === 0) {
                 throw ValidationException::withMessages(['amount' => __('payouts.errors.nothing')]);
             }
-            if ($expected !== null && $expected !== $total) {
+            if (($expected !== null && $expected !== $total) || ($deduct && $expectedCash !== null && $expectedCash !== $cash)) {
                 throw ValidationException::withMessages(['amount' => __('cabinet.errors.changed')]);
             }
 
             $payout = TechnicianPayout::create([
                 'user_id' => $membership->user_id,
                 'paid_on' => $paidOn,
-                'amount' => $amount ?? $total,
+                'amount' => $amount ??= $total - $offset,
                 'currency' => currentCompany()->currency,
-                'method' => $method,
+                // Nothing to transfer: the technician keeps the cash instead.
+                'method' => $amount === 0 && $offset > 0 ? TechnicianPayout::OFFSET : $method,
                 'period_start' => $from,
                 'period_end' => $to,
                 'created_by' => $owner->id,
                 'request_key' => $key,
             ]);
+
+            if ($offset !== 0) {
+                app(CashLedger::class)->offset($payout, $offset, $owner);
+            }
 
             foreach ($rows as $row) {
                 if ($row['share_ready'] && $row['share'] !== null) {
@@ -236,7 +250,7 @@ class TechnicianPayouts
         $company = currentCompany();
 
         return TechnicianPayout::query()->where('user_id', $technician->id)
-            ->with(['shares.job.customer', 'bonuses.job.customer', 'expenses.job.customer'])
+            ->with(['shares.job.customer', 'bonuses.job.customer', 'expenses.job.customer', 'cashOffsets'])
             ->orderByDesc('paid_on')->orderByDesc('id')->get()
             ->map(function (TechnicianPayout $payout) use ($company) {
                 $format = fn (int $minor) => $minor === 0 ? null : Money::format($minor, $payout->currency, $company->locale);
@@ -255,8 +269,13 @@ class TechnicianPayouts
                     $jobs[$jobId]['reimbursement'] = (int) $expenses->sum('reimbursed_amount');
                 }
 
+                $total = (int) collect($jobs)->sum(fn (array $line) => $line['share'] + $line['bonus'] + $line['reimbursement']);
+
                 return [
                     'id' => $payout->id,
+                    'share' => Money::format($total, $payout->currency, $company->locale),
+                    // Taken off for cash; null when nothing was.
+                    'cash' => $format(-1 * (int) $payout->cashOffsets->sum('amount')),
                     'paid_on' => $payout->paid_on->toDateString(),
                     'amount' => Money::format($payout->amount, $payout->currency, $company->locale),
                     'method' => $payout->method,

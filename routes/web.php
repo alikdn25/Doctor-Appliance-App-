@@ -88,6 +88,7 @@ use App\Http\Controllers\Onboarding\CompanyController as OnboardingCompanyContro
 use App\Http\Controllers\Parts\PartsController;
 use App\Http\Controllers\Parts\SupplierController;
 use App\Http\Controllers\PaymentWebhookController;
+use App\Http\Controllers\Payouts\CashHandedOverController;
 use App\Http\Controllers\Payouts\MyCabinetController;
 use App\Http\Controllers\Payouts\PayoutController;
 use App\Http\Controllers\Payouts\ReviewReceivedController;
@@ -553,6 +554,8 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('team/{membership}/payouts', [PayoutController::class, 'show'])->name('team.payouts');
             Route::put('team/{membership}/payouts/jobs/{job}', [PayoutController::class, 'share'])->name('team.payouts.share');
             Route::post('team/{membership}/payouts', [PayoutController::class, 'store'])->name('team.payouts.store');
+            Route::post('technicians/{membership}/cash', [CashHandedOverController::class, 'store'])->name('technicians.cash.store');
+            Route::delete('technicians/{membership}/cash/{movement}', [CashHandedOverController::class, 'destroy'])->name('technicians.cash.destroy');
             Route::put('team/{membership}/password', [TeamController::class, 'resetPassword'])->middleware('throttle:10,1')->name('team.reset-password');
             Route::post('team/{membership}/resend-invitation', [TeamController::class, 'resendInvitation'])
                 ->middleware('throttle:6,1')

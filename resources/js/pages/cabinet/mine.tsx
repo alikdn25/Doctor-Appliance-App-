@@ -2,6 +2,7 @@ import { Head } from '@inertiajs/react';
 import { Trophy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { CabinetOverview } from '@/components/cabinet/overview';
+import { SettlementCard } from '@/components/cabinet/settlement-card';
 import type { Cabinet } from '@/components/cabinet/types';
 import { ScreenHeader } from '@/components/screen-header';
 import { useFreshPage } from '@/hooks/use-fresh-page';
@@ -10,7 +11,7 @@ import { useTrans } from '@/lib/i18n';
 import { index, needToClose, recordsSeen } from '@/routes/cabinet';
 
 /**
- * My cabinet (technician, view only): Ready to be paid, Waiting for customer payment, Need to close, the statistics, My
+ * My cabinet (technician, view only): the share, the cash in hand and the result, Waiting for customer payment, Need to close, the statistics, My
  * jobs and Payout history. Only the technician's own amounts come from the server.
  */
 export default function MyCabinet({
@@ -72,6 +73,7 @@ export default function MyCabinet({
                 <CabinetOverview
                     cabinet={cabinet}
                     needToCloseUrl={needToClose().url}
+                    settlement={<SettlementCard cabinet={cabinet} />}
                 />
             </div>
         </>

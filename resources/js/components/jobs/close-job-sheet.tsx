@@ -11,6 +11,8 @@ import {
     Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { CashFields, emptyCash } from '@/components/billing/cash-fields';
+import { normalizeNumber, toMinor, useMoney } from '@/components/billing/money';
 import { ReceiptReviewStep } from '@/components/payments/receipt-review-step';
 import type {
     ReviewStepSetup,
@@ -38,6 +40,7 @@ export type CloseSheetSetup = ChargeScreen &
             id: number;
             number: string;
             total: string;
+            balance_input: string;
             url: string;
         } | null;
         can_take_card: boolean;
@@ -103,7 +106,11 @@ export function CloseJobSheet({
     const [method, setMethod] = useState<Method | null>(null);
     const [paymentId, setPaymentId] = useState<number | null>(null);
     const [card, setCard] = useState<CardInvoice | null>(null);
-    const [total, setTotal] = useState<string | null>(null);
+    const [total, setTotal] = useState<{ text: string; minor: number } | null>(
+        null,
+    );
+    const [cash, setCash] = useState(emptyCash);
+    const money = useMoney(setup.currency);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // One id per opening: Done sent twice is applied once on the server.
@@ -115,6 +122,7 @@ export function CloseJobSheet({
             setMethod(null);
             setPaymentId(null);
             setCard(null);
+            setCash(emptyCash);
             setError(null);
             setToken(newToken());
         }
@@ -140,8 +148,10 @@ export function CloseJobSheet({
         const timer = window.setTimeout(() => {
             sendJson(setup.urls.preview, 'POST', body)
                 .then((r) => (r.ok ? r.json() : null))
-                .then((data: { total: string } | null) =>
-                    setTotal(data?.total ?? null),
+                .then((data: { total: string; total_minor: number } | null) =>
+                    setTotal(
+                        data && { text: data.total, minor: data.total_minor },
+                    ),
                 )
                 .catch(() => setTotal(null));
         }, 250);
@@ -162,8 +172,20 @@ export function CloseJobSheet({
 
     const paid = (m: Method) => {
         setMethod(m);
+        setCash(emptyCash);
         setStep('review');
     };
+
+    const amountShown = setup.invoice?.total ?? total?.text;
+    const balance = setup.invoice
+        ? toMinor(setup.invoice.balance_input, setup.currency)
+        : (total?.minor ?? 0);
+    // "Cash received" and "Who has the cash": only where there is something to pay.
+    const asksCash = method === 'cash' && balance > 0;
+    const received =
+        cash.amount === null || cash.amount.trim() === ''
+            ? balance
+            : toMinor(cash.amount, setup.currency);
 
     // Card and Send invoice need an invoice: the open one, else one made from the lines.
     const invoiceForLines = async (): Promise<CardInvoice | null> => {
@@ -218,20 +240,29 @@ export function CloseJobSheet({
                 payment_id: paymentId,
                 note,
                 ...body,
+                ...(asksCash
+                    ? {
+                          cash_received:
+                              cash.amount === null
+                                  ? null
+                                  : normalizeNumber(cash.amount),
+                          cash_holder_id: cash.holderId ?? setup.cash.holder_id,
+                      }
+                    : {}),
                 ...values,
             },
             {
                 onSuccess: () => onOpenChange(false),
                 onError: (errors) => {
                     setError(Object.values(errors)[0] as string);
-                    setStep('choose');
+                    // A wrong cash amount is corrected right here.
+                    if (!asksCash) setStep('choose');
                 },
                 onFinish: () => setBusy(false),
             },
         );
     };
 
-    const amountShown = setup.invoice?.total ?? total;
     const methodLabel =
         method === 'cash'
             ? t('charges.take.cash')
@@ -248,7 +279,7 @@ export function CloseJobSheet({
                 })
               : amountShown
                 ? t('jobs.close_out.paid_line', {
-                      amount: amountShown,
+                      amount: asksCash ? money(received) : amountShown,
                       method: methodLabel,
                   })
                 : t('jobs.close_out.closed_no_amount');
@@ -309,7 +340,20 @@ export function CloseJobSheet({
                         summary={summary}
                         busy={busy}
                         onDone={done}
-                    />
+                    >
+                        {asksCash && (
+                            <div className="da-card rounded-[18px] p-4">
+                                <CashFields
+                                    idPrefix="close"
+                                    setup={setup.cash}
+                                    value={cash}
+                                    onChange={setCash}
+                                    currency={setup.currency}
+                                    balance={balance}
+                                />
+                            </div>
+                        )}
+                    </ReceiptReviewStep>
                 )}
 
                 {step === 'card' && card && (
@@ -482,7 +526,7 @@ export function CloseJobSheet({
                                         data-test="close-total"
                                     >
                                         {total
-                                            ? `${t('jobs.close_out.total')} ${total}`
+                                            ? `${t('jobs.close_out.total')} ${total.text}`
                                             : ''}
                                     </span>
                                 </div>

@@ -22,6 +22,8 @@ import {
     SendMenu,
     useDocumentDelivery,
 } from '@/components/billing/document-delivery';
+import type { CashSetup } from '@/components/billing/cash-fields';
+import type { CashPayment } from '@/components/jobs/job-cash';
 import type { Delivery } from '@/components/billing/document-delivery';
 import { DocumentStatusBadge } from '@/components/billing/document-status-badge';
 import { EditPaymentDialog } from '@/components/billing/edit-payment-dialog';
@@ -119,10 +121,15 @@ export default function BillingShow({
     diagnosisUrl = null,
     attachments = [],
     refund = null,
+    cashSetup = { people: [], holder_id: null },
+    cashPayments = [],
 }: {
     document: BillingDocument;
     can: Can;
     paymentMethods?: Option[];
+    /** Who may have the cash, and who has it of each cash payment (December 26 task). */
+    cashSetup?: CashSetup;
+    cashPayments?: CashPayment[];
     today: string;
     online?: OnlinePayment;
     delivery?: Delivery;
@@ -144,6 +151,8 @@ export default function BillingShow({
 }) {
     const canViewHistory = Boolean(usePage().props.auth.can?.viewChangeLog);
     const t = useTrans();
+    const cashOf = (payment: PaymentData) =>
+        cashPayments.find((row) => row.payment_id === payment.id);
     const phoneText = usePhone();
     const money = useMoney(doc.currency);
     const time = useCompanyTime();
@@ -1195,22 +1204,26 @@ export default function BillingShow({
                                             >
                                                 {money(p.amount)}
                                             </span>
-                                            {can.update && !p.voided_at && (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    className="size-9"
-                                                    aria-label={t(
-                                                        'payments.edit',
-                                                    )}
-                                                    onClick={() =>
-                                                        setEditPayment(p)
-                                                    }
-                                                    data-test="payment-edit"
-                                                >
-                                                    <Pencil />
-                                                </Button>
-                                            )}
+                                            {can.update &&
+                                                !p.voided_at &&
+                                                // Somebody else's cash, or cash already settled.
+                                                cashOf(p)?.can_edit !==
+                                                    false && (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="size-9"
+                                                        aria-label={t(
+                                                            'payments.edit',
+                                                        )}
+                                                        onClick={() =>
+                                                            setEditPayment(p)
+                                                        }
+                                                        data-test="payment-edit"
+                                                    >
+                                                        <Pencil />
+                                                    </Button>
+                                                )}
                                             {can.voidPayments &&
                                                 !p.voided_at &&
                                                 !p.provider && (
@@ -1256,6 +1269,7 @@ export default function BillingShow({
             <EditPaymentDialog
                 payment={editPayment}
                 methods={paymentMethods}
+                cash={(editPayment && cashOf(editPayment)) || cashSetup}
                 onOpenChange={(open) => !open && setEditPayment(null)}
             />
             {can.recordPayment && (
@@ -1267,6 +1281,7 @@ export default function BillingShow({
                     currency={doc.currency}
                     methods={paymentMethods}
                     today={today}
+                    cash={cashSetup}
                 />
             )}
             {isInvoice && online && balance > 0 && (

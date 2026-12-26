@@ -19,6 +19,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\Billing\CashHolders;
 use App\Support\Billing\Money;
 use App\Support\Billing\MoneyInput;
 use App\Support\Billing\RefundAmounts;
@@ -65,9 +66,9 @@ class PaymentController extends Controller
                 )])->save();
             }
 
-            // Cash is now on hand with the person who took it.
+            // Cash is now on hand with the person who has it.
             if ($payment->method === PaymentMethod::Cash) {
-                $cash->collected($payment, $request->user());
+                $cash->collected($payment, CashHolders::resolve($invoice->job, $request->user(), $request->validated('cash_holder_id')), $request->user());
             }
 
             return $payment;
@@ -193,13 +194,12 @@ class PaymentController extends Controller
         return PrivateMedia::response($payment->receipt_path);
     }
 
-    public function void(Request $request, Payment $payment, VoidBillingRecord $void, CashLedger $cash): RedirectResponse
+    public function void(Request $request, Payment $payment, VoidBillingRecord $void): RedirectResponse
     {
         Gate::authorize('void', $payment);
 
         $reason = $request->validate(['reason' => ['nullable', 'string', 'max:500']])['reason'] ?? null;
         $void->payment($payment, $request->user(), $reason);
-        $cash->paymentVoided($payment->fresh(), $request->user());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('payments.voided')]);
 
@@ -209,7 +209,9 @@ class PaymentController extends Controller
     /**
      * Corrects a saved payment at any time (owner's task of November 25): amount, method, date, reference and note.
      * What came from the payment provider (a Square card payment: its amount, method and transaction) stays as it
-     * came; its date and note can still be corrected. The invoice's balance is worked out again.
+     * came; its date and note can still be corrected. The invoice's balance is worked out again. The cash of a cash
+     * payment follows it, and "Who has the cash" can be changed; a technician corrects only their own cash, until it is
+     * handed over or taken off a payout.
      */
     public function update(Request $request, Payment $payment, SyncInvoice $sync, CashLedger $cash): RedirectResponse
     {
@@ -224,6 +226,7 @@ class PaymentController extends Controller
             'received_on' => ['nullable', 'date_format:Y-m-d'],
             'reference' => ['nullable', 'string', 'max:100'],
             'note' => ['nullable', 'string', 'max:1000'],
+            'cash_holder_id' => ['nullable', 'integer'],
         ], [], [
             'amount' => __('payments.fields.amount'),
             'method' => __('payments.fields.method'),
@@ -231,7 +234,16 @@ class PaymentController extends Controller
         ]);
 
         DB::transaction(function () use ($request, $data, $payment, $invoice, $fromProvider, $sync, $cash) {
+            $user = $request->user();
             $wasCash = $payment->method === PaymentMethod::Cash;
+            $holder = $wasCash ? CashLedger::current($payment)?->user : null;
+            $before = $payment->amount;
+
+            if ($wasCash && ! Gate::allows('managePayouts')) {
+                // One after another with payouts and "Cash handed over".
+                CashLedger::lock($user);
+            }
+            $canEditCash = ! $wasCash || Gate::allows('editCash', $payment);
 
             if (! $fromProvider) {
                 if ($request->has('amount') && filled($data['amount'] ?? null)) {
@@ -253,18 +265,34 @@ class PaymentController extends Controller
                 $payment->received_at = CarbonImmutable::parse($data['received_on'].' '.$time, $timezone)->utc();
             }
 
-            if (! $payment->isDirty()) {
+            $isCash = $payment->method === PaymentMethod::Cash;
+            $picked = $isCash && ! $payment->isRefund() ? ($data['cash_holder_id'] ?? null) : null;
+            $newHolder = filled($picked) && (int) $picked !== $holder?->id;
+
+            if (! $canEditCash && ($newHolder || $payment->isDirty(['amount', 'method', 'received_at']))) {
+                throw ValidationException::withMessages(['amount' => __('cash.locked')]);
+            }
+            if ($isCash && ! $payment->isRefund() && $payment->isDirty('amount')) {
+                if ($payment->amount <= 0) {
+                    throw ValidationException::withMessages(['amount' => __('payments.errors.amount_required')]);
+                }
+                if ($payment->amount - $before > max(0, $invoice->balance)) {
+                    throw ValidationException::withMessages(['amount' => __('payments.errors.more_than_balance')]);
+                }
+            }
+            if (! $payment->isDirty() && ! $newHolder) {
                 return;
             }
             $moneyChanged = $payment->isDirty(['amount', 'method', 'received_at']);
             $payment->save();
 
-            // Cash on hand follows the corrected payment.
-            if ($moneyChanged && ($wasCash || $payment->method === PaymentMethod::Cash)) {
-                $cash->paymentVoided($payment, $request->user());
-                if ($payment->method === PaymentMethod::Cash && $payment->voided_at === null) {
-                    $cash->collected($payment, $payment->user ?? $request->user());
-                }
+            // Cash on hand follows the corrected payment. Cash recorded before without a holder stays so until one is picked.
+            if (($wasCash || $isCash) && ($moneyChanged || $newHolder)) {
+                $cash->follow($payment, match (true) {
+                    ! $isCash => null,
+                    $newHolder || ! $wasCash => CashHolders::resolve($invoice->job, $user, $picked, $holder),
+                    default => $holder,
+                }, $user);
             }
 
             $sync->handle($invoice->refresh(), $request->user());

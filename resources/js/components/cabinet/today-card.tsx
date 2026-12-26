@@ -1,12 +1,11 @@
 import { Link } from '@inertiajs/react';
 import { BadgeDollarSign, ChevronRight } from 'lucide-react';
-import { useTrans } from '@/lib/i18n';
+import { ResultText } from '@/components/cabinet/settlement-card';
+import type { SettlementResult } from '@/components/cabinet/types';
 import { index as cabinet } from '@/routes/cabinet';
 
-/** "Ready to be paid" on the technician's Today; opens My cabinet. */
-export function ReadyToBePaidCard({ amount }: { amount: string }) {
-    const t = useTrans();
-
+/** "You will receive $55.00" / "You owe the company $80.00" on the technician's Today; opens My cabinet. */
+export function SettlementTodayCard({ result }: { result: SettlementResult }) {
     return (
         <Link
             href={cabinet()}
@@ -16,10 +15,9 @@ export function ReadyToBePaidCard({ amount }: { amount: string }) {
             <span className="da-paid flex size-10 shrink-0 items-center justify-center rounded-xl text-white">
                 <BadgeDollarSign className="size-5" aria-hidden="true" />
             </span>
-            <span className="min-w-0 flex-1 text-sm font-medium">
-                {t('cabinet.ready')}
+            <span className="min-w-0 flex-1 text-base font-bold [overflow-wrap:anywhere]">
+                <ResultText result={result} />
             </span>
-            <span className="text-lg font-bold tabular-nums">{amount}</span>
             <ChevronRight
                 className="size-5 shrink-0 text-muted-foreground"
                 aria-hidden="true"

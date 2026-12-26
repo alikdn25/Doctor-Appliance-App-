@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { SwitchRow } from '@/components/ui/switch-row';
 import { useTrans } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
 
 /** The customer's email and the review locations (the one picked last time first). */
 export type ReviewStepSetup = {
@@ -21,45 +21,6 @@ export type ReviewStepValues = {
     email: string | null;
 };
 
-function Toggle({
-    checked,
-    onChange,
-    label,
-    testId,
-}: {
-    checked: boolean;
-    onChange: (checked: boolean) => void;
-    label: string;
-    testId: string;
-}) {
-    return (
-        <button
-            type="button"
-            role="switch"
-            aria-checked={checked}
-            onClick={() => onChange(!checked)}
-            data-test={testId}
-            className="da-press flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl px-1 text-left text-base font-semibold"
-        >
-            {label}
-            <span
-                aria-hidden="true"
-                className={cn(
-                    'relative h-8 w-14 shrink-0 rounded-full transition-colors',
-                    checked ? 'bg-[#1e8cfd]' : 'da-track',
-                )}
-            >
-                <span
-                    className={cn(
-                        'da-raised absolute top-1 size-6 rounded-full bg-white transition-all',
-                        checked ? 'left-7' : 'left-1',
-                    )}
-                />
-            </span>
-        </button>
-    );
-}
-
 /**
  * "Receipt & review" (owner's task of November 26), after Paid — Cash / E-transfer, a card payment or No charge:
  * Send receipt (on by default, December 3 task; not shown for No charge) and Request review (on by default) with the location, the
@@ -72,12 +33,15 @@ export function ReceiptReviewStep({
     summary,
     busy,
     onDone,
+    children,
 }: {
     setup: ReviewStepSetup;
     showReceipt: boolean;
     summary: ReactNode;
     busy: boolean;
     onDone: (values: ReviewStepValues) => void;
+    /** Under the summary: "Cash received" and "Who has the cash". */
+    children?: ReactNode;
 }) {
     const t = useTrans();
     const [receipt, setReceipt] = useState(true);
@@ -98,16 +62,18 @@ export function ReceiptReviewStep({
                 <div className="min-w-0 text-base font-semibold">{summary}</div>
             </div>
 
+            {children}
+
             <div className="da-card grid gap-1 rounded-[18px] px-3 py-2">
                 {showReceipt && (
-                    <Toggle
+                    <SwitchRow
                         checked={receipt}
                         onChange={setReceipt}
                         label={t('jobs.close_out.send_receipt')}
                         testId="close-send-receipt"
                     />
                 )}
-                <Toggle
+                <SwitchRow
                     checked={review}
                     onChange={setReview}
                     label={t('jobs.close_out.request_review')}

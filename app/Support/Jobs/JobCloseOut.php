@@ -18,6 +18,8 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\ServiceJob;
 use App\Models\User;
+use App\Support\Billing\CashHolders;
+use App\Support\Locale\Currencies;
 use App\Support\Payments\ChargeCheckout;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -83,8 +85,8 @@ class JobCloseOut
     /**
      * "Done" of the Close job window.
      *
-     * @param  array<string, mixed>  $data  token, method, payment_id, lines, amounts_include_tax, note, send_receipt,
-     *                                      request_review, google_profile_id, email
+     * @param  array<string, mixed>  $data  token, method, payment_id, lines, amounts_include_tax, cash_received,
+     *                                      cash_holder_id, note, send_receipt, request_review, google_profile_id, email
      */
     public function finish(ServiceJob $job, User $user, array $data): void
     {
@@ -103,10 +105,14 @@ class JobCloseOut
                 $invoice = self::openInvoice($job)
                     ?? (self::billed($job) ? null : $this->invoiceFromLines($job, (array) ($data['lines'] ?? []), (bool) ($data['amounts_include_tax'] ?? false), $user));
 
-                if ($invoice !== null && $invoice->balance > 0) {
-                    $payment = $this->record->manual($invoice, $invoice->balance, PaymentMethod::from($method), null, null, now(), $user);
+                // Less cash than the balance is a part payment: the rest stays owed.
+                $amount = $invoice === null ? 0 : ($method === 'cash' && filled($data['cash_received'] ?? null)
+                    ? Currencies::toMinor((string) $data['cash_received'], $invoice->currency) : $invoice->balance);
+
+                if ($invoice !== null && $invoice->balance > 0 && $amount > 0) {
+                    $payment = $this->record->manual($invoice, $amount, PaymentMethod::from($method), null, null, now(), $user);
                     if ($payment->method === PaymentMethod::Cash) {
-                        $this->cash->collected($payment, $user);
+                        $this->cash->collected($payment, CashHolders::resolve($job, $user, $data['cash_holder_id'] ?? null), $user);
                     }
                 }
             } elseif ($method === 'card_reader') {

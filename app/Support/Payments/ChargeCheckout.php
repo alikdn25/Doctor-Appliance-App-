@@ -22,6 +22,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\ServiceJob;
 use App\Models\User;
+use App\Support\Billing\CashHolders;
 use App\Support\Billing\ChargeLines;
 use App\Support\Locale\Currencies;
 use Carbon\CarbonImmutable;
@@ -84,8 +85,10 @@ class ChargeCheckout
      * Starts a charge. Cash and E-transfer are paid at once; Charge reader waits for the Square payment.
      *
      * @param  array<string, mixed>|null  $draft  Without a booking: lines, amounts_include_tax, customer.
+     * @param  int|null  $cash  Cash received on a charge without a booking, when it is less than the total
+     * @param  int|null  $holderId  Who has the cash
      */
-    public function start(User $user, ?Invoice $invoice, ?array $draft, ?int $amount, PaymentMethod $method): Charge
+    public function start(User $user, ?Invoice $invoice, ?array $draft, ?int $amount, PaymentMethod $method, ?int $cash = null, ?int $holderId = null): Charge
     {
         $company = currentCompany();
 
@@ -127,7 +130,7 @@ class ChargeCheckout
         if ($method !== PaymentMethod::CardReader) {
             $charge->save();
 
-            return $this->complete($charge);
+            return $this->complete($charge, null, $method === PaymentMethod::Cash ? $cash : null, $holderId);
         }
 
         // Square reference_id = the invoice number (a charge without a booking reserves the number its invoice gets).
@@ -189,9 +192,9 @@ class ChargeCheckout
      *
      * @param  array<string, mixed>|null  $square
      */
-    public function complete(Charge $charge, ?array $square = null): Charge
+    public function complete(Charge $charge, ?array $square = null, ?int $cash = null, ?int $holderId = null): Charge
     {
-        return DB::transaction(function () use ($charge, $square) {
+        return DB::transaction(function () use ($charge, $square, $cash, $holderId) {
             $charge = Charge::query()->lockForUpdate()->findOrFail($charge->id);
 
             if ($charge->isPaid()) {
@@ -246,10 +249,11 @@ class ChargeCheckout
                     ...($fee > 0 ? ['processing_fee' => $fee] : []),
                 ])->save();
             } else {
-                $payment = $this->recordPayment->manual($invoice, $charge->amount, $charge->method, null, null, now(), $user);
+                $payment = $this->recordPayment->manual($invoice, $cash ?? $charge->amount, $charge->method, null, null, now(), $user);
                 if ($payment->method === PaymentMethod::Cash) {
-                    $this->cash->collected($payment, $user);
+                    $this->cash->collected($payment, CashHolders::resolve($invoice->job, $user, $holderId), $user);
                 }
+                $charge->amount = $payment->amount;
             }
 
             $charge->forceFill([

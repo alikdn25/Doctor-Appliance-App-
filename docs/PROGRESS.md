@@ -20,6 +20,28 @@
   message (they only make sense with a number that can be texted).
 - Next: deploy.
 
+# December 26 — Owner's task: cash with the technician and the settlement (done)
+
+1. **One ledger** (`cash_movements`, `CashLedger`): `collected` now goes to who has the cash; `follow` moves it with a
+   corrected payment; `offset` is the cash settled by a payout. `CashOnHand` counts what is left of each payment.
+   `CashHolders` is "Who has the cash" (the list, the default, "Cash: $315 · Anton").
+2. **Two fields with Cash** (`components/billing/cash-fields.tsx`) in Close job, Take payment, Mark as paid, Close by voice
+   and the payment's pencil; the row and its window on the job (`components/jobs/job-cash.tsx`, `PaymentPolicy::editCash`).
+3. **One result** (`TechnicianLedger::settlement`): `components/cabinet/settlement-card.tsx` on Overview, Payouts and My
+   cabinet; `today-card.tsx` on Today; a line on every card of Technicians.
+4. **Cash handed over** (`CashHandedOverController`, Owner only, undo) and **Paid out** with "Deduct cash in hand"
+   (`TechnicianPayouts::payOut`): the payout and the settled cash in one transaction, `request_key` for both.
+5. **Fixed on the way**: Close by voice did not record who took the cash; a cash payment edited twice was counted twice; a
+   correction gave the cash back to the person who recorded the payment.
+
+- Tests: `tests/Feature/December26/CashSettlementTest.php`; `tests/browser/zzzz-december-26.spec.ts` (360 and 412 px,
+  `BrowserSettlementSeeder`).
+- Screenshots: `docs/screenshots/december-26/*-{360,412}.png`.
+- Migration: `2026_12_26_000100_add_cash_settlement` (adds two columns to `cash_movements`; existing entries stay and
+  count).
+- Not backfilled: cash payments saved by Close by voice before have no person; the Owner picks one on the job.
+- Next: deploy with `php artisan migrate`; the Owner notes "Cash handed over" for the cash already received.
+
 # December 24 — Owner's task: technician's cabinet and payouts (done)
 
 1. **Share, %** (`company_user.payout_share_percent`): fills in on closing (`ServiceJob::updated` →

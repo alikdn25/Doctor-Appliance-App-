@@ -44,7 +44,7 @@ return [
         'card_reader' => 'Card reader',
     ],
 
-    'take_receipt_photo' => 'Take a photo of the cash receipt',
+    'take_receipt_photo' => 'Take a photo',
     'fields' => [
         'amount' => 'Amount',
         'receipt_photo' => 'Photo of the receipt (optional)',

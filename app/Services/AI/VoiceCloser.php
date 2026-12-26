@@ -2,6 +2,7 @@
 
 namespace App\Services\AI;
 
+use App\Actions\Billing\CashLedger;
 use App\Actions\Billing\RecordPayment;
 use App\Actions\Billing\SaveBillingDocument;
 use App\Actions\Billing\SyncJobBillingStatus;
@@ -28,6 +29,7 @@ use App\Models\User;
 use App\Services\AI\Assistant\AssistantActions;
 use App\Support\Accounting\JobExpenses;
 use App\Support\Audit\ActionSource;
+use App\Support\Billing\CashHolders;
 use App\Support\Billing\ChargeLines;
 use App\Support\Billing\Money;
 use App\Support\Billing\PublicDocument;
@@ -176,7 +178,8 @@ class VoiceCloser
      * log "AI assistant"). With $send the customer gets a text: the invoice with its payment link while money is owed,
      * else the receipt.
      *
-     * @param  array<string, mixed>  $data  note, lines, expenses, amounts_include_tax, payment, status, part_name
+     * @param  array<string, mixed>  $data  note, lines, expenses, amounts_include_tax, payment, cash_received,
+     *                                      cash_holder_id, status, part_name
      * @return array{type: string, message: string}
      */
     public function confirm(ServiceJob $job, array $data, User $user, bool $send = false): array
@@ -233,7 +236,16 @@ class VoiceCloser
             }
 
             if ($invoice !== null && $data['payment'] !== 'unpaid' && $invoice->balance > 0) {
-                app(RecordPayment::class)->manual($invoice->refresh(), $invoice->balance, self::method($data['payment']), null, null, now(), $user);
+                $method = self::method($data['payment']);
+                // Less cash than the total is a part payment.
+                $amount = $method === PaymentMethod::Cash && filled($data['cash_received'] ?? null)
+                    ? Currencies::toMinor((string) $data['cash_received'], $invoice->currency) : $invoice->balance;
+                if ($amount > 0) {
+                    $payment = app(RecordPayment::class)->manual($invoice->refresh(), $amount, $method, null, null, now(), $user);
+                    if ($method === PaymentMethod::Cash) {
+                        app(CashLedger::class)->collected($payment, CashHolders::resolve($job, $user, $data['cash_holder_id'] ?? null), $user);
+                    }
+                }
             }
 
             $this->finish($job->refresh(), $data['status'] === 'need_to_order_parts' ? JobStatus::NeedToOrderParts : JobStatus::Completed, $user);

@@ -57,6 +57,7 @@ use App\Models\User;
 use App\Support\Accounting\JobExpenses;
 use App\Support\Billing\BillingPresenter;
 use App\Support\Billing\BillTo;
+use App\Support\Billing\CashHolders;
 use App\Support\Billing\DocumentPrint;
 use App\Support\Billing\JobProfit;
 use App\Support\Jobs\BookingPhotos;
@@ -421,7 +422,7 @@ class JobController extends Controller
             'canTasks' => Gate::allows('viewAny', Task::class),
             'othersOnDay' => $othersOnDay,
             // "Ready to be paid" of a technician, on today's list.
-            'readyToBePaid' => $tab === 'day' && $date->equalTo($today) ? MyCabinetController::ready($user) : null,
+            'mySettlement' => $tab === 'day' && $date->equalTo($today) ? MyCabinetController::today($user) : null,
             'date' => $date->toDateString(),
             'today' => $today->toDateString(),
             'search' => $search,
@@ -884,6 +885,9 @@ class JobController extends Controller
                 ->map(fn (Invoice $i) => ['id' => $i->id, 'number' => $i->number, 'balance' => $i->balance, 'currency' => $i->currency])
                 ->values(),
             'paymentMethods' => PaymentMethod::manualOptions(currentCompany()),
+            // "Cash: $315 · Anton" and what every window with Cash offers (December 26 task).
+            'cashPayments' => CashHolders::onJob($job, $user),
+            'cashSetup' => CashHolders::setup($job, $user),
             'applianceCategories' => ApplianceCategory::options(),
             // The Close job window ("Complete", "⋯ → Close job"): owner's task of November 26.
             'closeSheet' => Gate::allows('work', $job) && $job->outcome === null && ! $job->trashed()

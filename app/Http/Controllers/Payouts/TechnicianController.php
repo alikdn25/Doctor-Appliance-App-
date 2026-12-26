@@ -31,8 +31,8 @@ class TechnicianController extends Controller
         $cards = Membership::query()->where('role', UserRole::Technician->value)->with('user')->get()
             ->sortBy(fn (Membership $m) => mb_strtolower($m->user->name))
             ->map(fn (Membership $m) => TechnicianCabinet::card($m))
-            // Left the team: only while money is still owed to or expected for them.
-            ->filter(fn (array $card) => $card['is_active'] || $card['due'] > 0 || $card['waiting_count'] > 0)
+            // Left the team: only while money is still owed, expected or in their hands.
+            ->filter(fn (array $card) => $card['is_active'] || $card['due'] > 0 || $card['waiting_count'] > 0 || $card['cash_minor'] !== 0)
             ->sortByDesc('is_active')->values();
 
         return Inertia::render('cabinet/technicians', [
@@ -54,7 +54,8 @@ class TechnicianController extends Controller
                 'percent' => TechnicianCabinet::percent($membership),
             ],
             'tab' => in_array($tab, self::TABS, true) ? $tab : 'overview',
-            'cabinet' => TechnicianCabinet::view($ledger),
+            'cabinet' => TechnicianCabinet::view($ledger, forOwner: true),
+            'handedOver' => TechnicianCabinet::handedOver($membership),
             'jobs' => TechnicianCabinet::ownerJobs($ledger),
             'methods' => array_map(fn (string $m) => ['value' => $m, 'label' => __("payouts.methods.{$m}")], PayoutController::METHODS),
             'today' => CarbonImmutable::now(currentCompany()->timezone)->toDateString(),
