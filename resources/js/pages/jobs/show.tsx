@@ -1378,7 +1378,6 @@ export default function JobShow({
                             </span>
                         )}
                     </div>
-                    <JobCash payments={cashPayments} />
                     <div
                         className="flex items-start gap-3"
                         data-test="job-customer"
@@ -1642,6 +1641,7 @@ export default function JobShow({
                             <Car /> {t('jobs.actions.on_my_way')}
                         </Button>
                     </div>
+                    <JobCash payments={cashPayments} />
                     {/* Who pays and where the invoice is addressed; a tap changes it (December 23 task). */}
                     {can.work || can.update ? (
                         <button
