@@ -195,7 +195,7 @@ test('the technician corrects the job and everybody reads it in History', async 
     await expect(
         theirs.locator('[data-test="record-history"]'),
     ).not.toContainText(/profit|share/i);
-    await shoot(theirs, 'technician-history', entries.first());
+    await shoot(theirs, 'technician-job-history', entries.first());
     await theirs.context().close();
 
     await page.goto(`/jobs/${ids.job}?tab=history`);
@@ -206,7 +206,7 @@ test('the technician corrects the job and everybody reads it in History', async 
     ).toBeVisible();
     await shoot(
         page,
-        'owner-history',
+        'owner-job-history',
         page.locator('[data-test="history-entry"]').first(),
     );
 });
@@ -315,6 +315,48 @@ test('parts get both taxes and 3 months, labour one tax and 12 months', async ({
     await parts.locator('[data-test="parts-warranty-3"]').click();
     await shoot(page, 'invoice-warranty', parts);
     const totals = page.getByLabel('Totals');
-    await expect(totals).toContainText('PST');
+    // $200.00 × 5% and the part's $100.00 × 7%.
+    await expect(totals).toContainText('$10.00');
+    await expect(totals).toContainText('$7.00');
     await shoot(page, 'invoice-taxes', totals);
+});
+
+test('another line type brings its taxes; taxes ticked by hand stay, also after saving', async ({
+    page,
+}) => {
+    await page.goto(`/jobs/${ids.job}/invoices/create`);
+    const line = page.locator('[data-test="line-sheet"]');
+    const pst = line.getByRole('checkbox', { name: /^PST/ });
+    const change = (kind: string) =>
+        line.getByRole('button', { name: kind, exact: true }).click();
+    await page.getByRole('button', { name: 'Add item' }).click();
+    await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Labour', exact: true })
+        .click();
+    await line.getByLabel('Description', { exact: true }).fill('Door seal');
+    await line.getByLabel('Price', { exact: true }).fill('100');
+    await line.getByRole('button', { name: 'More', exact: true }).click();
+    await expect(pst).not.toBeChecked();
+
+    await change('Part');
+    await expect(pst).toBeChecked();
+    await change('Labour');
+    await expect(pst).not.toBeChecked();
+
+    // Switched off by hand on a part: another type and saving keep it off.
+    await change('Part');
+    await pst.click();
+    await expect(pst).not.toBeChecked();
+    await change('Labour');
+    await change('Part');
+    await expect(pst).not.toBeChecked();
+    await line.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByLabel('Totals')).not.toContainText('PST');
+    await page.getByRole('button', { name: /Save · / }).click();
+    await expect(page).toHaveURL(/\/invoices\/\d+$/);
+    await expect(page.locator('main').last()).toContainText('Door seal');
+    await page.goto(`${page.url()}/edit`);
+    await expect(page.getByLabel('Totals')).toContainText('GST');
+    await expect(page.getByLabel('Totals')).not.toContainText('PST');
 });

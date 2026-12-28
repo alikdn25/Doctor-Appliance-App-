@@ -34,6 +34,8 @@ class BrowserDecember28Seeder extends Seeder
 
         app(CurrentCompany::class)->runAs($company, function () use ($company, $owner, $tech) {
             $tech->membershipFor($company)->forceFill(['payout_share_percent' => 50])->save();
+            // As in the owner's companies: PST by default on parts only.
+            TaxRate::query()->where('name', 'PST')->update(['applies_to' => ['part']]);
             $taxes = TaxRate::query()->where('is_active', true)->where('is_default', true)->orderBy('sort_order')->pluck('id')->all();
             $customer = Customer::factory()->for($company)->withPhone('604-555-0142')->withEmail('ruth@example.com')->create(['first_name' => 'Ruth', 'last_name' => 'Baker']);
             $home = Property::factory()->for($customer)->create(['line1' => '88 Cedar Road', 'city' => 'Maple Ridge', 'unit' => '4', 'country' => 'CA']);

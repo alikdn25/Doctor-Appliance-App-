@@ -98,9 +98,9 @@ test('the Owner sets the share, changes one job and adds a review bonus', async 
     await expect(card(page)).toContainText('Set share');
     await card(page).click();
     await expect(page.locator('[data-test="set-share-hint"]')).toBeVisible();
-    await expect(page.locator('[data-test="cabinet-ready"]')).toHaveText(
-        /67\.20/,
-    );
+    await expect(
+        page.locator('[data-test="settlement-electronic"]'),
+    ).toHaveText(/67\.20/);
     await shoot(page, 'owner-set-share');
 
     await page.locator('[data-test="percent-input"]').fill('42.5');
