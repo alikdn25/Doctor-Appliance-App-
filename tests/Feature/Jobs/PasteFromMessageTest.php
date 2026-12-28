@@ -145,23 +145,19 @@ test('a label before the phone is not taken for a name', function () {
         ->assertJsonPath('fields.problem', 'washer leaking');
 });
 
-test('a saved customer with the pasted phone but another name is offered, not picked', function () {
+test('a saved customer with the pasted phone but another name is not picked (the form asks)', function () {
     $saved = Customer::factory()->for($this->company)->create(['first_name' => 'Robert', 'last_name' => 'Brown', 'company_name' => null]);
     inCompany($this->company, fn () => $saved->phones()->create(['label' => 'mobile', 'number' => '+17785550142', 'is_primary' => true]));
 
     $this->postJson(route('jobs.parse-message'), ['text' => 'Jane Doe 778-555-0142, 45 Oak Ave, Burnaby. Not working'])
         ->assertOk()
         ->assertJsonPath('customer', null)
-        ->assertJsonPath('phone_customer.id', $saved->id)
-        ->assertJsonPath('phone_customer.display_name', 'Robert Brown')
         ->assertJsonPath('fields.first_name', 'Jane')
         ->assertJsonPath('fields.job_address.line1', '45 Oak Ave');
 
     // The same name (or no name at all) still picks the saved customer.
     $this->postJson(route('jobs.parse-message'), ['text' => 'Robert Brown 778-555-0142 oven broken'])
-        ->assertJsonPath('customer.id', $saved->id)
-        ->assertJsonPath('phone_customer', null);
+        ->assertJsonPath('customer.id', $saved->id);
     $this->postJson(route('jobs.parse-message'), ['text' => '778-555-0142 oven broken'])
-        ->assertJsonPath('customer.id', $saved->id)
-        ->assertJsonPath('phone_customer', null);
+        ->assertJsonPath('customer.id', $saved->id);
 });

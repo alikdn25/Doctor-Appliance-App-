@@ -5,12 +5,14 @@ namespace App\Support\Jobs;
 use App\Actions\Billing\CashLedger;
 use App\Actions\Billing\RecordPayment;
 use App\Actions\Billing\SaveBillingDocument;
+use App\Actions\Jobs\ChangeJobStatus;
 use App\Actions\Jobs\CloseJob;
 use App\Enums\InvoiceStatus;
 use App\Enums\JobOutcome;
 use App\Enums\JobStatus;
 use App\Enums\LineKind;
 use App\Enums\PaymentMethod;
+use App\Enums\VisitStatus;
 use App\Jobs\SendCloseOutEmails;
 use App\Messaging\ReviewRequests;
 use App\Models\GoogleProfile;
@@ -21,6 +23,7 @@ use App\Models\User;
 use App\Support\Billing\CashHolders;
 use App\Support\Locale\Currencies;
 use App\Support\Payments\ChargeCheckout;
+use App\Support\Payments\ChargeRecovery;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -34,13 +37,16 @@ use Illuminate\Validation\ValidationException;
  */
 class JobCloseOut
 {
-    public const METHODS = ['cash', 'bank_transfer', 'card_reader', 'no_charge'];
+    /** "later" = "Finish later" after a part: nothing is recorded, the job waits for the rest. */
+    public const METHODS = ['cash', 'bank_transfer', 'card_reader', 'no_charge', 'later'];
 
     public function __construct(
         private readonly CloseJob $close,
         private readonly RecordPayment $record,
         private readonly SaveBillingDocument $documents,
         private readonly CashLedger $cash,
+        private readonly ChargeRecovery $recovery,
+        private readonly ChangeJobStatus $changeStatus,
     ) {}
 
     /**
@@ -83,13 +89,19 @@ class JobCloseOut
     }
 
     /**
-     * "Done" of the Close job window.
+     * "Done" of the Close job window. A part paid does not close the job (December 29 task): the visit is over, the job
+     * waits among the unpaid, and the invoice still to be paid comes back.
      *
      * @param  array<string, mixed>  $data  token, method, payment_id, lines, amounts_include_tax, cash_received,
      *                                      cash_holder_id, note, send_receipt, request_review, google_profile_id, email
      */
-    public function finish(ServiceJob $job, User $user, array $data): void
+    public function finish(ServiceJob $job, User $user, array $data): ?Invoice
     {
+        $open = in_array($data['method'], ['cash', 'bank_transfer'], true) && $job->close_request !== $data['token'] ? self::openInvoice($job) : null;
+        if ($open !== null) {
+            $this->recovery->guard($open, $user);
+        }
+
         $done = DB::transaction(function () use ($job, $user, $data) {
             $job = ServiceJob::query()->lockForUpdate()->findOrFail($job->id);
 
@@ -123,18 +135,33 @@ class JobCloseOut
                 $invoice = $payment->invoice()->first();
             }
 
+            $left = $method === 'no_charge' ? null : self::openInvoice($job);
+            if ($left !== null) {
+                $this->awaitRest($job->refresh(), $user, $data['note'] ?? null);
+                $job->forceFill(['close_request' => $data['token']])->save();
+
+                return [$job, $left, null];
+            }
+
             $this->closeJob($job->refresh(), $user, $method === 'no_charge' && ! self::billed($job) ? JobOutcome::NoCharge : JobOutcome::Repaired, $data['note'] ?? null);
             $job->forceFill(['close_request' => $data['token']])->save();
 
             return [$job, $invoice, $payment];
         });
 
+        // Sent twice: the same answer again.
         if ($done === null) {
-            return;
+            return self::openInvoice($job);
         }
 
         [$job, $invoice, $payment] = $done;
+        // One receipt, after everything is paid.
+        if ($payment === null && $invoice !== null) {
+            return $invoice;
+        }
         $this->queueEmails($job, $payment !== null ? $invoice : null, $user, $data);
+
+        return null;
     }
 
     /**
@@ -163,7 +190,8 @@ class JobCloseOut
             $paidAt = $payment->created_at ?? now();
             $later = ($job->reopened_at !== null && $job->reopened_at->gt($paidAt))
                 || $job->visits()->where('created_at', '>', $paidAt)->where('status', '!=', 'cancelled')->exists();
-            if (! $later && ! in_array($job->status, [JobStatus::Cancelled, JobStatus::Draft], true)) {
+            // Paid in part: the job stays open for the rest.
+            if (! $later && $payment->invoice()->firstOrFail()->balance <= 0 && ! in_array($job->status, [JobStatus::Cancelled, JobStatus::Draft], true)) {
                 $this->closeJob($job, $user, JobOutcome::Repaired, null);
             }
             $job->forceFill(['close_request' => $data['token']])->save();
@@ -182,6 +210,31 @@ class JobCloseOut
     private static function billed(ServiceJob $job): bool
     {
         return $job->invoices()->whereNotIn('status', [InvoiceStatus::Void->value, InvoiceStatus::Draft->value])->where('total', '>', 0)->exists();
+    }
+
+    /**
+     * The work is over but money is still owed: the open visits are finished and the job awaits payment. The last part
+     * closes it.
+     */
+    private function awaitRest(ServiceJob $job, User $user, ?string $note): void
+    {
+        if (in_array($job->status, [JobStatus::Cancelled, JobStatus::Draft, JobStatus::AwaitingPayment, JobStatus::Paid], true)) {
+            return;
+        }
+        $note = trim((string) $note);
+        if ($note !== '') {
+            $job->tech_notes = trim(implode("\n", array_filter([$job->tech_notes, $note])));
+        }
+        // Today's visit is done with the work; later ones are called off, as when the job is closed.
+        $endOfToday = now(currentCompany()->timezone)->endOfDay()->utc();
+        $job->visits()->where('status', VisitStatus::Scheduled->value)->where('scheduled_start', '>', $endOfToday)
+            ->update(['status' => VisitStatus::Cancelled->value]);
+        $job->visits()->whereIn('status', VisitStatus::openValues())->get()->each(function ($visit) {
+            $visit->forceFill(['status' => VisitStatus::Completed, 'started_at' => $visit->started_at ?? now(), 'finished_at' => now()])->save();
+        });
+        $job->completed_at ??= now();
+        $job->save();
+        $this->changeStatus->handle($job, JobStatus::AwaitingPayment, $user);
     }
 
     private function closeJob(ServiceJob $job, User $user, JobOutcome $outcome, ?string $note): void

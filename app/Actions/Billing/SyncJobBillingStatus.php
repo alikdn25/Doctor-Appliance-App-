@@ -55,11 +55,14 @@ class SyncJobBillingStatus
         }
         $sentOwed = $invoices->contains(fn (Invoice $invoice) => $invoice->sent_at !== null && ! self::settled($invoice));
 
+        $partly = $invoices->contains(fn (Invoice $invoice) => $invoice->status === InvoiceStatus::PartiallyPaid);
+
         if ($job->status === JobStatus::AwaitingPayment || ($sentOwed && ! $job->status->waitsForParts())) {
             $target = match (true) {
                 $invoices->isEmpty() => JobStatus::Completed,
                 $this->allSettled($invoices) => JobStatus::Paid,
-                $sentOwed => JobStatus::AwaitingPayment,
+                // A part is paid and the rest is owed: it stays among the unpaid (December 29 task).
+                $sentOwed || $partly => JobStatus::AwaitingPayment,
                 default => JobStatus::Invoiced,
             };
 
@@ -79,6 +82,7 @@ class SyncJobBillingStatus
         $target = match (true) {
             $invoices->isEmpty() => JobStatus::Completed,
             $this->allSettled($invoices) => JobStatus::Paid,
+            $partly => JobStatus::AwaitingPayment,
             default => JobStatus::Invoiced,
         };
 

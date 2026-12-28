@@ -136,6 +136,8 @@ class HandleInertiaRequests extends Middleware
             'companies' => $user->accessibleCompanies()->map(fn (Company $c) => ['id' => $c->id, 'name' => $c->name])->values(),
             'can' => $company === null ? [] : [
                 'createJobs' => $user->can('create', ServiceJob::class),
+                // Book customer: the office, and a technician with "Can book jobs" (for themselves).
+                'bookJobs' => $user->can('book', ServiceJob::class),
                 // Quick booking (AI): Owner and Office.
                 'quickBooking' => $user->can('useQuickBooking'),
                 'useAssistant' => $user->can('useAssistant'),

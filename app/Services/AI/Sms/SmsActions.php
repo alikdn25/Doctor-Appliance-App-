@@ -24,7 +24,7 @@ use App\Services\AI\Assistant\AssistantActions;
 use App\Services\AI\QuickBookingParser;
 use App\Services\AuditLogger;
 use App\Support\Audit\ActionSource;
-use App\Support\Customers\CustomerFinder;
+use App\Support\Customers\PhoneMatches;
 use App\Support\Jobs\SpokenTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
@@ -403,7 +403,7 @@ class SmsActions
      */
     private function book(array $action, User $user, string $from): array
     {
-        Gate::forUser($user)->authorize('useQuickBooking');
+        Gate::forUser($user)->authorize('create', ServiceJob::class);
 
         try {
             $fields = app(QuickBookingParser::class)->parse((string) $action['text'], currentCompany(), $user);
@@ -414,7 +414,7 @@ class SmsActions
         $fields['date'] = $action['date'] ?? $fields['date'];
         // The text came from this number.
         $fields['phone'] ??= $from;
-        $found = app(CustomerFinder::class)->find($fields['phone'], $fields['first_name'], $fields['last_name'], $fields['address']['line1'] ?? null);
+        $found = PhoneMatches::read($fields, $fields['address']['line1'] ?? null, $user);
 
         return [
             'message' => __('assistant.actions.booking_opened'),
@@ -422,6 +422,8 @@ class SmsActions
                 'fields' => $fields,
                 'customer' => $found === null ? null : JobController::customerOption($found['customer']),
                 'matched_by' => $found['by'] ?? null,
+                // Not asked about a phone already in the book: a new customer is marked "Possible duplicate".
+                'unasked' => true,
             ],
         ];
     }

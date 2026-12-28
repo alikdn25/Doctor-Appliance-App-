@@ -60,6 +60,10 @@ use App\Support\Billing\BillTo;
 use App\Support\Billing\CashHolders;
 use App\Support\Billing\DocumentPrint;
 use App\Support\Billing\JobProfit;
+use App\Support\Billing\Money;
+use App\Support\Customers\PhoneMatches;
+use App\Support\Customers\PossibleDuplicate;
+use App\Support\Customers\PreviousJobs;
 use App\Support\Jobs\BookingPhotos;
 use App\Support\Jobs\CrewNotifier;
 use App\Support\Jobs\JobAppliances;
@@ -68,9 +72,11 @@ use App\Support\Jobs\JobFilters;
 use App\Support\Jobs\JobPayer;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Jobs\PossibleWarranty;
+use App\Support\Jobs\TechnicianBooking;
 use App\Support\Jobs\UnscheduledJobs;
 use App\Support\Locale\LocalTime;
 use App\Support\Parts\JobParts;
+use App\Support\Payments\PaymentState;
 use App\Support\Payments\ReceiptSender;
 use App\Support\Payouts\JobSettlement;
 use App\Support\Payouts\ReviewBonuses;
@@ -83,6 +89,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -505,23 +512,27 @@ class JobController extends Controller
     public function create(Request $request): Response
     {
         $request->validate(['date' => ['nullable', 'date_format:Y-m-d']]);
-        Gate::authorize('create', ServiceJob::class);
+        Gate::authorize('book', ServiceJob::class);
 
-        $customer = $request->integer('customer_id')
+        // A technician with "Can book jobs" (December 29 task): Book customer only, always for themselves, and no
+        // customer opened by a link (they find one by the whole phone number).
+        $office = Gate::allows('create', ServiceJob::class);
+        $customer = $office && $request->integer('customer_id')
             ? Customer::query()->find($request->integer('customer_id'))
             : null;
 
-        $quick = $request->boolean('book') || $request->boolean('invoice');
+        $quick = ! $office || $request->boolean('book') || $request->boolean('invoice');
 
         return Inertia::render($quick ? 'jobs/quick-book' : 'jobs/form', [
             'job' => null,
-            'booking' => $request->boolean('book'),
-            'openInvoice' => $request->boolean('invoice'),
+            'booking' => ! $office || $request->boolean('book'),
+            'openInvoice' => $office && $request->boolean('invoice'),
+            'ownBooking' => ! $office,
             'bookingDate' => $request->input('date'),
             // A tap on an empty calendar slot: its time and person (UX-REDESIGN §9.1).
             'bookingStart' => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string) $request->query('start')) === 1 ? $request->query('start') : null,
             // Otherwise "Me" (the person booking, when they go on calls); My menu = Office starts on Unassigned.
-            'bookingTechnician' => $request->integer('technician') ?: $this->selfBooking($request->user()),
+            'bookingTechnician' => $office ? ($request->integer('technician') ?: $this->selfBooking($request->user())) : $request->user()->id,
             'customer' => $customer ? self::customerOption($customer) : null,
             'today' => CarbonImmutable::now(currentCompany()->timezone)->format('Y-m-d'),
             // Company clock, so the booking form never suggests a window that has already passed.
@@ -531,41 +542,72 @@ class JobController extends Controller
             'closedDays' => collect(currentCompany()->business_hours ?? Company::defaultBusinessHours())
                 ->filter(fn ($day) => is_array($day) && ($day['closed'] ?? false))
                 ->keys()->values()->all(),
-            ...($quick ? $this->bookingTechnicians() : []),
+            ...($quick ? $this->bookingTechnicians($office ? null : $request->user()) : []),
             // A company of one person: no technician choice, the job goes to them (SaveJob).
             'soloCompany' => Membership::query()->where('is_active', true)->count() === 1,
             ...$this->formOptions($request->user()),
+            ...($office ? [] : ['assignableUsers' => []]),
         ]);
     }
 
     public function store(JobRequest $request, SaveJob $save, BookingConfirmation $confirmation): RedirectResponse
     {
+        $token = $request->bookingToken();
+        if ($token === null) {
+            return $this->book($request, $save, $confirmation);
+        }
+
+        // The same form sent twice (a double tap, a lost connection): one job, the second answer opens the first one's.
+        return Cache::lock('booking:'.currentCompany()->id.':'.sha1($token), 60)->block(30, function () use ($request, $save, $confirmation, $token) {
+            $saved = ServiceJob::query()->where('booking_token', $token)->where('created_by', $request->user()->id)->first();
+
+            return $saved === null
+                ? $this->book($request, $save, $confirmation)
+                : $this->afterBooking($request, $saved, Cache::get(self::sentKey($saved)));
+        });
+    }
+
+    private static function sentKey(ServiceJob $job): string
+    {
+        return "booking-sent:{$job->company_id}:{$job->id}";
+    }
+
+    private function book(JobRequest $request, SaveJob $save, BookingConfirmation $confirmation): RedirectResponse
+    {
         $booking = $request->boolean('quick_booking') && ! $request->boolean('open_invoice');
         $draft = $booking && $request->boolean('draft');
+        $own = ! Gate::allows('create', ServiceJob::class);
 
-        $job = $save->create(
-            $request->customer(),
-            $request->jobAttributes(),
-            $request->applianceIds(),
-            $request->newAppliances(),
-            $request->newCustomer(),
-            $request->visit(),
-            $request->user(),
-            $request->bringItems(),
-            $request->newProperty(),
-            $request->occupant(),
-            $request->billing(),
-            $draft,
-            $request->bookedAppliances(),
-            $request->input('customer_role'),
-            $request->billTo(),
-        );
+        $job = DB::transaction(function () use ($request, $save, $draft, $own) {
+            $job = $save->create(
+                $request->customer(),
+                $request->jobAttributes(),
+                $request->applianceIds(),
+                $request->newAppliances(),
+                $request->newCustomer(),
+                $request->visit(),
+                $request->user(),
+                $request->bringItems(),
+                $request->newProperty(),
+                $request->occupant(),
+                $request->billing(),
+                $draft,
+                $request->bookedAppliances(),
+                $request->input('customer_role'),
+                $request->billTo(),
+                differentPerson: $request->boolean('different_person'),
+                bookingToken: $request->bookingToken(),
+            );
 
-        // Booked without a time: the people picked are kept on the job until it gets one.
-        $people = array_map('intval', (array) $request->validated('visit.assignee_ids', []));
-        if ($request->boolean('add_visit') && $request->visit() === null && $people !== []) {
-            app(AssignJob::class)->assign($job, $people, $request->user());
-        }
+            // Booked without a time: the people picked are kept on the job until it gets one. A technician's own
+            // booking is always theirs, without a time or a day too.
+            $people = $own ? [$request->user()->id] : array_map('intval', (array) $request->validated('visit.assignee_ids', []));
+            if (($own || $request->boolean('add_visit')) && $request->visit() === null && $people !== []) {
+                app(AssignJob::class)->assign($job, $people, $request->user());
+            }
+
+            return $job;
+        });
 
         // The photos the booking was read from (a screenshot of the customer's message, a rating plate).
         BookingPhotos::attach($job, $request->bookingPhotos(), $request->user());
@@ -573,13 +615,28 @@ class JobController extends Controller
         // needed" said) the job is saved as Need to order parts and keeps its day and time (December 8 task).
         JobParts::booked($job, $request->bookingParts(), $draft ? false : $request->needParts(), $request->user());
 
-        $visit = $booking ? $job->visits()->first() : null;
+        // Finish booking sends the confirmation by itself (the company's SMS setting); Save as draft sends nothing. A
+        // booking without a time or a day gets its confirmation too ("exact time will be confirmed shortly").
+        $sent = null;
+        if ($booking && ! $draft) {
+            $sent = $confirmation->send($job, $request->user());
+            Cache::put(self::sentKey($job), $sent, now()->addHour());
+            TechnicianBooking::tellOwners($job, $request->user());
+        }
 
-        // Booking (UX-REDESIGN §7.1): back to the day's schedule with "Booked #1005 · Tomorrow 9–11". Finish booking
-        // sends the confirmation by itself (the company's SMS setting); Save as draft sends nothing.
-        if ($booking) {
-            // A booking without a time or a day gets its confirmation too ("exact time will be confirmed shortly").
-            $sent = $draft ? null : $confirmation->send($job, $request->user());
+        return $this->afterBooking($request, $job, $sent);
+    }
+
+    /**
+     * Booking (UX-REDESIGN §7.1): back to the day's schedule with "Booked #1005 · Tomorrow 9–11" (a technician: My Jobs
+     * on that day).
+     *
+     * @param  array<string, mixed>|null  $sent
+     */
+    private function afterBooking(JobRequest $request, ServiceJob $job, ?array $sent): RedirectResponse
+    {
+        if ($request->boolean('quick_booking') && ! $request->boolean('open_invoice')) {
+            $visit = $job->visits()->first();
             self::flashBooked($job, $visit, $sent);
             $date = $visit !== null
                 ? CarbonImmutable::parse($visit->scheduled_start)->setTimezone(currentCompany()->timezone)->toDateString()
@@ -639,6 +696,27 @@ class JobController extends Controller
         };
 
         return $day.' '.LocalTime::format($start, $company->timezone, $company->locale).'–'.LocalTime::format($end, $company->timezone, $company->locale);
+    }
+
+    /**
+     * @return array{rows: list<array<string, mixed>>, paid: string, left: string, open: bool}|null
+     */
+    private static function jobPayments(ServiceJob $job): ?array
+    {
+        $invoices = $job->invoices->filter(fn (Invoice $i) => ! $i->isVoid() && Gate::allows('view', $i));
+        $rows = PaymentState::rows($invoices);
+        if ($rows === []) {
+            return null;
+        }
+        $currency = (string) $invoices->first()?->currency;
+        $left = (int) $invoices->sum(fn (Invoice $i) => max(0, $i->balance));
+
+        return [
+            'rows' => $rows,
+            'paid' => Money::format((int) $invoices->sum('amount_paid'), $currency, currentCompany()->locale),
+            'left' => Money::format($left, $currency, currentCompany()->locale),
+            'open' => $left > 0,
+        ];
     }
 
     public function show(Request $request, ServiceJob $job): Response|RedirectResponse
@@ -813,9 +891,14 @@ class JobController extends Controller
                 ? app(ReviewRequests::class)->promptForJob($job) : null,
             // "Review received" with a bonus for the technician: the Owner, on a closed job.
             'reviewReceived' => Gate::allows('managePayouts') && ReviewBonuses::allowed($job) ? (ReviewBonuses::present([$job->id])[$job->id] ?? null) : null,
+            // The customer's earlier jobs, those at this address first (December 29 task).
+            'previousJobs' => PreviousJobs::of($job->customer_id, $user, $job),
             'possibleWarranty' => PossibleWarranty::for($job->customer_id, currentCompany(), $job->id, CarbonImmutable::instance($job->created_at)),
+            // Saved without a question while another customer has the same phone: for the office to look at.
+            'possibleDuplicate' => $canUpdate ? PossibleDuplicate::present($job->customer) : null,
             'can' => [
                 'update' => $canUpdate,
+                'finishBooking' => Gate::allows('finishBooking', $job),
                 'delete' => Gate::allows('delete', $job),
                 'work' => Gate::allows('work', $job),
                 // The pencil, problem, notes and appliance: also a technician with "Can edit jobs".
@@ -920,6 +1003,8 @@ class JobController extends Controller
                 ->values(),
             'paymentMethods' => PaymentMethod::manualOptions(currentCompany()),
             // "Cash: $315 · Anton" and what every window with Cash offers (December 26 task).
+            // Every payment of the job with Paid and Left to pay (December 29 task): field members only.
+            'jobPayments' => $user->hasRole(UserRole::Owner, UserRole::Admin, UserRole::Technician) ? self::jobPayments($job) : null,
             'cashPayments' => CashHolders::onJob($job, $user),
             'cashSetup' => CashHolders::setup($job, $user),
             'applianceCategories' => ApplianceCategory::options(),
@@ -1092,9 +1177,21 @@ class JobController extends Controller
      */
     public function lookup(Request $request): JsonResponse
     {
-        Gate::authorize('create', ServiceJob::class);
+        Gate::authorize('book', ServiceJob::class);
 
         $search = trim((string) $request->query('search', ''));
+        $user = $request->user();
+
+        // The whole number typed: "Already a customer" (December 29 task), for everybody who books.
+        if ($request->query('by') === 'match') {
+            return response()->json(['matches' => PhoneMatches::complete($search) || Gate::allows('create', ServiceJob::class)
+                ? PhoneMatches::present(PhoneMatches::find($search), $user) : []]);
+        }
+        // Finding by a few digits or by name is the office's: a technician gets nobody.
+        if (! Gate::allows('create', ServiceJob::class)) {
+            return response()->json(['customers' => []]);
+        }
+
         // Booking types the phone first: from 3 digits, only phone numbers are matched (not house numbers).
         $digits = PhoneNumber::searchDigits($search);
         $byPhone = $request->query('by') === 'phone';
@@ -1157,8 +1254,9 @@ class JobController extends Controller
      *
      * @return array<string, mixed>
      */
-    public static function customerOption(Customer $customer): array
+    public static function customerOption(Customer $customer, ?User $user = null): array
     {
+        $user ??= auth()->user();
         $customer->loadMissing(['primaryPhone', 'primaryEmail', 'properties.appliances']);
 
         return [
@@ -1168,7 +1266,7 @@ class JobController extends Controller
             'last_name' => $customer->last_name,
             'company_name' => $customer->company_name,
             'avatar_icon' => $customer->avatarIcon(),
-            'notes' => $customer->notes,
+            'notes' => PreviousJobs::text($customer->notes, $user),
             'phone' => $customer->primaryPhone?->number,
             'email' => $customer->primaryEmail?->email,
             'billing' => $customer->billingAddressParts(),
@@ -1202,9 +1300,11 @@ class JobController extends Controller
                 ],
                 'appliances' => $p->appliances->map(fn (Appliance $a) => JobPresenter::appliance($a))->values(),
             ])->values(),
+            // "Previous jobs" of the form: to look at only; without any money for a technician.
+            'previous_jobs' => PreviousJobs::of($customer->id, $user),
             // Earlier jobs, for a return visit or warranty callback.
             'jobs' => ServiceJob::query()
-                ->visibleTo(auth()->user())
+                ->visibleTo($user)
                 ->where('customer_id', $customer->id)
                 ->with('appliances')
                 ->orderByDesc('id')
@@ -1233,10 +1333,11 @@ class JobController extends Controller
      *
      * @return array{bookingTechnicians: list<array{id: int, name: string}>, busy: array<int, list<array{date: string, start: string, end: string}>>}
      */
-    private function bookingTechnicians(): array
+    private function bookingTechnicians(?User $only = null): array
     {
         $timezone = currentCompany()->timezone;
-        $members = Membership::query()->inCalendar()->with('user')->get()
+        // A technician booking for themselves gets only their own day.
+        $members = Membership::query()->inCalendar()->when($only !== null, fn (Builder $q) => $q->where('user_id', $only->id))->with('user')->get()
             ->filter(fn (Membership $m) => $m->user !== null)
             ->sortBy(fn (Membership $m) => mb_strtolower($m->user->name))
             ->values();

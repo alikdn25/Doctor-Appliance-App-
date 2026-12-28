@@ -54,6 +54,7 @@ class TechnicianController extends Controller
                 'name' => $membership->user->name,
                 'percent' => TechnicianCabinet::percent($membership),
                 'can_edit_jobs' => $membership->can_edit_jobs,
+                'can_book_jobs' => $membership->can_book_jobs,
             ],
             'tab' => in_array($tab, self::TABS, true) ? $tab : 'overview',
             'cabinet' => TechnicianCabinet::view($ledger, forOwner: true),

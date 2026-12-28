@@ -3,6 +3,8 @@
 return [
     'title' => 'My cabinet',
     'can_edit_jobs' => 'Can edit jobs',
+    'can_book_jobs' => 'Can book jobs',
+    'can_book_jobs_hint' => 'Books jobs only for themselves: Quick booking and Book customer. They find a customer by the full phone number. You get a notification.',
     'can_edit_jobs_hint' => 'Corrects the customer, address, appliance, problem, notes and time in their own jobs. You get a notification.',
     'ready' => 'Ready to be paid',
     'ready_parts' => [

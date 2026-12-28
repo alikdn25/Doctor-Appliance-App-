@@ -10,6 +10,7 @@ use App\Models\Estimate;
 use App\Models\Invoice;
 use App\Models\ServiceJob;
 use App\Support\Customers\CustomerFinder;
+use App\Support\Customers\PhoneMatches;
 use App\Support\PhoneNumber;
 use Illuminate\Support\Facades\DB;
 
@@ -138,7 +139,12 @@ class BillTo
 
             $landlord = ($data['kind'] ?? 'company') === 'landlord';
             $company ??= new Customer(['type' => ($landlord ? CustomerType::Residential : CustomerType::PropertyManager)->value]);
+            $new = ! $company->exists;
             self::fill($company, $data);
+            if ($new) {
+                // A payer typed with somebody's phone and another name: kept, and marked for the Owner.
+                PhoneMatches::flag($company, (string) ($data['phone'] ?? ''));
+            }
 
             $customer = $job->customer()->withTrashed()->first();
             if ($customer !== null && $always !== null) {

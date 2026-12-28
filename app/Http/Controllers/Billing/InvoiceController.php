@@ -31,9 +31,11 @@ use App\Support\Billing\BillTo;
 use App\Support\Billing\CashHolders;
 use App\Support\Billing\RefundAmounts;
 use App\Support\Billing\Warranties;
+use App\Support\Customers\PhoneMatches;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Locale\Currencies;
 use App\Support\Payments\PaidCustomer;
+use App\Support\Payments\PaymentState;
 use App\Support\PrivateMedia;
 use App\Support\Ui\SavedToast;
 use Carbon\CarbonImmutable;
@@ -150,6 +152,9 @@ class InvoiceController extends Controller
 
         $customer = $request->validate([
             'customer' => ['nullable', 'array'],
+            'customer.customer_id' => ['nullable', 'integer'],
+            'customer.different_person' => ['nullable', 'boolean'],
+            'customer.property_id' => ['nullable', 'integer'],
             'customer.name' => ['nullable', 'string', 'max:200'],
             'customer.phone' => ['nullable', 'string', 'max:40'],
             'customer.email' => ['nullable', 'email', 'max:254'],
@@ -328,6 +333,8 @@ class InvoiceController extends Controller
 
         $data = $request->validate([
             'customer_id' => ['nullable', 'integer'],
+            'different_person' => ['nullable', 'boolean'],
+            'property_id' => ['nullable', 'integer'],
             'first_name' => ['nullable', 'string', 'max:100'],
             'last_name' => ['nullable', 'string', 'max:100'],
             'phone' => ['nullable', 'string', 'max:40'],
@@ -336,6 +343,9 @@ class InvoiceController extends Controller
             'property.*' => ['nullable', 'string', 'max:255'],
         ]);
 
+        if (! isset($data['customer_id']) && ! ($data['different_person'] ?? false)) {
+            PhoneMatches::ask($data['phone'] ?? null, $data);
+        }
         $customers->applyToInvoice($invoice, array_filter($data, fn ($value) => $value !== null));
         app(AuditLogger::class)->record('invoice.customer_added', $invoice, ['number' => $invoice->number, 'customer_id' => $invoice->refresh()->customer_id]);
         Inertia::flash('toast', ['type' => 'success', 'message' => __('invoices.add_customer.done')]);
@@ -353,6 +363,13 @@ class InvoiceController extends Controller
 
         return [
             'left' => max(0, (int) $invoice->amount_paid),
+            // Which payment to give back, each with what is left of it.
+            'payments' => $paid->map(fn (Payment $p) => [
+                ...PaymentState::row($p), 'left' => RefundAmounts::left($invoice, $p), 'square' => $p->provider !== null,
+                'method_key' => match ($p->method->statsGroup()) {
+                    'cash' => 'cash', 'e_transfer' => 'e_transfer', 'card' => 'card', default => 'cash',
+                },
+            ])->filter(fn (array $p) => $p['left'] > 0)->values(),
             'taxes' => RefundAmounts::taxOptions($invoice),
             'square' => $paid->contains(fn (Payment $p) => $p->provider !== null),
             'method' => match ($first?->method->statsGroup()) {

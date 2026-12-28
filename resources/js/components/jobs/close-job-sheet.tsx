@@ -8,6 +8,7 @@ import {
     Landmark,
     Plus,
     Send,
+    Split,
     Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -19,7 +20,13 @@ import type {
     ReviewStepValues,
 } from '@/components/payments/receipt-review-step';
 import { TakePayment } from '@/components/payments/take-payment';
-import type { ChargeScreen } from '@/components/payments/take-payment';
+import { PaymentTotals } from '@/components/payments/payment-state';
+import type { PaymentState } from '@/components/payments/payment-state';
+import type {
+    ChargeScreen,
+    Checking,
+    PaidResult,
+} from '@/components/payments/take-payment';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -41,6 +48,7 @@ export type CloseSheetSetup = ChargeScreen &
             number: string;
             total: string;
             balance_input: string;
+            state: PaymentState;
             url: string;
         } | null;
         can_take_card: boolean;
@@ -55,6 +63,8 @@ type CardInvoice = {
     invoice_id: number;
     balance_input: string;
     total: string;
+    state: PaymentState;
+    checking: Checking | null;
     url: string;
 };
 
@@ -106,6 +116,10 @@ export function CloseJobSheet({
     const [method, setMethod] = useState<Method | null>(null);
     const [paymentId, setPaymentId] = useState<number | null>(null);
     const [card, setCard] = useState<CardInvoice | null>(null);
+    /** "Split payment" was tapped: the card step opens on the amounts. */
+    const [split, setSplit] = useState(false);
+    /** The last payment and what is paid now (several parts). */
+    const [parts, setParts] = useState<PaymentState | null>(null);
     const [total, setTotal] = useState<{ text: string; minor: number } | null>(
         null,
     );
@@ -123,6 +137,8 @@ export function CloseJobSheet({
             setPaymentId(null);
             setCard(null);
             setCash(emptyCash);
+            setSplit(false);
+            setParts(null);
             setError(null);
             setToken(newToken());
         }
@@ -202,7 +218,7 @@ export function CloseJobSheet({
         }
     };
 
-    const takeCard = async () => {
+    const takeCard = async (inParts = false) => {
         if (!setup.invoice && !hasAmount) {
             setError(t('jobs.close_out.card_needs_amount'));
 
@@ -210,6 +226,7 @@ export function CloseJobSheet({
         }
         const invoice = await invoiceForLines();
         if (invoice) {
+            setSplit(inParts);
             setCard(invoice);
             setStep('card');
         }
@@ -228,6 +245,21 @@ export function CloseJobSheet({
         }
         const invoice = await invoiceForLines();
         if (invoice) router.visit(`${invoice.url}?send=1`);
+    };
+
+    // "Finish later": what was paid is kept, the visit is done and the job awaits the rest.
+    const later = (state: PaymentState, last: PaidResult | null) => {
+        setBusy(true);
+        router.post(
+            setup.close_url,
+            { token, method: 'later', payment_id: last?.payment_id, note },
+            {
+                onSuccess: () => onOpenChange(false),
+                onError: (errors) =>
+                    setError(Object.values(errors)[0] as string),
+                onFinish: () => setBusy(false),
+            },
+        );
     };
 
     const done = (values: ReviewStepValues) => {
@@ -263,6 +295,9 @@ export function CloseJobSheet({
         );
     };
 
+    /** Less cash than the balance: the rest is taken next, the receipt comes at the end. */
+    const partCash = asksCash && received > 0 && received < balance;
+
     const methodLabel =
         method === 'cash'
             ? t('charges.take.cash')
@@ -274,7 +309,7 @@ export function CloseJobSheet({
             ? t('jobs.close_out.closed_no_charge')
             : method === 'card_reader'
               ? t('jobs.close_out.paid_line', {
-                    amount: card?.total ?? '',
+                    amount: parts?.paid_formatted ?? card?.total ?? '',
                     method: methodLabel,
                 })
               : amountShown
@@ -284,6 +319,16 @@ export function CloseJobSheet({
                   })
                 : t('jobs.close_out.closed_no_amount');
 
+    const shown: PaymentState = setup.invoice?.state ?? {
+        invoice_id: null,
+        currency: setup.currency,
+        total: balance,
+        paid: 0,
+        left: balance,
+        total_formatted: money(balance),
+        paid_formatted: money(0),
+        left_formatted: money(balance),
+    };
     const big = 'min-h-14 w-full px-2 text-base font-semibold';
 
     return (
@@ -338,6 +383,13 @@ export function CloseJobSheet({
                             method !== 'no_charge' && !!(amountShown || card)
                         }
                         summary={summary}
+                        partial={
+                            partCash
+                                ? t('charges.split.save_part', {
+                                      amount: money(received),
+                                  })
+                                : null
+                        }
                         busy={busy}
                         onDone={done}
                     >
@@ -359,23 +411,23 @@ export function CloseJobSheet({
                 {step === 'card' && card && (
                     <TakePayment
                         screen={setup}
-                        amount={card.balance_input}
-                        amountLabel={card.total}
-                        editable={false}
-                        cardOnly
-                        payload={(m) => ({
-                            method: m,
-                            invoice_id: card.invoice_id,
-                        })}
+                        state={card.state}
+                        checking={card.checking}
+                        startSplit={split}
                         onPaid={(result) => {
                             setPaymentId(result.payment_id);
+                            setParts(result.state);
                             paid('card_reader');
                         }}
+                        onLater={later}
                     />
                 )}
 
                 {step === 'choose' && (
                     <>
+                        {/* Total, Paid and Left to pay (December 29 task). */}
+                        <PaymentTotals state={shown} />
+
                         {setup.invoice ? (
                             <div
                                 className="da-card flex items-baseline justify-between gap-3 rounded-[18px] p-4"
@@ -587,6 +639,17 @@ export function CloseJobSheet({
                                 >
                                     <CreditCard />{' '}
                                     {t('jobs.close_out.take_card')}
+                                </Button>
+                            )}
+                            {setup.can_take_card && (
+                                <Button
+                                    variant="outline"
+                                    className={cn(big, 'col-span-2')}
+                                    disabled={busy}
+                                    onClick={() => void takeCard(true)}
+                                    data-test="close-split"
+                                >
+                                    <Split /> {t('charges.split.action')}
                                 </Button>
                             )}
                             <Button

@@ -151,6 +151,12 @@ import { useAutosave } from '@/hooks/use-autosave';
 import type { AutosaveState } from '@/hooks/use-autosave';
 import { formatMinutes, useCompanyTime } from '@/lib/datetime';
 import { currentPosition } from '@/lib/geo';
+import { PossibleDuplicateNotice } from '@/components/customers/possible-duplicate';
+import type { PossibleDuplicate } from '@/components/customers/possible-duplicate';
+import { PaymentsList } from '@/components/payments/payment-state';
+import type { PaymentRow } from '@/components/payments/payment-state';
+import { PreviousJobs } from '@/components/jobs/previous-jobs';
+import type { PreviousJob } from '@/components/jobs/previous-jobs';
 import { useTrans } from '@/lib/i18n';
 import { usePhone } from '@/lib/phone';
 import { smsUrl } from '@/lib/sms';
@@ -279,6 +285,7 @@ type Props = {
     receipt: ReceiptSetup | null;
     can: {
         update: boolean;
+        finishBooking?: boolean;
         delete: boolean;
         work: boolean;
         close: boolean;
@@ -311,6 +318,16 @@ type Props = {
     photoKinds: Option[];
     messaging: JobMessaging;
     possibleWarranty: PossibleWarranty;
+    /** The customer's earlier jobs (December 29 task); no money for a technician. */
+    previousJobs?: PreviousJob[];
+    /** Every payment of the job, Paid and Left to pay. */
+    jobPayments?: {
+        rows: PaymentRow[];
+        paid: string;
+        left: string;
+        open: boolean;
+    } | null;
+    possibleDuplicate?: PossibleDuplicate;
     /** "Request review" on a closed job, any number of times (December 3 task). */
     reviewPrompt?: ReviewPrompt;
     /** "Review received" with a bonus: the Owner, on a closed job. */
@@ -640,6 +657,9 @@ export default function JobShow({
     settlement = null,
     otherAddresses,
     possibleWarranty,
+    previousJobs = [],
+    jobPayments = null,
+    possibleDuplicate = null,
     reviewPrompt = null,
     reviewReceived = null,
     suppliers = [],
@@ -1225,12 +1245,17 @@ export default function JobShow({
             {canTakePayment && (
                 <Button
                     variant="outline"
-                    className={jobButton}
+                    className={cn(
+                        jobButton,
+                        // With the amount left it needs the whole row.
+                        jobPayments?.open && 'col-span-2',
+                    )}
                     asChild
                     data-test="job-take-payment"
                 >
                     <Link href={`/jobs/${job.id}/take-payment`}>
                         <CreditCard /> {t('charges.take.title')}
+                        {jobPayments?.open && ` · ${jobPayments.left}`}
                     </Link>
                 </Button>
             )}
@@ -1347,6 +1372,7 @@ export default function JobShow({
                 {possibleWarranty && (
                     <WarrantyNotice warranty={possibleWarranty} />
                 )}
+                <PossibleDuplicateNotice duplicate={possibleDuplicate} />
                 {draft && (
                     <section
                         className="da-draft-chip flex flex-wrap items-center gap-3 rounded-2xl p-3"
@@ -1361,7 +1387,7 @@ export default function JobShow({
                                 {t('jobs.confirmation.banner_hint')}
                             </p>
                         </div>
-                        {can.update && (
+                        {can.finishBooking && (
                             <Button
                                 type="button"
                                 className="w-full sm:w-auto"
@@ -1848,6 +1874,14 @@ export default function JobShow({
                         </ul>
                     )}
                 </section>
+                {jobPayments && (
+                    <PaymentsList
+                        rows={jobPayments.rows}
+                        paid={jobPayments.paid}
+                        left={jobPayments.left}
+                    />
+                )}
+                <PreviousJobs jobs={previousJobs} propertyId={property.id} />
                 <ProblemCard
                     problem={job.description}
                     appliances={job.appliances}

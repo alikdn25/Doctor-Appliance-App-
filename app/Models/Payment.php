@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $provider_payment_id
  * @property string|null $card_brand Card payments: e.g. "Visa"
  * @property string|null $card_last4 Card payments: the last 4 digits
+ * @property string|null $card_device Card taken here: phone (Tap to Pay) | reader
  * @property int $processing_fee Fee the provider kept (e.g. Square), minor units
  * @property string|null $refund_reason
  * @property list<array{name: string, rate: string, amount: int}>|null $refund_taxes A refund row's taxes (positive)

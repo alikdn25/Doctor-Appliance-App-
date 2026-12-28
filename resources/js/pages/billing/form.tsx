@@ -75,6 +75,15 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompanyTime } from '@/lib/datetime';
+import {
+    MATCH_ERROR,
+    PhoneMatchCard,
+    PhoneMatchDialog,
+    PickedCustomer,
+    pickedProperty,
+    usePhoneMatches,
+} from '@/components/customers/phone-match';
+import type { PhoneMatch } from '@/components/customers/phone-match';
 import { useTrans } from '@/lib/i18n';
 import { customerView } from '@/routes/invoices';
 import { withServiceCall } from '@/lib/service-call';
@@ -121,6 +130,10 @@ type FormData = {
         phone: string;
         email: string;
         property: AddressData;
+        /** Picked on "Already a customer", with one of their addresses (null: the typed one is added). */
+        customer_id: number | null;
+        property_id: number | null;
+        different_person: boolean;
     };
 };
 
@@ -364,6 +377,9 @@ export default function BillingForm({
             phone: '',
             email: '',
             property: emptyAddress(auth.company?.country ?? 'US'),
+            customer_id: null,
+            property_id: null,
+            different_person: false,
         },
         // A saved document keeps its tax mode; an invoice from an estimate takes the estimate's (the company's, see
         // approvedEstimate); any other new document opens with the switch off: taxes on top.
@@ -593,8 +609,35 @@ export default function BillingForm({
 
     // A double tap fires twice before `processing` re-renders: the ref stops the second document.
     const sending = useRef(false);
+    // "Already a customer" (December 29 task) on "New invoice — new customer".
+    const [picked, setPicked] = useState<PhoneMatch | null>(null);
+    const phoneMatch = usePhoneMatches(form.data.customer.phone, {
+        off: !newCustomer || picked !== null,
+    });
+    const [asking, setAsking] = useState<PhoneMatch[] | null>(null);
+    const pick = (match: PhoneMatch | null) => {
+        setPicked(match);
+        form.setData((d) => ({
+            ...d,
+            customer: {
+                ...d.customer,
+                customer_id: match?.id ?? null,
+                property_id: match
+                    ? pickedProperty(match, d.customer.property)
+                    : null,
+            },
+        }));
+    };
     const submit = (e: FormEvent) => {
         e.preventDefault();
+        save();
+    };
+    const save = (answer?: PhoneMatch | 'different') => {
+        if (answer === undefined && phoneMatch.matches.length > 0) {
+            setAsking(phoneMatch.matches);
+
+            return;
+        }
 
         if (form.processing || sending.current) {
             return;
@@ -613,7 +656,22 @@ export default function BillingForm({
         form.transform((d) => ({
             ...d,
             // Only "New invoice — new customer" sends a customer.
-            customer: newCustomer ? d.customer : undefined,
+            customer: newCustomer
+                ? {
+                      ...d.customer,
+                      different_person:
+                          answer === 'different' || phoneMatch.isDifferent,
+                      ...(answer !== undefined && answer !== 'different'
+                          ? {
+                                customer_id: answer.id,
+                                property_id: pickedProperty(
+                                    answer,
+                                    d.customer.property,
+                                ),
+                            }
+                          : {}),
+                  }
+                : undefined,
             report: {
                 enabled: d.report.enabled,
                 text: d.report.text,
@@ -709,7 +767,15 @@ export default function BillingForm({
                 options,
             );
         } else if (!job) {
-            form.post(storeBlankInvoice().url, options);
+            form.post(storeBlankInvoice().url, {
+                ...options,
+                onError: (failed) => {
+                    if (!(MATCH_ERROR in failed)) return;
+                    form.clearErrors();
+                    void phoneMatch.reload().then(setAsking);
+                },
+                onSuccess: () => setAsking(null),
+            });
         } else {
             form.post(
                 (kind === 'invoice'
@@ -877,22 +943,43 @@ export default function BillingForm({
                                 />
                             </FormField>
                         </div>
-                        <AddressEntry
-                            id="new-customer-address"
-                            label={t('invoices.new_customer.address')}
-                            value={data.customer.property}
-                            errors={fieldErrors}
-                            errorPrefix="customer.property."
-                            onChange={(patch) =>
-                                form.setData('customer', {
-                                    ...data.customer,
-                                    property: {
-                                        ...data.customer.property,
-                                        ...patch,
-                                    },
-                                })
-                            }
-                        />
+                        {picked ? (
+                            <PickedCustomer
+                                match={picked}
+                                propertyId={data.customer.property_id}
+                                onProperty={(property_id) =>
+                                    form.setData('customer', {
+                                        ...data.customer,
+                                        property_id,
+                                    })
+                                }
+                                onChange={() => pick(null)}
+                            />
+                        ) : (
+                            <PhoneMatchCard
+                                matches={phoneMatch.matches}
+                                onUse={pick}
+                                onDifferent={phoneMatch.setDifferent}
+                            />
+                        )}
+                        {data.customer.property_id === null && (
+                            <AddressEntry
+                                id="new-customer-address"
+                                label={t('invoices.new_customer.address')}
+                                value={data.customer.property}
+                                errors={fieldErrors}
+                                errorPrefix="customer.property."
+                                onChange={(patch) =>
+                                    form.setData('customer', {
+                                        ...data.customer,
+                                        property: {
+                                            ...data.customer.property,
+                                            ...patch,
+                                        },
+                                    })
+                                }
+                            />
+                        )}
                     </section>
                 )}
 
@@ -1577,6 +1664,14 @@ export default function BillingForm({
                 </StickyActionBar>
             </form>
 
+            <PhoneMatchDialog
+                open={asking !== null}
+                matches={asking ?? []}
+                onClose={() => setAsking(null)}
+                onUse={save}
+                onDifferent={() => save('different')}
+                busy={form.processing}
+            />
             <AddItemSheet
                 open={adding}
                 services={services}

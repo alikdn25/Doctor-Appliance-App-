@@ -38,6 +38,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { BookJobsSwitch } from '@/components/team/book-jobs-switch';
 import { useTrans } from '@/lib/i18n';
 import { usePhone } from '@/lib/phone';
 import {
@@ -61,6 +62,7 @@ type Member = {
     role_label: string;
     is_active: boolean;
     shows_in_calendar: boolean;
+    can_book_jobs: boolean;
     brand_ids: number[];
     invitation_pending: boolean;
     is_self: boolean;
@@ -613,6 +615,18 @@ export default function TeamIndex({
                                 {t('team.fields.is_active')}
                             </label>
                         )}
+
+                        {/* Saved at once, apart from the form: the Owner and Admins (December 29 task). */}
+                        {editing?.role === 'technician' &&
+                            form.data.role === 'technician' && (
+                                <BookJobsSwitch
+                                    membershipId={editing.id}
+                                    checked={
+                                        members.find((m) => m.id === editing.id)
+                                            ?.can_book_jobs ?? false
+                                    }
+                                />
+                            )}
 
                         {/* Goes on calls: offered as the technician when booking (UX-REDESIGN §7.1). Owner and Admin
                             only: a technician always goes on calls (December 3 task). */}

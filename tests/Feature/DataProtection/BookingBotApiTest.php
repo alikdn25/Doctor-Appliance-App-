@@ -94,14 +94,20 @@ test('the bot adds a customer and books a free window; the Owner is notified and
         ->and($notification->data['title'])->toContain((string) $job->number);
 });
 
-test('a phone that is already a customer returns that customer unchanged', function () {
+test('a phone that is already a customer returns that customer unchanged; another name is saved and flagged', function () {
     ($this->bot)()->postJson('/api/bot/v1/customers', [
-        'first_name' => 'Somebody',
+        'first_name' => 'Maria',
         'phone' => '604-555-0101',
         'address' => ['line1' => '1 New St', 'city' => 'Surrey'],
     ])->assertOk()->assertJsonPath('existing', true)->assertJsonPath('customer_id', $this->customer->id);
 
     expect($this->customer->fresh()->first_name)->toBe('Maria');
+
+    // Nobody is asked: another person with the same phone becomes a customer the Owner sees as "Possible duplicate".
+    $new = ($this->bot)()->postJson('/api/bot/v1/customers', ['first_name' => 'Somebody', 'phone' => '(604) 555-0101'])
+        ->assertCreated()->json('customer_id');
+    expect($new)->not->toBe($this->customer->id)
+        ->and(Customer::withoutCompanyScope()->findOrFail($new)->possible_duplicate_of_id)->toBe($this->customer->id);
 });
 
 test('the bot cannot book a taken window, another company\'s customer, or more than its hourly limit', function () {

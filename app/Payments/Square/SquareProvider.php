@@ -420,6 +420,18 @@ class SquareProvider implements PaymentProvider
      */
     private function recordReaderPayment(array $payment): void
     {
+        // Recorded already (the phone was first, or a repeated webhook): it never answers for another part of the same
+        // amount. The processing fee may only come now.
+        $known = Payment::query()->where('provider', $this->key())->where('provider_payment_id', $payment['id'])->first();
+        if ($known !== null) {
+            $fee = collect($payment['processing_fee'] ?? [])->sum(fn ($f) => (int) ($f['amount_money']['amount'] ?? 0));
+            if ($fee > 0) {
+                $known->forceFill(['processing_fee' => $fee])->saveQuietly();
+            }
+
+            return;
+        }
+
         $charge = $this->readerCharge($payment);
 
         if ($charge === null) {
@@ -584,6 +596,45 @@ class SquareProvider implements PaymentProvider
         }
 
         return $payment;
+    }
+
+    /**
+     * The Square payment of a charge whose answer never came: ours by its reference, for the same money, made after the
+     * charge was started and not recorded yet. One still under way comes back too (status APPROVED / PENDING); a declined
+     * one does not. Null: Square has none.
+     *
+     * @return array<string, mixed>|null
+     *
+     * @throws PaymentProviderException
+     */
+    public function findReaderPayment(Charge $charge): ?array
+    {
+        $connection = $this->connection(currentCompany());
+        if ($connection === null || $connection->location_id === null) {
+            throw new PaymentProviderException(__('payments.square.errors.not_connected'));
+        }
+        $started = CarbonImmutable::instance($charge->created_at ?? now());
+
+        try {
+            $payments = $this->client->paymentsBetween(
+                $this->accessToken($connection), $connection->location_id,
+                $started->subMinutes(2)->utc()->toIso8601ZuluString(), $started->addDay()->utc()->toIso8601ZuluString(),
+            );
+        } catch (Throwable) {
+            throw new PaymentProviderException(__('payments.square.errors.api'));
+        }
+
+        $ours = array_filter([$charge->square_reference, $charge->reference]);
+        $found = collect($payments)->filter(fn (array $payment) => is_string($payment['id'] ?? null)
+            && in_array($payment['reference_id'] ?? null, $ours, true)
+            && ! in_array($payment['status'] ?? null, ['FAILED', 'CANCELED'], true)
+            && (int) ($payment['amount_money']['amount'] ?? 0) === $charge->amount
+            && strtoupper((string) ($payment['amount_money']['currency'] ?? '')) === $charge->currency);
+        // Another part of the same invoice for the same amount is recorded already.
+        $recorded = Payment::query()->where('provider', $this->key())->whereIn('provider_payment_id', $found->pluck('id'))->pluck('provider_payment_id');
+
+        return $found->reject(fn (array $payment) => $recorded->contains($payment['id']))
+            ->sortByDesc(fn (array $payment) => ($payment['status'] ?? null) === 'COMPLETED')->first();
     }
 
     /**

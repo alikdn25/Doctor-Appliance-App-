@@ -10,14 +10,14 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The Android app (owner's task of November 22): the download page (Owner only) and the latest version for the app's
+ * The Android app (owner's task of November 22): the download page (Owner, Admin and Technician since December 29) and the latest version for the app's
  * "Update available" banner. The APK itself is served by PaidController::androidApk (public: the app needs a sign-in).
  */
 class AndroidAppController extends Controller
 {
     public function show(Request $request): Response
     {
-        abort_unless($request->user()->hasRole(UserRole::Owner), 403);
+        abort_unless($request->user()->hasRole(UserRole::Owner, UserRole::Admin, UserRole::Technician), 403);
         $release = AndroidRelease::current();
 
         return Inertia::render('android/index', [
@@ -27,6 +27,8 @@ class AndroidAppController extends Controller
                     ? $release['built_at']->setTimezone(currentCompany()->timezone)->toIso8601String()
                     : null,
             ],
+            // The checks of this phone: Tap to Pay asks for the company's Square session.
+            'reader_session_url' => route('payments.reader.session'),
         ]);
     }
 

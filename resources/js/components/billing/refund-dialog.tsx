@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { useEffect, useMemo } from 'react';
 import { toMinor, useMoney } from '@/components/billing/money';
+import type { PaymentRow } from '@/components/payments/payment-state';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -10,6 +11,8 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { NativeSelect } from '@/components/ui/native-select';
+import { useCompanyTime } from '@/lib/datetime';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
@@ -30,6 +33,12 @@ export type RefundSetup = {
     square: boolean;
     method: 'cash' | 'e_transfer' | 'card';
     card_last4: string | null;
+    /** Each payment with what is left of it (minor units). */
+    payments: (PaymentRow & {
+        left: number;
+        square: boolean;
+        method_key: 'cash' | 'e_transfer' | 'card';
+    })[];
 };
 
 /** The taxes on top of an amount without taxes, as the server works them out (a compound tax builds on the others). */
@@ -75,7 +84,9 @@ export function RefundDialog({
 }) {
     const t = useTrans();
     const money = useMoney(currency);
+    const time = useCompanyTime();
     const form = useForm({
+        payment_id: null as number | null,
         mode: 'full' as 'full' | 'partial',
         amount: '',
         taxes: [] as string[],
@@ -88,12 +99,14 @@ export function RefundDialog({
         if (!open) return;
         form.clearErrors();
         form.setData({
+            // One payment: nothing to choose.
+            payment_id: setup.payments[0]?.id ?? null,
             mode: 'full',
             amount: '',
             taxes: setup.taxes
                 .filter((tax) => tax.checked)
                 .map((tax) => tax.name),
-            method: setup.method,
+            method: setup.payments[0]?.method_key ?? setup.method,
             record_only: false,
             reason: '',
         });
@@ -101,6 +114,10 @@ export function RefundDialog({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
 
+    // Never more than what is left of the payment picked.
+    const chosen =
+        setup.payments.find((p) => p.id === form.data.payment_id) ?? null;
+    const limit = chosen ? Math.min(chosen.left, setup.left) : setup.left;
     const partial = form.data.mode === 'partial';
     const base = partial ? toMinor(form.data.amount || '0', currency) : 0;
     const lines = useMemo(
@@ -109,12 +126,13 @@ export function RefundDialog({
     );
     const total = partial
         ? base + lines.reduce((sum, line) => sum + line.amount, 0)
-        : setup.left;
-    const tooMuch = total > setup.left;
+        : limit;
+    const tooMuch = total > limit;
     const errors = form.errors as Record<string, string | undefined>;
     const squareRefused = Boolean(errors.provider);
     // Square refunds the card; a manual record otherwise (or after Square said no).
-    const viaSquare = setup.square && !form.data.record_only;
+    const square = chosen ? chosen.square : setup.square;
+    const viaSquare = square && !form.data.record_only;
 
     const send = (recordOnly: boolean) => {
         if (total <= 0 || tooMuch) return;
@@ -125,10 +143,11 @@ export function RefundDialog({
         )
             return;
         form.transform((d) => ({
+            payment_id: d.payment_id,
             mode: d.mode,
             amount: d.mode === 'partial' ? d.amount : null,
             taxes: d.taxes,
-            method: setup.square && !recordOnly ? null : d.method,
+            method: square && !recordOnly ? null : d.method,
             record_only: recordOnly,
             reason: d.reason.trim() === '' ? null : d.reason,
         }));
@@ -159,6 +178,46 @@ export function RefundDialog({
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={submit} className="space-y-4">
+                    {setup.payments.length > 1 && (
+                        <FormField
+                            id="refund-payment"
+                            label={t('payments.refunds.which')}
+                        >
+                            <NativeSelect
+                                id="refund-payment"
+                                value={form.data.payment_id ?? ''}
+                                onChange={(e) => {
+                                    const id = Number(e.target.value);
+                                    form.setData((d) => ({
+                                        ...d,
+                                        payment_id: id,
+                                        record_only: false,
+                                        method:
+                                            setup.payments.find(
+                                                (p) => p.id === id,
+                                            )?.method_key ?? d.method,
+                                    }));
+                                }}
+                                data-test="refund-payment"
+                            >
+                                {setup.payments.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                        {[
+                                            p.amount,
+                                            p.method,
+                                            p.card_last4
+                                                ? `•••• ${p.card_last4}`
+                                                : null,
+                                            p.at ? time.dateTime(p.at) : null,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </FormField>
+                    )}
+
                     <SegmentedControl
                         label={t('payments.refunds.title')}
                         className="h-12"
@@ -271,7 +330,7 @@ export function RefundDialog({
                     ) : (
                         <p className="text-sm" data-test="refund-full">
                             {t('payments.refunds.full_hint', {
-                                amount: money(setup.left),
+                                amount: money(limit),
                             })}
                         </p>
                     )}
@@ -281,7 +340,7 @@ export function RefundDialog({
                             data-test="refund-too-much"
                         >
                             {t('payments.refunds.more_than_paid', {
-                                amount: money(setup.left),
+                                amount: money(limit),
                             })}
                         </p>
                     )}
@@ -289,8 +348,8 @@ export function RefundDialog({
                     {viaSquare ? (
                         <p className="text-sm text-muted-foreground">
                             {t('payments.refunds.to_square')}
-                            {setup.card_last4
-                                ? ` ${t('payments.refunds.to_card', { last4: setup.card_last4 })}`
+                            {(chosen ?? setup).card_last4
+                                ? ` ${t('payments.refunds.to_card', { last4: (chosen ?? setup).card_last4 ?? '' })}`
                                 : ''}
                         </p>
                     ) : (

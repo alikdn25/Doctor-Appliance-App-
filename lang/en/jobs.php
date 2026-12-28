@@ -488,6 +488,7 @@ return [
         'job_cancelled' => 'This job is cancelled. Reopen it before scheduling it.',
         'visit_started' => 'Only times that have not started can be removed.',
         'invalid_assignee' => 'This person cannot be assigned to jobs.',
+        'own_booking_only' => 'You can book jobs only for yourself.',
         'invalid_brand' => 'Choose one of your brands.',
         'invalid_customer' => 'Choose a customer.',
         'invalid_property' => 'Choose one of the customer\'s addresses.',
@@ -879,5 +880,6 @@ return [
         'cancelled' => 'Job #:number was cancelled',
         'removed' => 'You are no longer on job #:number',
         'with' => 'Together with :names',
+        'booked_by' => ':name booked job #:number (:customer): :when',
     ],
 ];

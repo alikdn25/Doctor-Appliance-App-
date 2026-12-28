@@ -35,7 +35,7 @@ class RefundInvoice
     ) {}
 
     /**
-     * @param  array{taxes?: list<array{name: string, rate: string, amount: int}>|null, method?: PaymentMethod|null, record_only?: bool}  $options
+     * @param  array{taxes?: list<array{name: string, rate: string, amount: int}>|null, method?: PaymentMethod|null, record_only?: bool, payment?: Payment|null}  $options
      */
     public function handle(Invoice $invoice, int $amount, ?string $reason, User $user, array $options = []): void
     {
@@ -43,7 +43,7 @@ class RefundInvoice
 
         DB::transaction(function () use ($invoice, $amount, $reason, $user, $options) {
             $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
-            RefundAmounts::check($invoice, ['total' => $amount]);
+            RefundAmounts::check($invoice, ['total' => $amount], $options['payment'] ?? null);
 
             // Without taxes given (warranty refunds), the invoice's taxes in proportion.
             $taxes = $options['taxes'] ?? RefundAmounts::calculate($invoice, 'full', 0, [])['taxes'];
@@ -52,7 +52,9 @@ class RefundInvoice
             }
 
             $left = $amount;
+            // The payment picked in the window, or all of them.
             $originals = $invoice->payments()->valid()->whereNull('refunded_payment_id')->where('amount', '>', 0)
+                ->when(($options['payment'] ?? null) !== null, fn ($q) => $q->whereKey($options['payment']->id))
                 ->orderByDesc('received_at')->orderByDesc('id')->get();
 
             foreach ($originals as $payment) {

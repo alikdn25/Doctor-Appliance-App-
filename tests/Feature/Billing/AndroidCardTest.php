@@ -325,7 +325,7 @@ describe('the Android download page', function () {
         @unlink(dirname($this->apk).'/android.json');
     });
 
-    test('Owner only: version and Download; nothing yet before the first build', function () {
+    test('version and Download; nothing yet before the first build', function () {
         $this->get(route('android.show'))->assertInertia(fn (Assert $page) => $page->component('android/index')->where('release', null));
 
         file_put_contents($this->apk, str_repeat('A', 2048));
@@ -338,7 +338,9 @@ describe('the Android download page', function () {
             ->where('release.size', 2048)
             ->where('release.url', route('download.android', ['v' => 42])));
 
-        $this->actingAs($this->tech)->get(route('android.show'))->assertForbidden();
+        $this->actingAs($this->tech)->get(route('android.show'))->assertOk();
+        $this->actingAs(memberOf($this->company, UserRole::Admin))->get(route('android.show'))->assertOk();
+        $this->actingAs(memberOf($this->company, UserRole::Sales))->get(route('android.show'))->assertForbidden();
     });
 
     test('the app reads the latest version on start (no sign-in needed)', function () {

@@ -49,6 +49,8 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { SwipeTabs } from '@/components/ui/swipe-tabs';
 import { useCompanyTime } from '@/lib/datetime';
+import { PossibleDuplicateNotice } from '@/components/customers/possible-duplicate';
+import type { PossibleDuplicate } from '@/components/customers/possible-duplicate';
 import { useTrans } from '@/lib/i18n';
 import { usePhone } from '@/lib/phone';
 import { smsUrl } from '@/lib/sms';
@@ -119,6 +121,7 @@ type FileRow = {
 
 type Props = {
     customer: Customer;
+    possibleDuplicate?: PossibleDuplicate;
     history: HistoryRow[];
     jobNotes: { job_id: number; number: number; notes: string }[];
     teamNotes?: {
@@ -166,6 +169,7 @@ type Tab = 'client' | 'work' | 'notes' | 'files';
  */
 export default function CustomerShow({
     customer,
+    possibleDuplicate = null,
     history,
     jobNotes,
     teamNotes = [],
@@ -839,6 +843,7 @@ export default function CustomerShow({
             />
 
             <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
+                <PossibleDuplicateNotice duplicate={possibleDuplicate} />
                 {/* Main block: always the same, above the tabs. */}
                 <section
                     className="da-card space-y-3 p-4"

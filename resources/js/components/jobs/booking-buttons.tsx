@@ -24,7 +24,7 @@ export function BookingButtons({
     const t = useTrans();
     const { can } = usePage().props.auth;
     const quick = can.quickBooking === true;
-    const manual = can.createJobs === true;
+    const manual = can.bookJobs === true;
 
     if (!quick && !manual) return null;
 

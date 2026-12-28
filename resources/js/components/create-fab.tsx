@@ -69,7 +69,9 @@ export function CreateFab() {
         return () => window.removeEventListener('keydown', onKey);
     }, [open]);
 
-    if (!auth.company) return null;
+    // Nothing floats over the ways to pay.
+    const paying = /\/(take-payment|charges\/new)(\?|$)/.test(page.url);
+    if (!auth.company || paying) return null;
 
     // Listed top to bottom; Task sits right above the booking buttons.
     const items = (
@@ -119,7 +121,7 @@ export function CreateFab() {
         ] as (Item | false | undefined)[]
     ).filter((item): item is Item => !!item);
     // A booking starts with two buttons side by side, nearest the "+": Quick booking and Book customer.
-    const booking = can.quickBooking === true || can.createJobs === true;
+    const booking = can.quickBooking === true || can.bookJobs === true;
     const assistant = can.useAssistant === true;
 
     if (items.length === 0 && !booking && !assistant) return null;

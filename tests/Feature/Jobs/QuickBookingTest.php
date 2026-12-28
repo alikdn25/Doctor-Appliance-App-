@@ -153,11 +153,15 @@ test('an existing customer is found by phone, never in another company', functio
     $other = Company::factory()->create();
     $theirs = Customer::factory()->for($other)->create();
     inCompany($other, fn () => $theirs->phones()->create(['label' => 'mobile', 'number' => '+16045550177', 'is_primary' => true]));
-    FakeAiTransport::install(bookingAnswer());
+    FakeAiTransport::install(bookingAnswer(['first_name' => 'Known', 'last_name' => null]));
 
     $this->postJson(route('jobs.quick-booking.parse'), ['text' => 'x'])
         ->assertJsonPath('customer.id', $mine->id)
         ->assertJsonPath('matched_by', 'phone');
+
+    // Another name with the same phone is not picked: the form asks "Already a customer" (December 29 task).
+    FakeAiTransport::install(bookingAnswer());
+    $this->postJson(route('jobs.quick-booking.parse'), ['text' => 'x'])->assertJsonPath('customer', null);
 
     FakeAiTransport::install(bookingAnswer(['phone' => '604 555 0177']));
 

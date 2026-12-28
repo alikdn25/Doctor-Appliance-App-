@@ -49,6 +49,7 @@ function bookPhone(string $phone, array $customer = [], array $extra = []): Serv
 {
     test()->post(route('jobs.store'), [
         'quick_booking' => true, 'brand_id' => test()->brand->id, 'job_type' => 'repair', 'new_customer_mode' => true,
+        'different_person' => true,
         'new_customer' => [
             'first_name' => 'Olena', 'last_name' => 'Test', 'phone' => $phone, 'email' => 'olena@example.com',
             'property' => ['line1' => '5 Oak St', 'city' => 'Surrey'], ...$customer,
@@ -143,7 +144,7 @@ test('the tenant, the payer, the job edit, the customer card and the invoice kee
     $this->put(route('jobs.details', $job), ['phone' => $typed])->assertSessionHasNoErrors();
     expect(inCompany($this->company, fn () => $job->customer->primaryPhone()->value('number')))->toBe($stored);
 
-    $this->post(route('customers.store'), ['type' => 'residential', 'first_name' => 'Card', 'phones' => [['label' => 'mobile', 'number' => $typed, 'is_primary' => true]]])
+    $this->post(route('customers.store'), ['type' => 'residential', 'first_name' => 'Card', 'different_person' => true, 'phones' => [['label' => 'mobile', 'number' => $typed, 'is_primary' => true]]])
         ->assertSessionHasNoErrors();
     expect(inCompany($this->company, fn () => Customer::query()->where('first_name', 'Card')->sole()->primaryPhone->number))->toBe($stored);
 })->with([
@@ -172,7 +173,7 @@ test('a customer is found by the last 4 digits, by 10 digits and by the number i
 
 test('the same number in another format makes no second customer', function (string $first, string $second) {
     $one = bookPhone($first);
-    $two = bookPhone($second, ['email' => 'other@example.com']);
+    $two = bookPhone($second, ['email' => 'other@example.com'], ['different_person' => false]);
 
     expect($two->id)->not->toBe($one->id)
         ->and($two->customer_id)->toBe($one->customer_id)

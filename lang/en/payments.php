@@ -117,6 +117,10 @@ return [
     'refunds' => [
         'title' => 'Refund',
         'action' => 'Refund',
+        'which' => 'Which payment',
+        'all_payments' => 'All payments',
+        'left_of' => ':amount left to refund',
+        'choose_payment' => 'Choose a payment of this invoice.',
         'hint' => 'Money given back as settled: the customer will not owe it again. A card paid through Square is refunded to the same card; cash and e-transfer refunds are only recorded (you hand the money back).',
         'reason' => 'Reason',
         'reason_optional' => 'Reason (optional)',

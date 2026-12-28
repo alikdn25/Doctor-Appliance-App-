@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { PhoneInput } from '@/components/ui/phone-input';
@@ -86,22 +87,41 @@ export function CustomerFields({
     onChange,
     country,
     errors = {},
-    onPhoneBlur,
     hideEmail = false,
+    underPhone,
+    addressOnly = false,
+    hidden = false,
 }: {
     value: CustomerDetails;
     onChange: (value: CustomerDetails) => void;
     country?: string;
     errors?: Record<string, string>;
-    onPhoneBlur?: () => void;
     /** The Paid screen has its own email field (the receipt goes there). */
     hideEmail?: boolean;
+    /** "Already a customer". */
+    underPhone?: ReactNode;
+    /** A customer is picked: only another address of theirs is typed. */
+    addressOnly?: boolean;
+    hidden?: boolean;
 }) {
     const t = useTrans();
     const set = <K extends keyof CustomerDetails>(
         key: K,
         v: CustomerDetails[K],
     ) => onChange({ ...value, [key]: v });
+
+    if (hidden) return null;
+
+    if (addressOnly) {
+        return (
+            <AddressFields
+                prefix="property"
+                value={value.property}
+                onChange={(v) => set('property', v)}
+                errors={errors}
+            />
+        );
+    }
 
     return (
         <div className="grid gap-3" data-test="customer-fields">
@@ -113,7 +133,6 @@ export function CustomerFields({
                     value={value.phone}
                     country={country}
                     onChange={(v) => set('phone', v)}
-                    onBlur={onPhoneBlur}
                     aria-invalid={!!errors.phone}
                     data-test="customer-phone"
                 />
@@ -121,6 +140,7 @@ export function CustomerFields({
                     <span className="text-xs text-danger">{errors.phone}</span>
                 )}
             </label>
+            {underPhone}
             <div className="grid grid-cols-2 gap-2">
                 <label className="grid gap-1 text-sm">
                     <span className="text-muted-foreground">

@@ -47,7 +47,7 @@ class NearbyWindows
      * @param  array{lat: float, lng: float}|null  $point
      * @return array<string, array{city: string, km: float, label: string}> date => nearest job
      */
-    public static function days(Company $company, ?array $point, ?CarbonImmutable $from = null, int $days = self::DAYS): array
+    public static function days(Company $company, ?array $point, ?CarbonImmutable $from = null, int $days = self::DAYS, ?int $userId = null): array
     {
         if ($point === null) {
             return [];
@@ -58,6 +58,8 @@ class NearbyWindows
         $visits = JobVisit::query()->whereIn('status', VisitStatus::openValues())
             ->whereBetween('scheduled_start', [$from->utc(), $from->addDays($days)->utc()])
             ->whereHas('job.property', fn ($q) => $q->whereNotNull('latitude')->whereNotNull('longitude'))
+            // A technician plans around their own jobs only.
+            ->when($userId !== null, fn ($q) => $q->whereHas('assignees', fn ($a) => $a->where('users.id', $userId)))
             ->with('job.property')->get();
 
         $nearest = [];

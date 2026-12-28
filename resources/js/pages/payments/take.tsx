@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import {
     ChargeReport,
@@ -9,13 +9,20 @@ import type {
     ChargeJobPhoto,
     ChargeReportValue,
 } from '@/components/payments/charge-report';
+import type { PaymentState } from '@/components/payments/payment-state';
 import { TakePayment } from '@/components/payments/take-payment';
-import type { ChargeScreen } from '@/components/payments/take-payment';
+import type {
+    ChargeScreen,
+    Checking,
+    PaidResult,
+} from '@/components/payments/take-payment';
 import { ScreenHeader } from '@/components/screen-header';
 import { useTrans } from '@/lib/i18n';
 import { report as paymentReport } from '@/routes/payments';
 
 type Props = ChargeScreen & {
+    state: PaymentState;
+    checking: Checking | null;
     invoice: {
         id: number;
         number: string;
@@ -31,13 +38,21 @@ type Props = ChargeScreen & {
 };
 
 /**
- * Take payment for an invoice (from the invoice, the job page or after a quick invoice): the balance on top, which
- * can be changed for a partial payment, then Charge reader / Cash / E-transfer.
+ * Take payment for an invoice (from the invoice, the job page or after a quick invoice): Total, Paid and Left to pay,
+ * the whole or a part, and every way of payment (December 29 task).
  */
 export default function TakePaymentPage(props: Props) {
     const t = useTrans();
     const { invoice } = props;
+    const { url } = usePage();
     const [report, setReport] = useState<ChargeReportValue>(emptyChargeReport);
+    // "+ Add report": saved on the invoice after the payment, then the Paid screen (or back to the invoice).
+    const leave = (paid: PaidResult, to = paid.paid_url) => {
+        void saveChargeReport(
+            paymentReport(paid.payment_id).url,
+            report,
+        ).finally(() => router.visit(to));
+    };
 
     return (
         <>
@@ -65,22 +80,15 @@ export default function TakePaymentPage(props: Props) {
                 )}
                 <TakePayment
                     screen={props}
-                    amount={invoice.balance_input}
-                    amountLabel={invoice.balance_formatted}
-                    balance={invoice.balance}
-                    editable
-                    payload={(method, amount) => ({
-                        method,
-                        invoice_id: invoice.id,
-                        amount,
-                    })}
-                    onPaid={(paid) => {
-                        // "+ Add report": saved on the invoice after the payment, then the Paid screen.
-                        void saveChargeReport(
-                            paymentReport(paid.payment_id).url,
-                            report,
-                        ).finally(() => router.visit(paid.paid_url));
-                    }}
+                    state={props.state}
+                    checking={props.checking}
+                    afterPart={/[?&]part=1/.test(url)}
+                    onPaid={(paid) => leave(paid)}
+                    onLater={(state, last) =>
+                        last
+                            ? leave(last, state.url ?? invoice.url)
+                            : router.visit(state.url ?? invoice.url)
+                    }
                 />
 
                 <Link

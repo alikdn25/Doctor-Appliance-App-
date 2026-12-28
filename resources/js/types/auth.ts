@@ -45,6 +45,8 @@ export type Permissions = {
     viewCustomers?: boolean;
     viewJobs?: boolean;
     createJobs?: boolean;
+    /** Book customer: the office, and a technician with "Can book jobs" (for themselves). */
+    bookJobs?: boolean;
     quickBooking?: boolean;
     useAssistant?: boolean;
     runAppReview?: boolean;

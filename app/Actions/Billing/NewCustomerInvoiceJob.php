@@ -3,7 +3,6 @@
 namespace App\Actions\Billing;
 
 use App\Actions\Customers\SaveCustomer;
-use App\Actions\Customers\SaveProperty;
 use App\Actions\Jobs\ChangeJobStatus;
 use App\Actions\Jobs\SaveJob;
 use App\Actions\Jobs\SaveVisit;
@@ -13,7 +12,8 @@ use App\Enums\VisitStatus;
 use App\Models\Brand;
 use App\Models\ServiceJob;
 use App\Models\User;
-use App\Support\Customers\CustomerFinder;
+use App\Support\Customers\PhoneMatches;
+use App\Support\Customers\SiteAddress;
 use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -28,14 +28,14 @@ class NewCustomerInvoiceJob
 {
     public function __construct(
         private readonly SaveCustomer $saveCustomer,
-        private readonly SaveProperty $saveProperty,
+        private readonly SiteAddress $site,
         private readonly SaveJob $saveJob,
         private readonly SaveVisit $saveVisit,
         private readonly ChangeJobStatus $changeStatus,
     ) {}
 
     /**
-     * @param  array{name?: string|null, phone?: string|null, email?: string|null, property?: array<string, mixed>|null}  $data
+     * @param  array{customer_id?: int|null, different_person?: bool|null, property_id?: int|null, name?: string|null, phone?: string|null, email?: string|null, property?: array<string, mixed>|null}  $data
      */
     public function handle(array $data, User $user): ServiceJob
     {
@@ -46,7 +46,16 @@ class NewCustomerInvoiceJob
             $phone = PhoneNumber::normalize((string) ($data['phone'] ?? ''), $company->country);
             $email = mb_strtolower(trim((string) ($data['email'] ?? '')));
 
-            $customer = CustomerFinder::same($phone, ['first_name' => $name[0] ?? '', 'last_name' => $name[1] ?? '']) ?? $this->saveCustomer->handle(
+            // "Already a customer" (December 29 task): the one picked on the card, a new one ("Different person, same
+            // phone"), the only one with this phone and name, or the question.
+            $names = ['first_name' => $name[0] ?? '', 'last_name' => $name[1] ?? ''];
+            $different = (bool) ($data['different_person'] ?? false);
+            $picked = isset($data['customer_id']) ? PhoneMatches::picked((int) $data['customer_id'], $phone, $user) : null;
+            if ($picked === null && ! $different) {
+                PhoneMatches::ask($phone, $names);
+            }
+
+            $customer = $picked ?? ($different ? null : PhoneMatches::certain($phone, $names)) ?? $this->saveCustomer->handle(
                 null,
                 ['type' => 'residential', 'first_name' => filled($name[0] ?? null) ? $name[0] : null, 'last_name' => filled($name[1] ?? null) ? $name[1] : null],
                 $phone !== '' ? [['number' => $phone, 'label' => 'mobile']] : [],
@@ -54,9 +63,7 @@ class NewCustomerInvoiceJob
             );
 
             $address = is_array($data['property'] ?? null) ? $data['property'] : [];
-            $property = filled($address['line1'] ?? null)
-                ? $this->saveProperty->handle($customer, null, [...$address, 'country' => strtoupper((string) (($address['country'] ?? null) ?: $company->country))])
-                : $this->saveProperty->empty($customer);
+            $property = $this->site->for($customer, isset($data['property_id']) ? (int) $data['property_id'] : null, $address);
 
             $limited = $user->limitedBrandIds();
             $brand = Brand::query()->where('is_active', true)

@@ -51,7 +51,6 @@ import { CustomerAvatar } from '@/components/customers/customer-avatar';
 import type { AvatarIcon } from '@/components/customers/customer-avatar';
 import { CustomerNotes } from '@/components/customers/customer-notes';
 import { ScreenHeader } from '@/components/screen-header';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DateChips } from '@/components/ui/date-chips';
 import { StickyActionBar } from '@/components/ui/sticky-action-bar';
@@ -61,10 +60,23 @@ import { PhoneInput } from '@/components/ui/phone-input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompanyTime } from '@/lib/datetime';
+import {
+    MATCH_ERROR,
+    PhoneMatchCard,
+    PhoneMatchDialog,
+    usePhoneMatches,
+} from '@/components/customers/phone-match';
+import type { PhoneMatch } from '@/components/customers/phone-match';
+import {
+    AddressEntry,
+    emptyAddress,
+} from '@/components/customers/address-entry';
+import { PreviousJobs } from '@/components/jobs/previous-jobs';
+import type { PreviousJob } from '@/components/jobs/previous-jobs';
+import { uuid } from '@/lib/upload-queue';
 import { useTrans } from '@/lib/i18n';
 import { withWindowDuration } from '@/lib/window-duration';
 import { usePhone } from '@/lib/phone';
-import { duplicates } from '@/routes/customers';
 import { index, lookup, show, store, update } from '@/routes/jobs';
 import { takeJobDraft } from '@/lib/quick-booking';
 import { warranties as jobWarranties } from '@/routes/jobs';
@@ -93,6 +105,7 @@ type CustomerOption = {
         occupant?: SavedTenant;
         appliances: ApplianceItem[];
     }[];
+    previous_jobs?: PreviousJob[];
     /** Earlier jobs, for a return visit or warranty callback. */
     jobs?: {
         id: number;
@@ -175,6 +188,8 @@ type FormData = {
     occupant: TenantValue;
     /** Several appliances, each with its own problem; sent as `appliances`. */
     appliances: BookedAppliance[];
+    /** "+ Add another address" of a customer from the book; null = one of theirs. */
+    new_property: FormData['new_customer']['property'] | null;
     new_customer_mode: boolean;
     new_customer: {
         first_name: string;
@@ -271,9 +286,6 @@ export default function JobForm({
     // Edit: the customer's own name and phone, and the address fields, open on request (UX-REDESIGN §7.3).
     const [addressOpen, setAddressOpen] = useState(false);
     const [customTime, setCustomTime] = useState(false);
-    const [duplicate, setDuplicate] = useState<{
-        display_name: string;
-    } | null>(null);
 
     const form = useForm<FormData>({
         brand_id: String(job?.brand_id ?? brands[0]?.value ?? ''),
@@ -315,6 +327,7 @@ export default function JobForm({
                 problem: a.problem ?? '',
             }),
         ),
+        new_property: null,
         new_customer_mode: false,
         new_customer: {
             first_name: '',
@@ -554,54 +567,56 @@ export default function JobForm({
         };
     }, [ncDigits, newPhone, ncName, data.new_customer_mode]);
 
-    // Duplicate warning for a new customer's phone (never blocks saving).
-    useEffect(() => {
-        if (!data.new_customer_mode || newPhone.replace(/\D/g, '').length < 7) {
-            setDuplicate(null);
+    // "Already a customer" (December 29 task): everybody with the whole phone typed, tenants of addresses too.
+    const phoneMatch = usePhoneMatches<CustomerOption>(newPhone, {
+        booking: true,
+        off: editing || !data.new_customer_mode,
+    });
+    const [asking, setAsking] = useState<PhoneMatch<CustomerOption>[] | null>(
+        null,
+    );
+    const [bookingToken] = useState(uuid);
 
-            return;
-        }
+    // What was typed (appliances, problem, day, the address) stays with the customer chosen; an address they do not
+    // have yet is added as another one.
+    const chosenFields = (c: CustomerOption, at?: number) => {
+        const typed = data.new_customer.property;
+        const line = (value?: string | null) =>
+            (value ?? '').trim().toLowerCase();
+        const isTyped = line(typed.line1) !== '';
+        const property =
+            at ??
+            (isTyped
+                ? c.properties.find(
+                      (p) =>
+                          line(p.address?.line1) === line(typed.line1) &&
+                          line(p.address?.unit) === line(typed.unit),
+                  )?.id
+                : primaryPropertyId(c)) ??
+            null;
 
-        const controller = new AbortController();
-        const timer = setTimeout(() => {
-            fetch(
-                `${duplicates().url}?${new URLSearchParams({ 'phones[]': newPhone })}`,
-                {
-                    headers: { Accept: 'application/json' },
-                    signal: controller.signal,
-                },
-            )
-                .then((r) => (r.ok ? r.json() : { duplicates: [] }))
-                .then((json: { duplicates: { display_name: string }[] }) =>
-                    setDuplicate(json.duplicates[0] ?? null),
-                )
-                .catch(() => undefined);
-        }, 400);
-
-        return () => {
-            clearTimeout(timer);
-            controller.abort();
+        return {
+            customer_id: c.id,
+            property_id: property,
+            new_property: property === null && isTyped ? typed : null,
+            occupant: data.occupant.enabled
+                ? data.occupant
+                : tenantOf(
+                      c.properties.find((p) => p.id === property)?.occupant,
+                      country,
+                  ),
+            appliances: unlinked(data.appliances),
+            lead_source: data.lead_source || c.lead_source || '',
+            new_customer_mode: false,
+            bill_to: billToFor(c, data.customer_role, country),
         };
-    }, [newPhone, data.new_customer_mode]);
-
-    const chooseCustomer = (c: CustomerOption) => {
+    };
+    const chooseCustomer = (c: CustomerOption, at?: number) => {
+        const fields = chosenFields(c, at);
         setCustomer(c);
         setSearch('');
         setResults(null);
-        form.setData((d) => ({
-            ...d,
-            customer_id: c.id,
-            property_id: primaryPropertyId(c),
-            occupant: tenantOf(
-                c.properties.find((p) => p.id === primaryPropertyId(c))
-                    ?.occupant,
-                auth.company?.country ?? 'US',
-            ),
-            appliances: unlinked(d.appliances),
-            lead_source: d.lead_source || c.lead_source || '',
-            new_customer_mode: false,
-            bill_to: billToFor(c, d.customer_role, country),
-        }));
+        form.setData((d) => ({ ...d, ...fields }));
     };
 
     const clearCustomer = () => {
@@ -610,6 +625,7 @@ export default function JobForm({
             ...d,
             customer_id: null,
             property_id: null,
+            new_property: null,
             occupant: noTenant,
             appliances: unlinked(d.appliances),
             bill_to: billToFor(null, d.customer_role, country),
@@ -694,17 +710,47 @@ export default function JobForm({
     const sending = useRef(false);
     const submit = (e: FormEvent) => {
         e.preventDefault();
+        save();
+    };
+    const save = (
+        // The answer given in the window: saved with it at once.
+        answer?: { choice: CustomerOption; at?: number } | 'different',
+    ) => {
         if (form.processing || sending.current) return;
+        if (answer === undefined && phoneMatch.matches.length > 0) {
+            setAsking(phoneMatch.matches);
+            return;
+        }
         sending.current = true;
+        phoneMatch.abort();
+        const picked =
+            answer !== undefined && answer !== 'different'
+                ? chosenFields(answer.choice, answer.at)
+                : null;
         const options = {
+            onError: (failed: Record<string, string>) => {
+                if (!(MATCH_ERROR in failed)) return;
+                form.clearErrors();
+                void phoneMatch.reload().then(setAsking);
+            },
+            onSuccess: () => setAsking(null),
             onFinish: () => {
                 sending.current = false;
             },
         };
 
         // An appliance of that type already at the address is linked instead of added twice.
-        const atAddress = property?.appliances ?? [];
-        form.transform((d) => {
+        const atAddress =
+            (picked && answer !== undefined && answer !== 'different'
+                ? answer.choice.properties.find(
+                      (p) => p.id === picked.property_id,
+                  )
+                : data.new_property
+                  ? undefined
+                  : property
+            )?.appliances ?? [];
+        form.transform((typed) => {
+            const d = { ...typed, ...picked };
             const taken = new Set(
                 d.appliances
                     .map((a) => a.appliance_id)
@@ -716,11 +762,22 @@ export default function JobForm({
                 bill_to,
                 technician_ids,
                 occupant,
+                new_property,
                 ...rest
             } = d;
 
             return {
                 ...rest,
+                ...(job
+                    ? {}
+                    : {
+                          booking_token: bookingToken,
+                          different_person:
+                              answer === 'different' || phoneMatch.isDifferent,
+                          ...(new_property
+                              ? { new_property, property_id: null }
+                              : {}),
+                      }),
                 // The tenant who calls is saved as the address's tenant from the customer itself.
                 ...(customer_role === 'tenant' ? {} : { occupant }),
                 // Edit job sends the payer and the people only when they were changed here.
@@ -985,38 +1042,53 @@ export default function JobForm({
                                 )}
                             </div>
 
-                            {newMatches.length > 0 && (
-                                <ul
-                                    className="divide-y rounded-md border"
-                                    data-test="new-customer-matches"
-                                >
-                                    {newMatches.map((c) => (
-                                        <li key={c.id}>
-                                            <button
-                                                type="button"
-                                                className="flex min-h-12 w-full flex-col items-start px-3 py-2 text-left hover:bg-muted/50"
-                                                onClick={() =>
-                                                    chooseCustomer(c)
-                                                }
-                                            >
-                                                <span className="font-medium">
-                                                    {c.display_name}
-                                                </span>
-                                                <span className="text-xs text-muted-foreground">
-                                                    {[
-                                                        c.phone &&
-                                                            phoneText(c.phone),
-                                                        c.properties[0]
-                                                            ?.full_address,
-                                                    ]
-                                                        .filter(Boolean)
-                                                        .join(' · ')}
-                                                </span>
-                                            </button>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
+                            <PhoneMatchCard
+                                matches={phoneMatch.matches}
+                                onUse={(match) =>
+                                    match.option &&
+                                    chooseCustomer(
+                                        match.option,
+                                        match.tenant_at?.property_id,
+                                    )
+                                }
+                                onDifferent={phoneMatch.setDifferent}
+                            />
+                            {newMatches.length > 0 &&
+                                phoneMatch.matches.length === 0 &&
+                                !phoneMatch.isDifferent && (
+                                    <ul
+                                        className="divide-y rounded-md border"
+                                        data-test="new-customer-matches"
+                                    >
+                                        {newMatches.map((c) => (
+                                            <li key={c.id}>
+                                                <button
+                                                    type="button"
+                                                    className="flex min-h-12 w-full flex-col items-start px-3 py-2 text-left hover:bg-muted/50"
+                                                    onClick={() =>
+                                                        chooseCustomer(c)
+                                                    }
+                                                >
+                                                    <span className="font-medium">
+                                                        {c.display_name}
+                                                    </span>
+                                                    <span className="text-xs text-muted-foreground">
+                                                        {[
+                                                            c.phone &&
+                                                                phoneText(
+                                                                    c.phone,
+                                                                ),
+                                                            c.properties[0]
+                                                                ?.full_address,
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(' · ')}
+                                                    </span>
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
 
                             <FormField
                                 id="nc-notes"
@@ -1036,33 +1108,6 @@ export default function JobForm({
                                     }
                                 />
                             </FormField>
-
-                            {duplicate && (
-                                <Alert>
-                                    <AlertTitle>
-                                        {t('customers.duplicate_title')}
-                                    </AlertTitle>
-                                    <AlertDescription className="flex flex-wrap items-center gap-2">
-                                        {duplicate.display_name}
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => {
-                                                form.setData(
-                                                    'new_customer_mode',
-                                                    false,
-                                                );
-                                                setSearch(
-                                                    data.new_customer.phone,
-                                                );
-                                            }}
-                                        >
-                                            {t('jobs.form.existing_customer')}
-                                        </Button>
-                                    </AlertDescription>
-                                </Alert>
-                            )}
 
                             <h3 className="text-sm font-semibold">
                                 {t('jobs.payer.job_site')}
@@ -1245,29 +1290,54 @@ export default function JobForm({
                         >
                             <NativeSelect
                                 id="property_id"
-                                value={data.property_id ?? ''}
+                                value={
+                                    data.new_property
+                                        ? 'new'
+                                        : (data.property_id ?? '')
+                                }
                                 onChange={(e) =>
-                                    form.setData((d) => ({
-                                        ...d,
-                                        property_id: Number(e.target.value),
-                                        // Another address: its own tenant.
-                                        occupant: tenantOf(
-                                            customer.properties.find(
-                                                (p) =>
-                                                    p.id ===
-                                                    Number(e.target.value),
-                                            )?.occupant,
-                                            auth.company?.country ?? 'US',
-                                        ),
-                                        appliances: unlinked(d.appliances),
-                                        address_edit: editing
-                                            ? (customer.properties.find(
-                                                  (p) =>
-                                                      p.id ===
-                                                      Number(e.target.value),
-                                              )?.address ?? null)
-                                            : null,
-                                    }))
+                                    e.target.value === 'new'
+                                        ? form.setData((d) => ({
+                                              ...d,
+                                              new_property: {
+                                                  ...emptyAddress(country),
+                                                  gate_code: '',
+                                              },
+                                              occupant: noTenant,
+                                              appliances: unlinked(
+                                                  d.appliances,
+                                              ),
+                                          }))
+                                        : form.setData((d) => ({
+                                              ...d,
+                                              new_property: null,
+                                              property_id: Number(
+                                                  e.target.value,
+                                              ),
+                                              // Another address: its own tenant.
+                                              occupant: tenantOf(
+                                                  customer.properties.find(
+                                                      (p) =>
+                                                          p.id ===
+                                                          Number(
+                                                              e.target.value,
+                                                          ),
+                                                  )?.occupant,
+                                                  auth.company?.country ?? 'US',
+                                              ),
+                                              appliances: unlinked(
+                                                  d.appliances,
+                                              ),
+                                              address_edit: editing
+                                                  ? (customer.properties.find(
+                                                        (p) =>
+                                                            p.id ===
+                                                            Number(
+                                                                e.target.value,
+                                                            ),
+                                                    )?.address ?? null)
+                                                  : null,
+                                          }))
                                 }
                             >
                                 {customer.properties.length === 0 && (
@@ -1284,8 +1354,38 @@ export default function JobForm({
                                             .join(' · ')}
                                     </option>
                                 ))}
+                                {!editing && (
+                                    <option value="new">
+                                        + {t('customers.match.add_address')}
+                                    </option>
+                                )}
                             </NativeSelect>
                         </FormField>
+                    )}
+                    {customer && data.new_property && (
+                        <div data-test="job-new-address">
+                            <AddressEntry
+                                id="job-new-address"
+                                label={t('customers.match.add_address')}
+                                value={data.new_property}
+                                errors={errors}
+                                errorPrefix="new_property."
+                                onChange={(patch) =>
+                                    data.new_property &&
+                                    form.setData('new_property', {
+                                        ...data.new_property,
+                                        ...patch,
+                                    })
+                                }
+                                withBuzzer
+                            />
+                        </div>
+                    )}
+                    {customer && !editing && (
+                        <PreviousJobs
+                            jobs={customer.previous_jobs ?? []}
+                            propertyId={data.property_id}
+                        />
                     )}
 
                     {/* The address can be added or corrected here (e.g. a booking taken without one). */}
@@ -1983,6 +2083,20 @@ export default function JobForm({
                     </Button>
                 </StickyActionBar>
             </form>
+            <PhoneMatchDialog
+                open={asking !== null}
+                matches={asking ?? []}
+                onClose={() => setAsking(null)}
+                onUse={(match) =>
+                    match.option &&
+                    save({
+                        choice: match.option,
+                        at: match.tenant_at?.property_id,
+                    })
+                }
+                onDifferent={() => save('different')}
+                busy={form.processing}
+            />
         </>
     );
 }

@@ -6,7 +6,6 @@ use App\Actions\Billing\CashLedger;
 use App\Actions\Billing\NextDocumentNumber;
 use App\Actions\Billing\RecordPayment;
 use App\Actions\Billing\SaveBillingDocument;
-use App\Actions\Customers\SaveProperty;
 use App\Actions\Jobs\ChangeJobStatus;
 use App\Actions\Jobs\SaveJob;
 use App\Actions\Jobs\SaveVisit;
@@ -20,6 +19,7 @@ use App\Models\Charge;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\User;
 use App\Support\Billing\CashHolders;
@@ -45,7 +45,6 @@ class ChargeCheckout
     public function __construct(
         private readonly RecordPayment $recordPayment,
         private readonly SaveBillingDocument $saveDocument,
-        private readonly SaveProperty $saveProperty,
         private readonly SaveJob $saveJob,
         private readonly SaveVisit $saveVisit,
         private readonly ChangeJobStatus $changeStatus,
@@ -87,8 +86,10 @@ class ChargeCheckout
      * @param  array<string, mixed>|null  $draft  Without a booking: lines, amounts_include_tax, customer.
      * @param  int|null  $cash  Cash received on a charge without a booking, when it is less than the total
      * @param  int|null  $holderId  Who has the cash
+     * @param  string|null  $requestKey  One per tap: sent twice, it is one charge
+     * @param  string|null  $device  phone | reader
      */
-    public function start(User $user, ?Invoice $invoice, ?array $draft, ?int $amount, PaymentMethod $method, ?int $cash = null, ?int $holderId = null): Charge
+    public function start(User $user, ?Invoice $invoice, ?array $draft, ?int $amount, PaymentMethod $method, ?int $cash = null, ?int $holderId = null, ?string $requestKey = null, ?string $device = null): Charge
     {
         $company = currentCompany();
 
@@ -114,7 +115,12 @@ class ChargeCheckout
             if ($totals['total'] <= 0) {
                 throw ValidationException::withMessages(['amount' => __('payments.errors.amount_required')]);
             }
-            $amount = $totals['total'];
+            // A part of it (Split payment); the invoice is made for the whole.
+            $draftTotal = $totals['total'];
+            $amount ??= $draftTotal;
+            if ($amount > $draftTotal) {
+                throw ValidationException::withMessages(['amount' => __('payments.errors.more_than_balance')]);
+            }
             $currency = $company->currency;
         }
 
@@ -125,6 +131,9 @@ class ChargeCheckout
             'currency' => $currency,
             'method' => $method,
             'draft' => $invoice === null ? $draft : null,
+            'draft_total' => $draftTotal ?? null,
+            'request_key' => $requestKey,
+            'device' => $method === PaymentMethod::CardReader ? $device : null,
         ]);
 
         if ($method !== PaymentMethod::CardReader) {
@@ -134,7 +143,7 @@ class ChargeCheckout
         }
 
         // Square reference_id = the invoice number (a charge without a booking reserves the number its invoice gets).
-        $charge->square_reference = $invoice?->number ?? $this->reserveNumber($user, $amount, $draft);
+        $charge->square_reference = $invoice?->number ?? $this->reserveNumber($user, $draft);
         $charge->save();
 
         return $charge;
@@ -165,7 +174,7 @@ class ChargeCheckout
      *
      * @param  array<string, mixed>|null  $draft
      */
-    private function reserveNumber(User $user, int $amount, ?array $draft): string
+    private function reserveNumber(User $user, ?array $draft): string
     {
         $earlier = Charge::query()
             ->where('user_id', $user->id)
@@ -173,7 +182,6 @@ class ChargeCheckout
             ->whereNull('invoice_id')
             ->where('status', '!=', Charge::PAID)
             ->whereNotNull('square_reference')
-            ->where('amount', $amount)
             ->where('created_at', '>=', now()->subHours(12))
             ->latest('id')
             ->get()
@@ -246,6 +254,7 @@ class ChargeCheckout
                 $payment->forceFill([
                     'card_brand' => $brand !== null ? mb_substr(self::brandLabel($brand), 0, 40) : null,
                     'card_last4' => $last4,
+                    'card_device' => $charge->device,
                     ...($fee > 0 ? ['processing_fee' => $fee] : []),
                 ])->save();
             } else {
@@ -288,6 +297,24 @@ class ChargeCheckout
     }
 
     /**
+     * The unpaid invoice of a charge without a booking, when the customer pays by an online link: the same customer, job
+     * and invoice, nothing recorded yet.
+     *
+     * @param  array<string, mixed>  $draft
+     */
+    public function invoiceToPay(User $user, array $draft): Invoice
+    {
+        $total = self::totals((array) ($draft['lines'] ?? []), (bool) ($draft['amounts_include_tax'] ?? false))['total'];
+        if ($total <= 0) {
+            throw ValidationException::withMessages(['amount' => __('payments.errors.amount_required')]);
+        }
+
+        return DB::transaction(fn () => $this->invoiceFromDraft(new Charge([
+            'amount' => $total, 'draft_total' => $total, 'currency' => currentCompany()->currency, 'draft' => $draft,
+        ]), $user));
+    }
+
+    /**
      * The customer, a job Completed now (technician: the person charging) and the invoice of a charge without a
      * booking.
      */
@@ -296,18 +323,21 @@ class ChargeCheckout
         $draft = (array) $charge->draft;
         $totals = self::totals((array) ($draft['lines'] ?? []), (bool) ($draft['amounts_include_tax'] ?? false));
 
-        if ($totals['total'] !== $charge->amount) {
+        $whole = $charge->draft_total ?? $charge->amount;
+
+        if ($totals['total'] !== $whole) {
             // The tax rates changed between Charge and the payment: the invoice is made for what was charged.
             $first = $totals['lines'][0] ?? [];
             $totals = self::totals([[
                 'description' => $first['description'] ?? '',
-                'amount' => $charge->amount / Currencies::factor($charge->currency),
+                'amount' => $whole / Currencies::factor($charge->currency),
                 ...(isset($first['tax_rate_ids']) ? ['tax_rate_ids' => $first['tax_rate_ids']] : []),
             ]], true);
         }
 
-        $customer = $this->customers->resolve(is_array($draft['customer'] ?? null) ? $draft['customer'] : null);
-        $job = $this->completedJob($customer, $totals, $user);
+        $typed = is_array($draft['customer'] ?? null) ? $draft['customer'] : [];
+        $customer = $this->customers->resolve($typed);
+        $job = $this->completedJob($customer, $customer->is_walk_in ? $this->customers->siteOf($customer, []) : $this->customers->siteOf($customer, $typed), $totals, $user);
 
         return $this->saveDocument->createInvoice($job, [
             // The number sent to Square at Card (taken anew if another invoice got it meanwhile).
@@ -332,12 +362,8 @@ class ChargeCheckout
      *
      * @param  array<string, mixed>  $totals
      */
-    private function completedJob(Customer $customer, array $totals, User $user): ServiceJob
+    private function completedJob(Customer $customer, Property $property, array $totals, User $user): ServiceJob
     {
-        $property = $customer->primaryProperty()->first()
-            ?? $customer->properties()->orderBy('id')->first()
-            ?? $this->saveProperty->empty($customer);
-
         $limited = $user->limitedBrandIds();
         $brand = Brand::query()->where('is_active', true)
             ->when($limited !== [], fn ($q) => $q->whereIn('id', $limited))

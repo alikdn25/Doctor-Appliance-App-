@@ -90,7 +90,7 @@ Every customer-facing document and message uses the brand of the job.
 | ------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Owner         | Everything in the company, billing, settings                                                                               |
 | Office/Admin  | Customers, jobs, scheduling, estimates, invoices, messaging, reports                                                       |
-| Technician    | Own assigned jobs, customers/appliances on those jobs, create estimates/invoices on site, take payments; corrects their jobs while "Can edit jobs" is on (§7.34) |
+| Technician    | Own assigned jobs, customers/appliances on those jobs, create estimates/invoices on site, take payments; corrects their jobs while "Can edit jobs" is on (§7.34), books for themselves while "Can book jobs" is on (§7.35) |
 | Subcontractor | Only jobs explicitly passed to them; no prices/margins unless allowed; their payout share is recorded                      |
 | Collector     | Unpaid invoices list, customer contact info for those invoices, messaging and calling from the brand number. Nothing else. |
 
@@ -1432,6 +1432,72 @@ RU / EN, independent of the keyboard.**
   assistant, "+"): a tax can apply to parts by default and not to labour (Settings → Taxes). Changing a line's type
   brings the defaults of that type unless the taxes were ticked by hand. Lines without a type (New charge, Close job)
   start with the first tax, as before.
+
+### 7.35 Booking by a technician, one customer per phone, payment by phone and in parts (owner's task of December 29)
+
+#### 7.35.1 Can book jobs
+
+- **Can book jobs** (Technicians → technician next to "Can edit jobs", and Team → technician): off for every technician,
+  existing and new; the Owner and an Admin change it. A right of its own (`ServiceJobPolicy::book`), checked by the server
+  on every step: Quick booking, reading a text or photo, looking up a phone, the form, saving. It gives no `update`, no
+  dispatch and no Jobs list. With it off the buttons are hidden and the server refuses.
+- With it on the technician has Quick booking and Book customer in "+", and a tap on an empty place of their calendar opens
+  Book customer at that time. No Assistant.
+- A technician's booking is always theirs: no choice of a technician, another one sent in the request is refused; without a
+  time or a date it stays theirs and is in My Jobs. After saving they land in My Jobs on the day of the booking.
+- The customer gets the usual confirmation; Save as draft sends nothing. The Owner gets one push and notification, "Anton
+  booked job #1120 (Shez): Tue, Dec 29, 10–12", which opens the job. History says who created the job.
+
+#### 7.35.2 A customer who is in the base already
+
+- As soon as the number is complete it is compared with every phone of the customers and of the tenants, in any format
+  (`PhoneMatches`). "Already a customer" under the number: name, addresses, number of jobs, the last job. **Use this
+  customer** keeps everything typed, shows all the addresses and "+ Add another address" (a new address joins the same
+  customer; the old ones stay). **Different person, same phone** makes a customer of their own. Several customers on a number:
+  all of them, a button each. A tenant's number: "Tenant at {address}", booked there with the same landlord.
+- Saved without a choice, the booking asks in a window with the same buttons and is saved at once after the answer. The
+  server never makes a second customer on a known number without that answer. Everywhere a person books or adds a customer:
+  Book customer, Quick booking, New job, Add customer, "New invoice — new customer". New charge asks after the payment.
+- Nobody is asked in self-booking, the booking API, SMS and the Assistant: the same number with another name is saved and
+  marked **Possible duplicate** for the Owner and Admin, until "Not a duplicate".
+- A technician finds a customer by the full number only. A customer that Quick booking finds by name and address is not
+  shown to a technician; the job is marked "Possible duplicate". No customer list, companies or search by name.
+
+#### 7.35.3 Previous jobs
+
+- A folded block in the booking form after the customer is chosen, and on the job: day, address, appliance, brand, problem,
+  what was done; the jobs at the chosen address first. For a technician it is to read only and without money: the server
+  leaves out totals, invoices, payments, expenses, shares and amounts typed in the texts. "Possible warranty" (90 days) stays.
+
+#### 7.35.4 Tap on this phone
+
+- In the Android app every card payment (Take payment, Close job, New charge) offers **Tap on this phone** (Tap to Pay of the
+  Square Mobile Payments SDK, reader model `TAP_TO_PAY`) and **Card reader**, for the Owner, Admin and Technician. Without a
+  paired reader the phone is the main button. With one: "Card reader will be disconnected from this phone", then it is
+  forgotten, also when its battery is flat; Pair reader brings it back.
+- Before the payment: Android version, NFC (a button opens its settings), internet, the phone itself. When it cannot be used
+  the reason is in plain words, with the other ways. Settings → Payments: "Tap on this phone: Ready / Not available", the
+  reason and Check again.
+- `/android` is open to the Owner, Admin and Technician (More → Android app): steps, and checks of the app, NFC and the
+  phone. In a browser on Android the payment screens show "Install the app to take cards".
+
+#### 7.35.5 Payment in parts
+
+- Total, Paid and Left to pay on every payment screen. **Split payment**: Half, 200, 250 (in the company's currency) or any
+  amount up to what is left. After a part: "$200.00 paid · $300.00 left", **Next payment** and Finish later. Any number of
+  parts, each its own way: phone, reader, Cash, E-transfer, payment link. The link is always for what is left now; an older
+  one is withdrawn. Every part is recorded at once and stays whatever happens to the next.
+- A declined card: "Card declined. The tap limit is often $250" with Split payment, Another card, Card reader, Send payment
+  link, E-transfer and Cash.
+- When the answer of a card payment is lost, "Checking payment" asks Square for it (now and at the next opening) and records
+  what it finds; until then nothing else is taken on that invoice by card or otherwise. Each tap carries one key, so a double
+  tap is one charge.
+- The job and the invoice list the payments: date and time, amount, way, last four digits, who took it; Paid and Left to pay
+  under them. Until the balance is 0 the invoice is Partially paid, the job is not closed as paid and waits among the unpaid;
+  "Lock until paid" stays. At 0: Paid, the job closes, Receipt & review. One receipt after the last part with all the
+  payments; a receipt for a part only by its button.
+- Refund: choose the payment; never more than it. Taxes, statistics and shares count the invoice once, as before; a cash
+  part is with the person who took it.
 
 ## 8. Google review requests
 
