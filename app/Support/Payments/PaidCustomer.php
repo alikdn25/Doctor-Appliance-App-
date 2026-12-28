@@ -9,6 +9,10 @@ use App\Models\CustomerEmail;
 use App\Models\CustomerPhone;
 use App\Models\Invoice;
 use App\Models\Property;
+use App\Models\ServiceJob;
+use App\Models\User;
+use App\Support\Customers\PhoneMatches;
+use App\Support\Customers\SiteAddress;
 use App\Support\PhoneNumber;
 use Illuminate\Support\Facades\DB;
 
@@ -26,6 +30,7 @@ class PaidCustomer
     public function __construct(
         private readonly SaveCustomer $saveCustomer,
         private readonly SaveProperty $saveProperty,
+        private readonly SiteAddress $site,
     ) {}
 
     /**
@@ -60,9 +65,85 @@ class PaidCustomer
             return $this->walkIn();
         }
 
-        $existing = self::findByPhone(self::phone($data));
+        return $this->choose($data);
+    }
 
-        return $existing !== null ? $this->fill($existing, $data) : $this->create($data);
+    /**
+     * The customer picked on the card, a new one ("Different person, same phone"), the only one the phone and the name
+     * stand for, else a new one. A payment never waits for the question (December 29 task): a phone that is somebody
+     * else's is saved as a new customer marked "Possible duplicate", and the Paid screen asks.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function choose(array $data): Customer
+    {
+        $phone = self::phone($data);
+        $different = filter_var($data['different_person'] ?? false, FILTER_VALIDATE_BOOL);
+        $known = isset($data['customer_id']) ? Customer::query()->where('is_walk_in', false)->find((int) $data['customer_id'])
+            : ($different ? null : PhoneMatches::certain($phone, $data));
+        if ($known !== null) {
+            return $this->fill($known, $data);
+        }
+
+        $customer = $this->create($data);
+        if (! $different) {
+            PhoneMatches::flag($customer, $phone);
+        }
+
+        return $customer;
+    }
+
+    /**
+     * Whether the customer of this invoice was made with it while the phone was somebody else's: "Already a customer"
+     * is asked now, after the payment.
+     */
+    public static function asksAfter(Invoice $invoice): bool
+    {
+        $customer = $invoice->customer;
+
+        return $customer !== null && ! $customer->is_walk_in && $customer->possible_duplicate_of_id !== null
+            && ServiceJob::query()->where('customer_id', $customer->id)->where('id', '!=', $invoice->service_job_id)->doesntExist();
+    }
+
+    /**
+     * The answer on the Paid screen. "Use this customer": the invoice and its job move to them and the customer made a
+     * moment ago for this charge goes away; "Different person, same phone": both stay.
+     */
+    public function answer(Invoice $invoice, ?int $customerId, User $user): void
+    {
+        DB::transaction(function () use ($invoice, $customerId, $user) {
+            $made = Customer::query()->lockForUpdate()->findOrFail($invoice->customer_id);
+            $phone = $made->phones()->orderByDesc('is_primary')->orderBy('id')->value('number');
+            if ($customerId === null) {
+                $made->forceFill(['possible_duplicate_of_id' => null])->saveQuietly();
+
+                return;
+            }
+            $real = PhoneMatches::picked($customerId, $phone, $user);
+            $address = $made->properties()->whereNotNull('line1')->where('line1', '!=', '')->orderBy('id')->first();
+            $typed = ['email' => $made->emails()->value('email'), 'property' => $address?->only(self::ADDRESS_FIELDS)];
+            $real = $this->fill($real, $typed);
+            $this->moveInvoice($invoice, $real, $this->siteOf($real, $typed));
+            $made->delete();
+        });
+    }
+
+    /**
+     * The address of the job: the one chosen for a customer picked, a typed one they do not have yet (added), or theirs.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function siteOf(Customer $customer, array $data): Property
+    {
+        $typed = self::address($data['property'] ?? null);
+
+        return $this->site->for($customer, isset($data['property_id']) ? (int) $data['property_id'] : null, $typed);
+    }
+
+    private function moveInvoice(Invoice $invoice, Customer $real, Property $property): void
+    {
+        $invoice->job->forceFill(['customer_id' => $real->id, 'property_id' => $property->id])->save();
+        $invoice->forceFill(['customer_id' => $real->id, 'property_id' => $property->id])->save();
     }
 
     /**
@@ -86,14 +167,8 @@ class PaidCustomer
             }
 
             // A customer picked from the database ("Add customer" on a Walk-in invoice), else found by phone or new.
-            $picked = isset($data['customer_id']) ? Customer::query()->where('is_walk_in', false)->find((int) $data['customer_id']) : null;
-            $real = $picked ?? self::findByPhone(self::phone($data));
-            $real = $real !== null ? $this->fill($real, $data) : $this->create($data);
-            $property = $real->primaryProperty()->first() ?? $real->properties()->orderBy('id')->first() ?? $this->saveProperty->empty($real);
-
-            $job = $invoice->job;
-            $job->forceFill(['customer_id' => $real->id, 'property_id' => $property->id])->save();
-            $invoice->forceFill(['customer_id' => $real->id, 'property_id' => $property->id])->save();
+            $real = $this->choose($data);
+            $this->moveInvoice($invoice, $real, $this->siteOf($real, $data));
 
             return $real;
         });
@@ -109,44 +184,6 @@ class PaidCustomer
 
         // A number that cannot be read is kept as typed.
         return PhoneNumber::normalize($raw, $country) ?: null;
-    }
-
-    public static function findByPhone(?string $phone): ?Customer
-    {
-        if ($phone === null) {
-            return null;
-        }
-
-        return CustomerPhone::query()->where('number_normalized', PhoneNumber::key($phone))
-            ->whereHas('customer', fn ($q) => $q->where('is_walk_in', false))
-            ->with('customer')->orderBy('id')->first()?->customer;
-    }
-
-    /**
-     * What the New charge form shows for a phone already in the database.
-     *
-     * @return array<string, mixed>|null
-     */
-    public static function lookup(string $raw): ?array
-    {
-        $customer = self::findByPhone(self::phone(['phone' => $raw]));
-
-        if ($customer === null) {
-            return null;
-        }
-
-        $customer->loadMissing(['primaryEmail']);
-        $property = $customer->primaryProperty()->first();
-
-        return [
-            'id' => $customer->id,
-            'name' => $customer->display_name,
-            'first_name' => $customer->first_name,
-            'last_name' => $customer->last_name,
-            'email' => $customer->primaryEmail?->email,
-            'property' => $property === null ? null : collect(self::ADDRESS_FIELDS)->mapWithKeys(fn ($f) => [$f => $property->{$f}])->all(),
-            'billing' => $customer->billingAddressParts(),
-        ];
     }
 
     /**

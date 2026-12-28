@@ -3,11 +3,9 @@
 namespace App\Http\Controllers\Jobs;
 
 use App\Http\Controllers\Controller;
-use App\Models\CustomerPhone;
 use App\Models\ServiceJob;
 use App\Support\Ai\BookingTextParser;
-use App\Support\Customers\CustomerFinder;
-use App\Support\PhoneNumber;
+use App\Support\Customers\PhoneMatches;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -20,27 +18,17 @@ class BookingTextController extends Controller
 {
     public function __invoke(Request $request, BookingTextParser $parser): JsonResponse
     {
-        Gate::authorize('create', ServiceJob::class);
+        Gate::authorize('book', ServiceJob::class);
 
         $text = $request->validate(['text' => ['required', 'string', 'max:5000']])['text'];
         $result = $parser->parse($text, currentCompany(), $request->user());
-        $phone = $result['fields']['phone'];
-
-        // CustomerPhone is tenant-scoped: only this company's customers are found.
-        $known = $phone === null ? null : CustomerPhone::query()
-            ->where('number_normalized', PhoneNumber::key($phone))
-            ->whereHas('customer')
-            ->with('customer')
-            ->first()?->customer;
-
-        // A saved customer with this phone but another name (e.g. a tenant calling from the landlord's number) is not
-        // picked silently: the pasted person is filled in as new and the saved one is offered.
-        $sameName = $known === null || CustomerFinder::sameName($result['fields'], $known);
+        // The one customer the phone stands for (a technician: by the whole number only). Another name on a saved
+        // phone (a tenant calling from the landlord's number) is nobody yet: the form shows "Already a customer".
+        $known = PhoneMatches::read(['phone' => $result['fields']['phone']] + $result['fields'], null, $request->user())['customer'] ?? null;
 
         return response()->json([
             ...$result,
-            'customer' => $known !== null && $sameName ? JobController::customerOption($known) : null,
-            'phone_customer' => $known !== null && ! $sameName ? JobController::customerOption($known) : null,
+            'customer' => $known !== null ? JobController::customerOption($known, $request->user()) : null,
         ]);
     }
 }

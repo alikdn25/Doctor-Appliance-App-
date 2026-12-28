@@ -96,6 +96,8 @@ class CalendarController extends Controller
                 ? $this->lanes($visits, $user, $unassigned)
                 : [['id' => $user->id, 'name' => $user->name, 'inactive' => false, 'me' => true]],
             'canDispatch' => $office,
+            // A tap on an empty place opens Book customer at that time: the office, and a technician who may book.
+            'canBook' => $user->can('book', ServiceJob::class),
             // The red "now" line (§9.2): minutes since the company's midnight, on today's day view.
             'nowMinutes' => (int) $today->diffInMinutes(CarbonImmutable::now($timezone)),
             // Tasks ("+ → Task") of the shown days, in their own colour.

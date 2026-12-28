@@ -19,7 +19,7 @@ class NearbyController extends Controller
 {
     public function show(Request $request): JsonResponse
     {
-        Gate::authorize('create', ServiceJob::class);
+        Gate::authorize('book', ServiceJob::class);
         $data = $request->validate([
             'property_id' => ['nullable', 'integer'],
             'address' => ['nullable', 'string', 'max:300'],
@@ -27,7 +27,9 @@ class NearbyController extends Controller
             'lng' => ['nullable', 'numeric', 'between:-180,180'],
         ]);
         $property = isset($data['property_id']) ? Property::query()->find($data['property_id']) : null;
-        if ($property !== null) {
+        $own = ! Gate::allows('create', ServiceJob::class);
+        // A technician's booking for a customer found by phone: only where the job site is, nothing about it is sent.
+        if ($property !== null && ! $own) {
             Gate::authorize('view', $property->customer);
         }
 
@@ -36,6 +38,6 @@ class NearbyController extends Controller
             ? ['lat' => (float) $data['lat'], 'lng' => (float) $data['lng']]
             : NearbyWindows::point($property, $data['address'] ?? null);
 
-        return response()->json(['days' => NearbyWindows::days(currentCompany(), $point)]);
+        return response()->json(['days' => NearbyWindows::days(currentCompany(), $point, userId: $own ? $request->user()->id : null)]);
     }
 }

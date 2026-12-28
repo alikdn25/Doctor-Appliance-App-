@@ -3,6 +3,7 @@
 namespace App\Support\Billing;
 
 use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\TaxRate;
 use Illuminate\Validation\ValidationException;
 
@@ -42,12 +43,26 @@ class RefundAmounts
     }
 
     /**
+     * What is left to refund: of one payment, or of everything paid on the invoice.
+     */
+    public static function left(Invoice $invoice, ?Payment $payment = null): int
+    {
+        $paid = max(0, (int) $invoice->amount_paid);
+        if ($payment === null) {
+            return $paid;
+        }
+        $refunded = -1 * (int) Payment::query()->valid()->where('refunded_payment_id', $payment->id)->sum('amount');
+
+        return max(0, min($paid, $payment->amount - $refunded));
+    }
+
+    /**
      * @param  list<string>  $taxNames  Partial refund: the ticked taxes
      * @return array{total: int, base: int, taxes: list<array{name: string, rate: string, amount: int}>}
      */
-    public static function calculate(Invoice $invoice, string $mode, int $base, array $taxNames): array
+    public static function calculate(Invoice $invoice, string $mode, int $base, array $taxNames, ?Payment $payment = null): array
     {
-        $left = max(0, (int) $invoice->amount_paid);
+        $left = self::left($invoice, $payment);
 
         if ($mode === 'full') {
             $taxes = $invoice->total > 0
@@ -78,15 +93,17 @@ class RefundAmounts
     /**
      * @param  array{total: int}  $refund
      */
-    public static function check(Invoice $invoice, array $refund): void
+    public static function check(Invoice $invoice, array $refund, ?Payment $payment = null): void
     {
+        $left = self::left($invoice, $payment);
+
         if ($refund['total'] <= 0) {
             throw ValidationException::withMessages(['amount' => __('payments.errors.amount_required')]);
         }
 
-        if ($invoice->isVoid() || $refund['total'] > $invoice->amount_paid) {
+        if ($invoice->isVoid() || $refund['total'] > $left) {
             throw ValidationException::withMessages(['amount' => __('payments.refunds.more_than_paid', [
-                'amount' => Money::format(max(0, (int) $invoice->amount_paid), $invoice->currency, currentCompany()->locale),
+                'amount' => Money::format($left, $invoice->currency, currentCompany()->locale),
             ])]);
         }
     }

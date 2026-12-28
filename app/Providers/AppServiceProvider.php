@@ -72,7 +72,7 @@ class AppServiceProvider extends ServiceProvider
 
         // The price book and Google review locations are kept by the office.
         Gate::define('manageCatalog', fn (User $user) => $user->hasRole(UserRole::Owner, UserRole::Admin));
-        // Quick booking (AI reads a dictated or pasted text into the booking form): Owner and Office only.
+        // Quick booking (AI reads a dictated or pasted text into the booking form): everyone who may book.
         // The AI assistant: Owner only for now (Office later).
         // App review: Owner only (stays so when Office gets the assistant).
         Gate::define('runAppReview', fn (User $user) => $user->hasRole(UserRole::Owner));
@@ -83,7 +83,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('takeCharges', fn (User $user) => $user->hasRole(UserRole::Owner, UserRole::Admin, UserRole::Technician));
         // Technicians' shares and payouts: Owner only.
         Gate::define('managePayouts', fn (User $user) => $user->hasRole(UserRole::Owner));
-        Gate::define('useQuickBooking', fn (User $user) => $user->hasRole(UserRole::Owner, UserRole::Admin));
+        Gate::define('useQuickBooking', fn (User $user) => $user->can('book', ServiceJob::class));
 
         // Own counters: a plain "throttle:N,1" shares one counter per person across routes, so the version check
         // and route planning would use up the limit of other actions.

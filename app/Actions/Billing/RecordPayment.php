@@ -4,6 +4,7 @@ namespace App\Actions\Billing;
 
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
+use App\Jobs\RetirePaymentLinks;
 use App\Models\Estimate;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -208,6 +209,11 @@ class RecordPayment
         $payment->save();
 
         $this->syncInvoice->handle($invoice, $user);
+
+        // Paid here: an online link for the old balance is over; the next one is for what is left.
+        if ($payment->method !== PaymentMethod::Online) {
+            RetirePaymentLinks::for($invoice);
+        }
 
         return $payment;
     }

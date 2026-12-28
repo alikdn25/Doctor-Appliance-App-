@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Billing;
 use App\Actions\Billing\SaveBillingDocument;
 use App\Enums\LineKind;
 use App\Enums\PaymentMethod;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Charge;
 use App\Models\Invoice;
 use App\Models\Service;
 use App\Models\ServiceJob;
+use App\Models\User;
 use App\Payments\PaymentProviderException;
 use App\Payments\Square\SquareProvider;
 use App\Support\Billing\CashHolders;
@@ -17,15 +19,19 @@ use App\Support\Billing\ChargeLines;
 use App\Support\Billing\DocumentTotals;
 use App\Support\Billing\Money;
 use App\Support\Billing\MoneyInput;
+use App\Support\Customers\PhoneMatches;
 use App\Support\Locale\Currencies;
 use App\Support\Payments\ChargeCheckout;
+use App\Support\Payments\ChargeRecovery;
 use App\Support\Payments\PaidCustomer;
+use App\Support\Payments\PaymentState;
 use App\Support\Reports\ServiceReport;
 use App\Support\Ui\SavedToast;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
@@ -43,7 +49,7 @@ class ChargeController extends Controller
     {
         Gate::authorize('takeCharges');
 
-        return Inertia::render('charges/new', [...$this->screen(), 'job' => null]);
+        return Inertia::render('charges/new', [...$this->screen(), 'job' => null, 'checking' => ChargeRecovery::present(null, request()->user())]);
     }
 
     /**
@@ -138,6 +144,9 @@ class ChargeController extends Controller
 
         return Inertia::render('payments/take', [
             ...$this->screen($invoice->job),
+            'state' => PaymentState::of($invoice),
+            // A card payment whose answer never came: checked with Square before anything else.
+            'checking' => ChargeRecovery::present($invoice, request()->user()),
             'invoice' => [
                 'id' => $invoice->id,
                 'number' => $invoice->number,
@@ -167,21 +176,10 @@ class ChargeController extends Controller
     }
 
     /**
-     * A phone typed on New charge that is already in the database: that customer's details.
-     */
-    public function lookup(Request $request): JsonResponse
-    {
-        Gate::authorize('takeCharges');
-        $phone = (string) $request->validate(['phone' => ['required', 'string', 'max:40']])['phone'];
-
-        return response()->json(['customer' => PaidCustomer::lookup($phone)]);
-    }
-
-    /**
      * Charge reader / Cash / E-transfer. Cash and E-transfer come back paid; Charge reader comes back with the
      * reference and the amount the phone sends to the reader.
      */
-    public function store(Request $request, ChargeCheckout $checkout, SquareProvider $square): JsonResponse
+    public function store(Request $request, ChargeCheckout $checkout, SquareProvider $square, ChargeRecovery $recovery): JsonResponse
     {
         Gate::authorize('takeCharges');
         $company = currentCompany();
@@ -193,11 +191,17 @@ class ChargeController extends Controller
             // Cash (December 26 task): what was received on a charge without a booking, and who has it.
             'cash_received' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
             'cash_holder_id' => ['nullable', 'integer'],
+            // One per tap: a double tap or a retry is one charge.
+            'request_key' => ['nullable', 'string', 'max:64'],
+            'device' => ['nullable', Rule::in(['phone', 'reader'])],
             'draft' => ['required_without:invoice_id', 'nullable', 'array'],
             ...$this->lineRules('draft.'),
             ...$this->customerRules('draft.customer.'),
         ]);
         $method = PaymentMethod::from($data['method']);
+        if (is_array($data['draft'] ?? null)) {
+            $data['draft'] = $this->withoutForeignPick($data['draft'], $request->user());
+        }
 
         $invoice = null;
         if (filled($data['invoice_id'] ?? null)) {
@@ -209,18 +213,42 @@ class ChargeController extends Controller
             return response()->json(['message' => __('payments.square.errors.not_connected')], 422);
         }
 
-        $charge = $checkout->start(
-            $request->user(),
-            $invoice,
-            $invoice === null ? $data['draft'] : null,
-            $invoice !== null && isset($data['amount']) ? Currencies::toMinor($data['amount'], $invoice->currency) : null,
-            $method,
-            $invoice === null && filled($data['cash_received'] ?? null) ? Currencies::toMinor($data['cash_received'], $company->currency) : null,
-            isset($data['cash_holder_id']) ? (int) $data['cash_holder_id'] : null,
-        );
+        $key = $data['request_key'] ?? null;
+        $start = function () use ($request, $checkout, $recovery, $invoice, $data, $method, $company, $key): Charge|JsonResponse {
+            $same = $key === null ? null : Charge::query()->where('request_key', $key)->first();
+            if ($same !== null) {
+                return $same->status === Charge::FAILED
+                    ? response()->json(['message' => __('charges.errors.try_again')], 422) : $same;
+            }
+            // A card payment without an answer comes first: the same money is never charged twice.
+            $open = $key === null ? null : ChargeRecovery::open($invoice, $request->user());
+            if ($open !== null) {
+                $found = $recovery->check($open, $request->user());
+                if ($found['status'] !== ChargeRecovery::NONE) {
+                    return response()->json(ChargeRecovery::checking($found['charge']), 409);
+                }
+            }
+
+            return $checkout->start(
+                $request->user(),
+                $invoice,
+                $invoice === null ? $data['draft'] : null,
+                isset($data['amount']) ? Currencies::toMinor($data['amount'], $invoice !== null ? $invoice->currency : $company->currency) : null,
+                $method,
+                $invoice === null && filled($data['cash_received'] ?? null) ? Currencies::toMinor($data['cash_received'], $company->currency) : null,
+                isset($data['cash_holder_id']) ? (int) $data['cash_holder_id'] : null,
+                $key,
+                $data['device'] ?? null,
+            );
+        };
+        // Two taps at once wait for each other.
+        $charge = $key === null ? $start() : Cache::lock('charge:'.$company->id.':'.($invoice !== null ? 'i'.$invoice->id : 'u'.$request->user()->id), 60)->block(30, $start);
+        if ($charge instanceof JsonResponse) {
+            return $charge;
+        }
 
         if ($charge->isPaid()) {
-            return response()->json(['status' => 'paid', 'payment_id' => $charge->payment_id, 'paid_url' => route('payments.paid', $charge->payment_id)]);
+            return $this->paid($charge);
         }
 
         return response()->json([
@@ -233,6 +261,7 @@ class ChargeController extends Controller
             'note' => ChargeCheckout::squareNote($charge),
             'complete_url' => route('charges.complete', $charge),
             'fail_url' => route('charges.fail', $charge),
+            'check_url' => route('charges.check', $charge),
         ]);
     }
 
@@ -253,7 +282,72 @@ class ChargeController extends Controller
             }
         }
 
-        return response()->json(['status' => 'paid', 'payment_id' => $charge->payment_id, 'paid_url' => route('payments.paid', $charge->payment_id)]);
+        return $this->paid($charge);
+    }
+
+    /**
+     * What the screen goes on with: the payment, and what is paid and left (the next part, or the Paid screen).
+     */
+    private function paid(Charge $charge): JsonResponse
+    {
+        return response()->json([
+            'status' => 'paid',
+            'payment_id' => $charge->payment_id,
+            'paid_url' => route('payments.paid', $charge->payment_id),
+            'state' => PaymentState::of($charge->invoice()->firstOrFail()),
+        ]);
+    }
+
+    /**
+     * "Checking payment" (December 29 task): the phone lost the answer; Square is asked whether the card was charged.
+     */
+    public function check(Request $request, Charge $charge, ChargeRecovery $recovery): JsonResponse
+    {
+        Gate::authorize('takeCharges');
+        if ($charge->invoice !== null) {
+            Gate::authorize('view', $charge->invoice);
+        } else {
+            abort_unless($charge->user_id === $request->user()->id, 404);
+        }
+        $paymentId = $request->validate(['payment_id' => ['nullable', 'string', 'max:100']])['payment_id'] ?? null;
+        $found = $recovery->check($charge, $request->user(), $paymentId);
+
+        return $found['status'] === ChargeRecovery::PAID ? $this->paid($found['charge']) : response()->json(['status' => $found['status']]);
+    }
+
+    /**
+     * "Send payment link" on New charge: the invoice is made now, unpaid, and the link is for it.
+     */
+    public function draftInvoice(Request $request, ChargeCheckout $checkout): JsonResponse
+    {
+        Gate::authorize('takeCharges');
+        $data = $request->validate(['request_key' => ['required', 'string', 'max:64'], 'draft' => ['required', 'array'], ...$this->lineRules('draft.'), ...$this->customerRules('draft.customer.')]);
+        $data['draft'] = $this->withoutForeignPick($data['draft'], $request->user());
+        $name = 'charge-invoice:'.currentCompany()->id.':'.$request->user()->id.':'.$data['request_key'];
+        $id = Cache::lock($name.':lock', 60)->block(30, function () use ($name, $checkout, $request, $data) {
+            $id = Cache::get($name) ?? $checkout->invoiceToPay($request->user(), $data['draft'])->id;
+            Cache::put($name, $id, now()->addDay());
+
+            return $id;
+        });
+
+        return response()->json(['state' => PaymentState::of(Invoice::query()->findOrFail($id))]);
+    }
+
+    /**
+     * A technician picks only a customer the whole phone finds; anything else is left to the phone and the name.
+     *
+     * @param  array<string, mixed>  $draft
+     * @return array<string, mixed>
+     */
+    private function withoutForeignPick(array $draft, User $user): array
+    {
+        $picked = $draft['customer']['customer_id'] ?? null;
+        if ($picked !== null && $user->hasRole(UserRole::Technician) && ! PhoneMatches::includes($draft['customer']['phone'] ?? null, (int) $picked)) {
+            unset($draft['customer']['customer_id']);
+        }
+
+        return $draft;
     }
 
     /**
@@ -285,10 +379,21 @@ class ChargeController extends Controller
             'sdk_location_name' => $text,
             'raw' => ['nullable', 'string', 'max:2000'],
         ]);
-        $checkout->fail($charge, (string) ($data['error'] ?? ''));
         $this->logCardFailure($charge, $data, $square);
 
+        // The connection broke while the card was read: it may have been charged, so Square is asked first.
+        if (self::unsure((string) ($data['code'] ?? '')) && ! $charge->isPaid()) {
+            return response()->json(ChargeRecovery::checking($charge));
+        }
+        $checkout->fail($charge, (string) ($data['error'] ?? ''));
+
         return response()->json(['status' => $charge->fresh()->status]);
+    }
+
+    /** Errors after which nobody knows whether the card was charged. */
+    private static function unsure(string $code): bool
+    {
+        return preg_match('/NETWORK|TIMEOUT|TIMED_OUT|NO_INTERNET|SERVER_ERROR|UNEXPECTED/i', $code) === 1;
     }
 
     /**
@@ -382,8 +487,11 @@ class ChargeController extends Controller
             ],
             'urls' => [
                 'preview' => route('charges.preview'),
-                'lookup' => route('charges.lookup'),
+                'lookup' => route('customers.phone-matches'),
                 'store' => route('charges.store'),
+                // "Send payment link" on New charge makes its invoice first.
+                'invoice' => route('charges.invoice'),
+                'android' => route('android.show'),
             ],
         ];
     }
@@ -440,6 +548,10 @@ class ChargeController extends Controller
         $address = fn (string $p) => collect(PaidCustomer::ADDRESS_FIELDS)->mapWithKeys(fn ($f) => [$prefix.$p.'.'.$f => ['nullable', 'string', 'max:255']])->all();
 
         return [
+            // "Use this customer" / "Different person, same phone" tapped before the payment.
+            $prefix.'customer_id' => ['nullable', 'integer'],
+            $prefix.'different_person' => ['nullable', 'boolean'],
+            $prefix.'property_id' => ['nullable', 'integer'],
             $prefix.'phone' => ['nullable', 'string', 'max:40'],
             $prefix.'first_name' => ['nullable', 'string', 'max:255'],
             $prefix.'last_name' => ['nullable', 'string', 'max:255'],

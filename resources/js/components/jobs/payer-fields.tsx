@@ -218,7 +218,10 @@ export function PayerFields({
     customerBilling,
     errors = {},
     highlight,
+    companiesClosed = false,
 }: {
+    /** A technician's own booking: the list of saved companies is the office's; one can still be typed. */
+    companiesClosed?: boolean;
     id: string;
     role: CustomerRole;
     value: JobBillTo;
@@ -252,7 +255,7 @@ export function PayerFields({
     const [companies, setCompanies] = useState<BillToCompany[]>([]);
     const isCompany = value.kind === 'company';
     useEffect(() => {
-        if (!isCompany) return;
+        if (!isCompany || companiesClosed) return;
         const controller = new AbortController();
         fetch(companiesRoute().url, {
             credentials: 'same-origin',
@@ -266,7 +269,7 @@ export function PayerFields({
             .catch(() => undefined);
 
         return () => controller.abort();
-    }, [isCompany]);
+    }, [isCompany, companiesClosed]);
 
     return (
         <div className={cn('space-y-5', highlight)} data-test={`${id}-payer`}>

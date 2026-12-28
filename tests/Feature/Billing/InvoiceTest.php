@@ -88,7 +88,8 @@ test('creating an invoice for a completed job marks it invoiced; paying it marks
     expect(jobStatus($this->job))->toBe(JobStatus::Invoiced);
 
     $this->post(route('payments.store', $invoice), ['amount' => '100.00', 'method' => 'cash']);
-    expect(jobStatus($this->job))->toBe(JobStatus::Invoiced);
+    expect(jobStatus($this->job))->toBe(JobStatus::AwaitingPayment)
+        ->and(latestInvoice($this->company)->status)->toBe(InvoiceStatus::PartiallyPaid);
 
     $this->post(route('payments.store', $invoice), ['amount' => '180.50', 'method' => 'bank_transfer']);
     expect(jobStatus($this->job))->toBe(JobStatus::Paid)

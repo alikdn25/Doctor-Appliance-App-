@@ -27,6 +27,9 @@ use App\Models\ServiceJob;
 use App\Models\SquareInvoice;
 use App\Models\User;
 use App\Support\Billing\BillingPresenter;
+use App\Support\Customers\PhoneMatches;
+use App\Support\Customers\PossibleDuplicate;
+use App\Support\Customers\SiteAddress;
 use App\Support\Locale\Countries;
 use App\Support\NameAvatar;
 use App\Support\PhoneNumber;
@@ -132,6 +135,23 @@ class CustomerController extends Controller
             return to_route('customers.show', $existing);
         }
 
+        // "Use this customer" on Add customer: nobody new; an address typed here is added to them as another one.
+        if ($request->filled('customer_id')) {
+            $known = Customer::query()->where('is_walk_in', false)->findOrFail($request->integer('customer_id'));
+            Gate::authorize('update', $known);
+            if ($request->propertyAttributes() !== null) {
+                app(SiteAddress::class)->for($known, null, $request->propertyAttributes());
+            }
+
+            return to_route('customers.show', $known);
+        }
+
+        // "Already a customer" (December 29 task): the same card and question as on a booking. Sales are linked instead.
+        $different = $request->boolean('different_person');
+        foreach ($different ? [] : $request->validated('phones', []) as $phone) {
+            PhoneMatches::ask((string) $phone['number'], null);
+        }
+
         $customer = $save->handle(
             null,
             $request->customerAttributes(),
@@ -143,6 +163,30 @@ class CustomerController extends Controller
         SavedToast::flash(route('customers.show', $customer), __('customers.created'));
 
         return to_route('customers.show', $customer);
+    }
+
+    /**
+     * "Not a duplicate" on a customer marked "Possible duplicate".
+     */
+    public function notDuplicate(Customer $customer): RedirectResponse
+    {
+        Gate::authorize('update', $customer);
+        $customer->forceFill(['possible_duplicate_of_id' => null])->saveQuietly();
+
+        return back();
+    }
+
+    /**
+     * Everybody with this whole phone number, for the forms outside a booking (New charge, New invoice, Add customer).
+     */
+    public function phoneMatches(Request $request): JsonResponse
+    {
+        Gate::authorize('takeCharges');
+        $phone = (string) $request->validate(['phone' => ['nullable', 'string', 'max:40']])['phone'];
+        $user = $request->user();
+
+        return response()->json(['matches' => PhoneMatches::complete($phone) || ! $user->hasRole(UserRole::Technician)
+            ? PhoneMatches::present(PhoneMatches::find($phone), $user) : []]);
     }
 
     /**
@@ -181,6 +225,7 @@ class CustomerController extends Controller
         }
 
         return Inertia::render('customers/show', [
+            'possibleDuplicate' => $user->hasRole(UserRole::Owner, UserRole::Admin) ? PossibleDuplicate::present($customer) : null,
             'messaging' => app(MessagingPresenter::class)->forCustomer($customer, $user),
             'customer' => [
                 ...$this->customerData($customer),

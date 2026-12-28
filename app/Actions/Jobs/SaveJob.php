@@ -16,6 +16,7 @@ use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\User;
 use App\Support\Customers\CustomerFinder;
+use App\Support\Customers\PhoneMatches;
 use App\Support\Jobs\JobAppliances;
 use App\Support\Jobs\JobPayer;
 use App\Support\Locale\UnitAddress;
@@ -49,6 +50,8 @@ class SaveJob
      * @param  list<array<string, mixed>>|null  $appliances  Appliances with their problems (JobAppliances); replaces the ids and new appliances.
      * @param  string|null  $role  Who booked: "owner" (owner / landlord) or "tenant" (JobPayer).
      * @param  array<string, mixed>|null  $billTo  Who pays (JobPayer).
+     * @param  bool  $differentPerson  "Different person, same phone" was chosen: a customer of their own.
+     * @param  string|null  $bookingToken  The form's own key: one job for it, however often it is sent.
      */
     public function create(
         ?Customer $customer,
@@ -66,9 +69,11 @@ class SaveJob
         ?array $appliances = null,
         ?string $role = null,
         ?array $billTo = null,
+        bool $differentPerson = false,
+        ?string $bookingToken = null,
     ): ServiceJob {
-        return DB::transaction(function () use ($customer, $attributes, $applianceIds, $newAppliances, $newCustomer, $visit, $user, $bringItems, $newProperty, $occupant, $billing, $draft, $appliances, $role, $billTo) {
-            $saved = $newCustomer === null ? null : CustomerFinder::same((string) ($newCustomer['phones'][0]['number'] ?? ''), $newCustomer['customer']);
+        return DB::transaction(function () use ($customer, $attributes, $applianceIds, $newAppliances, $newCustomer, $visit, $user, $bringItems, $newProperty, $occupant, $billing, $draft, $appliances, $role, $billTo, $differentPerson, $bookingToken) {
+            $saved = $newCustomer === null || $differentPerson ? null : CustomerFinder::same((string) ($newCustomer['phones'][0]['number'] ?? ''), $newCustomer['customer']);
             if ($newCustomer !== null && $saved !== null) {
                 // Typed as new, but already saved with this phone (in any format) and name: no second customer.
                 $customer = $saved;
@@ -85,6 +90,10 @@ class SaveJob
                     $newCustomer['property'],
                 );
                 $attributes['property_id'] = $customer->primaryProperty()->value('id');
+                // Nobody was asked (the website, the customer's link, a text, the assistant): the Owner sees it.
+                if (! $differentPerson) {
+                    PhoneMatches::flag($customer, $newCustomer['phones'][0]['number'] ?? null, $this->sameNameAndAddress($newCustomer, $user));
+                }
             } elseif ($newProperty !== null && $customer !== null) {
                 // An existing customer's new (or first) address, typed while booking.
                 $attributes['property_id'] = $this->saveProperty->handle($customer, null, $newProperty)->id;
@@ -111,6 +120,7 @@ class SaveJob
             $job->customer()->associate($customer);
             $job->number = $this->nextNumber();
             $job->created_by = $user->id;
+            $job->booking_token = $bookingToken;
             $job->status = $draft ? JobStatus::Draft : JobStatus::New;
             $job->save();
             JobPayer::save($job, $role, $billTo);
@@ -136,6 +146,19 @@ class SaveJob
 
             return $job;
         });
+    }
+
+    /**
+     * A technician is not told about a customer found by name and address (December 29 task): the booking is saved and
+     * marked "Possible duplicate" for the Owner.
+     *
+     * @param  array<string, mixed>  $typed
+     */
+    private function sameNameAndAddress(array $typed, User $user): ?Customer
+    {
+        return $user->hasRole(UserRole::Technician)
+            ? app(CustomerFinder::class)->byNameAndAddress($typed['customer']['first_name'] ?? null, $typed['customer']['last_name'] ?? null, $typed['property']['line1'] ?? null)
+            : null;
     }
 
     /**

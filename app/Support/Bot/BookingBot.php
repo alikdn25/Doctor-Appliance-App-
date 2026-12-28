@@ -17,6 +17,8 @@ use App\Models\JobVisit;
 use App\Models\Membership;
 use App\Models\Property;
 use App\Models\ServiceJob;
+use App\Support\Customers\CustomerFinder;
+use App\Support\Customers\PhoneMatches;
 use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -135,10 +137,12 @@ class BookingBot
      */
     public function createCustomer(array $data): array
     {
-        $existing = $this->findByPhone($data['phone']);
+        // The same person: by phone, with the same name or none given. Another name is a customer of their own, marked
+        // "Possible duplicate" for the Owner (December 29 task): the website asks nobody.
+        $existing = CustomerFinder::same($data['phone'], $data);
 
         if ($existing !== null) {
-            return ['customer_id' => $existing['id'], 'address_id' => $existing['addresses'][0]['id'] ?? null, 'existing' => true];
+            return ['customer_id' => $existing->id, 'address_id' => $existing->primaryProperty()->value('id') ?? $existing->properties()->orderBy('id')->value('id'), 'existing' => true];
         }
 
         $customer = $this->saveCustomer->handle(
@@ -154,6 +158,7 @@ class BookingBot
             // Without a street the job gets an empty address and shows "No address".
             filled($data['address']['line1'] ?? null) ? [...$data['address'], 'is_primary' => true] : null,
         );
+        PhoneMatches::flag($customer, $data['phone']);
 
         return ['customer_id' => $customer->id, 'address_id' => $customer->primaryProperty()->value('id'), 'existing' => false];
     }

@@ -1,8 +1,16 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useMoney } from '@/components/billing/money';
 import { ServiceCallChip } from '@/components/billing/service-call-chip';
 import { TaxIncludedSwitch } from '@/components/billing/tax-included-switch';
+import {
+    PhoneMatchCard,
+    PickedCustomer,
+    pickedProperty,
+    usePhoneMatches,
+} from '@/components/customers/phone-match';
+import type { PhoneMatch } from '@/components/customers/phone-match';
 import {
     ChargeReport,
     chargeReportFields,
@@ -19,7 +27,11 @@ import {
 } from '@/components/payments/customer-fields';
 import type { CustomerDetails } from '@/components/payments/customer-fields';
 import { TakePayment } from '@/components/payments/take-payment';
-import type { ChargeScreen } from '@/components/payments/take-payment';
+import type {
+    ChargeScreen,
+    Checking,
+    PaidResult,
+} from '@/components/payments/take-payment';
 import { ScreenHeader } from '@/components/screen-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -43,6 +55,8 @@ type Totals = {
 };
 
 type Props = ChargeScreen & {
+    /** A card payment taken here whose answer never came. */
+    checking: Checking | null;
     job: {
         id: number;
         number: string;
@@ -82,11 +96,16 @@ export default function NewCharge(props: Props) {
     const [totals, setTotals] = useState<Totals | null>(null);
     const [customerOpen, setCustomerOpen] = useState(false);
     const [customer, setCustomer] = useState<CustomerDetails>(emptyCustomer);
-    const [found, setFound] = useState<string | null>(null);
+    const [picked, setPicked] = useState<PhoneMatch | null>(null);
+    /** The picked customer's address; null = the one typed (added to them). */
+    const [propertyId, setPropertyId] = useState<number | null>(null);
+    const [checking, setChecking] = useState(props.checking);
     const [paying, setPaying] = useState(false);
+    /** The invoice of this charge exists: the lines are not edited any more. */
+    const [started, setStarted] = useState(false);
+    const money = useMoney(props.currency);
     const [saving, setSaving] = useState(false);
     const [report, setReport] = useState<ChargeReportValue>(emptyChargeReport);
-    const lookedUp = useRef('');
 
     // Empty lines are left out; a line with a description needs an amount; at least one amount.
     const filled = lines.filter(
@@ -138,41 +157,25 @@ export default function NewCharge(props: Props) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [JSON.stringify(body), valid]);
 
-    const lookup = () => {
-        const phone = customer.phone.replace(/\D/g, '');
-        if (phone.length < 7 || lookedUp.current === phone) return;
-        lookedUp.current = phone;
-        fetch(
-            `${props.urls.lookup}?phone=${encodeURIComponent(customer.phone)}`,
-            {
-                credentials: 'same-origin',
-                headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-            },
-        )
-            .then((r) => (r.ok ? r.json() : null))
-            .then((data) => {
-                const c = data?.customer;
-                if (!c) {
-                    setFound(null);
-
-                    return;
-                }
-                setFound(c.name);
-                setCustomer((current) => ({
-                    ...current,
-                    first_name: c.first_name ?? '',
-                    last_name: c.last_name ?? '',
-                    email: c.email ?? current.email,
-                    property: { ...current.property, ...c.property },
-                    billing_same: !c.billing,
-                    billing: { ...current.billing, ...c.billing },
-                }));
-            })
-            .catch(() => {});
+    // "Already a customer": the card under the phone, never in the way of the payment (asked again on the Paid screen).
+    const match = usePhoneMatches(customer.phone, {
+        off: picked !== null || !customerOpen,
+    });
+    const use = (found: PhoneMatch) => {
+        setPicked(found);
+        setPropertyId(pickedProperty(found, customer.property));
     };
+    const draft = () => ({
+        ...body,
+        customer: !customerOpen
+            ? null
+            : {
+                  ...customer,
+                  ...(picked
+                      ? { customer_id: picked.id, property_id: propertyId }
+                      : { different_person: match.isDifferent }),
+              },
+    });
 
     const setLine = (index: number, line: Partial<Line>) =>
         setLines(lines.map((l, i) => (i === index ? { ...l, ...line } : l)));
@@ -182,47 +185,60 @@ export default function NewCharge(props: Props) {
         ? t('charges.new.job_title', { number: job.number })
         : t(native ? 'charges.nav.charge_reader' : 'charges.new.title');
 
-    if (paying && totals) {
+    if (checking || (paying && totals)) {
+        const amount = checking?.amount ?? totals?.total_minor ?? 0;
+        const leave = (paid: PaidResult) => {
+            // "+ Add report": saved on the paid invoice, then the Paid screen.
+            void saveChargeReport(
+                paymentReport(paid.payment_id).url,
+                report,
+            ).finally(() => router.visit(paid.paid_url));
+        };
+
         return (
             <>
                 <Head title={t('charges.take.title')} />
                 <ScreenHeader
                     title={t('charges.take.title')}
                     leading={
-                        <Button
-                            variant="ghost"
-                            className="text-white"
-                            onClick={() => setPaying(false)}
-                            data-test="take-payment-back"
-                        >
-                            ←
-                        </Button>
+                        !checking && !started ? (
+                            <Button
+                                variant="ghost"
+                                className="text-white"
+                                onClick={() => setPaying(false)}
+                                data-test="take-payment-back"
+                            >
+                                ←
+                            </Button>
+                        ) : undefined
                     }
                 />
                 <div className="mx-auto w-full max-w-md p-4 pb-24 sm:p-6">
                     <TakePayment
+                        key={checking ? 'checking' : 'draft'}
                         screen={props}
-                        amount={totals.total}
-                        amountLabel={totals.total}
-                        editable={false}
-                        onPaid={(paid) => {
-                            // "+ Add report": saved on the paid invoice, then the Paid screen.
-                            void saveChargeReport(
-                                paymentReport(paid.payment_id).url,
-                                report,
-                            ).finally(() => router.visit(paid.paid_url));
+                        state={{
+                            invoice_id: null,
+                            currency: props.currency,
+                            total: amount,
+                            paid: 0,
+                            left: amount,
+                            total_formatted: money(amount),
+                            paid_formatted: money(0),
+                            left_formatted: money(amount),
                         }}
-                        balance={totals.total_minor}
-                        payload={(method, amount) => ({
-                            method,
-                            ...(method === 'cash'
-                                ? { cash_received: amount }
-                                : {}),
-                            draft: {
-                                ...body,
-                                customer: customerOpen ? customer : null,
-                            },
-                        })}
+                        draft={draft}
+                        checking={checking}
+                        onStarted={() => setStarted(true)}
+                        onNotCharged={
+                            checking ? () => setChecking(null) : undefined
+                        }
+                        onPaid={leave}
+                        onLater={(state, last) => {
+                            if (last) leave(last);
+                            else if (state.url) router.visit(state.url);
+                            else router.visit('/');
+                        }}
                     />
                 </div>
             </>
@@ -492,21 +508,31 @@ export default function NewCharge(props: Props) {
                         </button>
                         {customerOpen && (
                             <div className="mt-3 grid gap-2">
-                                {found && (
-                                    <p
-                                        className="rounded-xl bg-green-50 p-2 text-sm text-green-900"
-                                        data-test="charge-customer-found"
-                                    >
-                                        {t('charges.new.found', {
-                                            name: found,
-                                        })}
-                                    </p>
+                                {picked && (
+                                    <PickedCustomer
+                                        match={picked}
+                                        propertyId={propertyId}
+                                        onProperty={setPropertyId}
+                                        onChange={() => setPicked(null)}
+                                    />
                                 )}
                                 <CustomerFields
                                     value={customer}
                                     onChange={setCustomer}
                                     country={country}
-                                    onPhoneBlur={lookup}
+                                    underPhone={
+                                        <PhoneMatchCard
+                                            matches={match.matches}
+                                            onUse={use}
+                                            onDifferent={match.setDifferent}
+                                        />
+                                    }
+                                    addressOnly={
+                                        picked !== null && propertyId === null
+                                    }
+                                    hidden={
+                                        picked !== null && propertyId !== null
+                                    }
                                 />
                             </div>
                         )}

@@ -7,19 +7,19 @@ button and the app version.
 
 ## What is where
 
-| Part                          | Path                                                                                                                                         |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Capacitor config (server.url) | `capacitor.config.ts` (`CAP_SERVER_URL`, default `https://app.doctor-appliance.ca`)                                                          |
-| Android project               | `android/` (Capacitor's standard folder; package `ca.doctorappliance.app`, "Doctor Appliance", the PWA's icon and splash colour)             |
-| Card reader plugin (Kotlin)   | `android/app/src/main/java/ca/doctorappliance/app/SquareReaderPlugin.kt`                                                                     |
-| Voice input plugin            | `…/SpeechInputPlugin.kt` (Android speech recognition; web side `resources/js/lib/native-speech.ts`)                                          |
-| Version / open outside        | `…/AppShellPlugin.kt` (web side `resources/js/lib/native-shell.ts`)                                                                          |
-| Back button                   | `…/MainActivity.kt` → `window.__daBack` (`native-shell.ts`): closes a sheet, else the ← arrow                                                |
-| Push                          | `…/AppMessagingService.kt`, `PushActionReceiver.kt`, `resources/js/lib/native-push.ts`                                                       |
-| Web side of the card reader   | `resources/js/lib/card-reader.ts`, `resources/js/components/payments/take-payment.tsx`                                                       |
-| Offline fallback page         | `mobile/www/`                                                                                                                                |
-| Build workflow                | `.github/workflows/android.yml`                                                                                                              |
-| On the server                 | `storage/app/android/android.apk` + `android.json` → page `/android` (Owner), file `/download/android.apk`, version `/download/android.json` |
+| Part                          | Path                                                                                                                                                            |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Capacitor config (server.url) | `capacitor.config.ts` (`CAP_SERVER_URL`, default `https://app.doctor-appliance.ca`)                                                                             |
+| Android project               | `android/` (Capacitor's standard folder; package `ca.doctorappliance.app`, "Doctor Appliance", the PWA's icon and splash colour)                                |
+| Card reader plugin (Kotlin)   | `android/app/src/main/java/ca/doctorappliance/app/SquareReaderPlugin.kt`                                                                                        |
+| Voice input plugin            | `…/SpeechInputPlugin.kt` (Android speech recognition; web side `resources/js/lib/native-speech.ts`)                                                             |
+| Version / open outside        | `…/AppShellPlugin.kt` (web side `resources/js/lib/native-shell.ts`)                                                                                             |
+| Back button                   | `…/MainActivity.kt` → `window.__daBack` (`native-shell.ts`): closes a sheet, else the ← arrow                                                                   |
+| Push                          | `…/AppMessagingService.kt`, `PushActionReceiver.kt`, `resources/js/lib/native-push.ts`                                                                          |
+| Web side of the card reader   | `resources/js/lib/card-reader.ts`, `resources/js/components/payments/take-payment.tsx`                                                                          |
+| Offline fallback page         | `mobile/www/`                                                                                                                                                   |
+| Build workflow                | `.github/workflows/android.yml`                                                                                                                                 |
+| On the server                 | `storage/app/android/android.apk` + `android.json` → page `/android` (Owner, Admin, Technician), file `/download/android.apk`, version `/download/android.json` |
 
 Square Mobile Payments SDK 2.7.0 (`com.squareup.sdk:mobile-payments-sdk`, repository
 `https://sdk.squareup.com/public/android/`). **minSdk 28 (Android 9) — the SDK's minimum**, compileSdk 36 (the SDK's AAR metadata asks for 37 / AGP 9.1; that check is skipped in `android/app/build.gradle` until the runner has android-37),
@@ -41,8 +41,8 @@ targetSdk 36, Kotlin 2.4.0, AGP 8.13, Java 21.
 
 ## How a card payment works
 
-1. Take payment → **Card** (first and main button; only in the app — a browser shows "Card reader works in the
-   Android app" linking to `/android`). The same screen opens from an invoice, a job and New charge → Charge.
+1. Take payment → **Tap on this phone** or **Card reader** (only in the app; a browser on Android shows "Install the app
+   to take cards"). The same screen opens from an invoice, a job, Close job and New charge.
 2. The server makes a pending charge (`POST /charges`). Square gets `reference_id` = the invoice number (a charge
    without a booking takes the next invoice number at Card; Try again keeps it) and `note` = the job description.
    No customer email or phone is passed, so Square sends no receipt.
@@ -51,11 +51,27 @@ targetSdk 36, Kotlin 2.4.0, AGP 8.13, Java 21.
    starts the payment: "Tap, insert or swipe card", Cancel. Online only — without internet Card shows "No internet —
    card payment needs connection".
 4. The phone sends the Square payment ID (`POST /charges/{reference}/complete`). The server reads the payment from
-   Square (Payments API) and records it only when it is COMPLETED, ours, and for exactly the Total; one payment ID
+   Square (Payments API) and records it only when it is COMPLETED, ours, and for exactly the amount of this part; one payment ID
    pays once. It stores the payment ID, card brand and last 4 digits; the invoice / job become paid (method Card).
    The `payment.created/updated` webhook does the same if the phone loses signal (whichever comes first).
 5. The Paid screen: receipt by email from the app and the optional review request with a location.
-6. Declined card or reader error: a plain message and **Try again**; the invoice stays unpaid.
+6. Declined card: "Card declined. The tap limit is often $250" with the other ways; the parts paid before stay.
+7. No answer (the app was closed, the signal lost): the charge stays open; at the next opening "Checking payment" asks
+   Square for a payment with this reference and amount (`POST /charges/{reference}/check`) and records it. Until then
+   nothing else is taken on this invoice.
+
+## Tap on this phone (Tap to Pay)
+
+- The phone is one more reader of the same SDK (`ReaderInfo.model == TAP_TO_PAY`), usable when its status is Ready. Square
+  offers it only while no Square reader is paired: the app asks, forgets the reader and goes on. Pair reader in Settings →
+  Payments brings it back.
+- Needs Android 9 or newer, NFC on, internet, location allowed, Google Play services and an unmodified phone (Square checks
+  it), and a **release** APK whose signing certificate is registered with the Square application (see below). A debug build
+  or an unregistered signature is "Not available".
+- Settings → Payments and `/android` show "Tap on this phone: Ready / Not available", the reason and Check again.
+- `minifyEnabled` and `shrinkResources` stay off, and the SDK's Bouncy Castle version is not overridden: either breaks the
+  SDK's check of the app.
+- The limit of one tap is set by the card's bank, often $250. More: Split payment, or the reader with the chip.
 
 In the Square sandbox the SDK shows the mock reader after authorization: tap the floating button →
 "Add Contactless & Chip Reader" → pay.
@@ -69,7 +85,8 @@ In the Square sandbox the SDK shows the mock reader after authorization: tap the
    money — use one environment everywhere).
 3. **OAuth**: the Redirect URL must be `https://app.doctor-appliance.ca/payment-providers/square/callback`.
 4. **Mobile Payments SDK**: on the application's page open "Mobile Payments SDK" and accept its terms if asked
-   (production: Square may ask to review the app).
+   (production: Square may ask to review the app). Register the Android app there: package `ca.doctorappliance.app` and
+   the SHA-256 of the release signing certificate (`apksigner verify --print-certs android.apk`).
 5. Permissions the app asks for when connecting (nothing to tick in the dashboard; they are requested by the app):
    `MERCHANT_PROFILE_READ`, `PAYMENTS_READ`, `PAYMENTS_WRITE`, `PAYMENTS_WRITE_IN_PERSON`, `ORDERS_READ`,
    `ORDERS_WRITE`.
@@ -137,13 +154,12 @@ base64 -w0 release.jks   # → ANDROID_KEYSTORE_BASE64
 
 ### 6. Install the APK on a phone
 
-1. On the Android phone, sign in at https://app.doctor-appliance.ca/android (Owner) → **Download**.
+1. On the Android phone, sign in at https://app.doctor-appliance.ca/android (More → Android app) → **Download**.
 2. Open the downloaded file; allow "Install unknown apps" for the browser when Android asks.
 3. Open **Doctor Appliance**, sign in, allow notifications, microphone, camera and location when asked.
 4. Later versions: the app shows "Update available" → Download → install over the old one (sign-in stays).
 
-Technicians install the same APK (the Owner sends them the `/download/android.apk` link; the page itself is Owner
-only).
+Technicians install the same APK from the same page: More → **Android app** (Owner, Admin, Technician).
 
 ## When a card payment fails
 

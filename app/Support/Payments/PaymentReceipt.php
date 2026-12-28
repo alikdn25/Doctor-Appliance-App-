@@ -90,6 +90,10 @@ class PaymentReceipt
 
     public static function methodLabel(Payment $payment): string
     {
+        if ($payment->method === PaymentMethod::CardReader && $payment->card_device === 'phone') {
+            return __('charges.device.phone_method');
+        }
+
         return $payment->method === PaymentMethod::Online && $payment->provider !== null
             ? __('payments.online', ['provider' => ucfirst($payment->provider)])
             : $payment->method->label();

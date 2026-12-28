@@ -44,6 +44,23 @@ export type ReaderDiagnostics = {
     raw?: string;
 };
 
+export type CardDevice = 'phone' | 'reader';
+
+export type PhoneReadiness = {
+    configured: boolean;
+    authorized: boolean;
+    android_ok: boolean;
+    android_min: string;
+    nfc: 'on' | 'off' | 'none' | 'unknown';
+    /** What Square says about the phone; null before the company is authorized. */
+    capable: boolean | null;
+    /** The phone itself as a reader (model TAP_TO_PAY): none until Square has it. */
+    status: 'ready' | 'connecting' | 'unavailable' | 'faulty' | 'none';
+    /** Square readers paired with this phone (Tap to Pay needs them disconnected). */
+    paired: number;
+    detail: string | null;
+};
+
 type SquareReaderPlugin = {
     authorize(options: {
         accessToken: string;
@@ -51,7 +68,9 @@ type SquareReaderPlugin = {
     }): Promise<{ authorized: boolean; location: string | null }>;
     isAuthorized(): Promise<{ authorized: boolean; locationId: string | null }>;
     deauthorize(): Promise<void>;
-    requestReaderPermissions(): Promise<{ granted: boolean }>;
+    requestReaderPermissions(options?: {
+        phone?: boolean;
+    }): Promise<{ granted: boolean }>;
     readers(): Promise<{ readers: CardReader[] }>;
     pair(): Promise<{ paired: boolean }>;
     stopPairing(): Promise<void>;
@@ -64,9 +83,16 @@ type SquareReaderPlugin = {
         referenceId: string;
         note: string;
         paymentAttemptId: string;
+        /** "phone" = Tap to Pay, "reader" = the paired Square reader. */
+        device?: CardDevice;
     }): Promise<{ paymentId: string; status: string }>;
     /** The phone, the app build and the SDK (sent with every failed payment). */
     diagnostics(): Promise<ReaderDiagnostics>;
+    /** Whether this phone can take cards by itself (Tap to Pay); nothing is changed. */
+    phoneReadiness(): Promise<PhoneReadiness>;
+    /** Forgets every paired reader: Square shows Tap to Pay only without one. */
+    forgetReaders(): Promise<{ forgotten: number }>;
+    openNfcSettings(): Promise<void>;
     /** Cancels the payment the reader is waiting for (Cancel on Take payment). */
     cancelPayment(): Promise<{ cancelled: boolean }>;
     addListener(
@@ -163,3 +189,104 @@ export async function ensureReaderAuthorized(
         locationId: session.location_id,
     });
 }
+
+/** The phone itself, in the SDK's list of readers. */
+export const isPhoneReader = (reader: CardReader): boolean =>
+    reader.model.toUpperCase().includes('TAP_TO_PAY');
+
+/** Square readers paired with this phone (without the phone itself). */
+export async function pairedReaders(): Promise<CardReader[]> {
+    const { readers } = await SquareReader.readers();
+
+    return readers.filter((reader) => !isPhoneReader(reader));
+}
+
+export type PhoneReason =
+    | 'nfc_off'
+    | 'nfc_none'
+    | 'offline'
+    | 'android_old'
+    | 'not_supported'
+    | 'square'
+    | 'not_configured'
+    | 'permissions'
+    | 'app_old'
+    | 'reader_paired'
+    | 'not_ready'
+    | 'unknown';
+
+export type PhoneCheck = {
+    ready: boolean;
+    reason: PhoneReason | null;
+    /** For the reason's text: the Android version needed, or the error. */
+    version?: string;
+    error?: string;
+};
+
+const not = (reason: PhoneReason, more: Partial<PhoneCheck> = {}) => ({
+    ready: false,
+    reason,
+    ...more,
+});
+
+/** Why the phone cannot take cards, by what the plugin said; null = nothing against it. */
+export function phoneProblem(state: PhoneReadiness): PhoneCheck | null {
+    if (!state.configured) return not('not_configured');
+    if (!state.android_ok)
+        return not('android_old', { version: state.android_min });
+    if (state.nfc === 'none') return not('nfc_none');
+    if (state.nfc === 'off') return not('nfc_off');
+    if (state.capable === false) return not('not_supported');
+
+    return null;
+}
+
+/**
+ * "Tap on this phone: Ready / Not available": Android, NFC, internet, the company's Square and the phone itself. With
+ * a reader paired the phone is not in Square's list yet: that is fine, the reader is disconnected before the payment
+ * (reader_paired). `waitMs`: how long Square may take to get the phone ready.
+ */
+export async function checkPhone(
+    sessionUrl: string,
+    { waitMs = 0 }: { waitMs?: number } = {},
+): Promise<PhoneCheck> {
+    try {
+        let state = await SquareReader.phoneReadiness();
+        const early = phoneProblem(state);
+        if (early) return early;
+        if (navigator.onLine === false) return not('offline');
+        const { granted } = await SquareReader.requestReaderPermissions({
+            phone: true,
+        });
+        if (!granted) return not('permissions');
+        await ensureReaderAuthorized(sessionUrl);
+
+        const until = Date.now() + waitMs;
+        for (;;) {
+            state = await SquareReader.phoneReadiness();
+            const problem = phoneProblem(state);
+            if (problem) return problem;
+            if (state.status === 'ready') return { ready: true, reason: null };
+            if (state.paired > 0)
+                return { ready: true, reason: 'reader_paired' };
+            if (Date.now() >= until) break;
+            await new Promise((resolve) => window.setTimeout(resolve, 1000));
+        }
+
+        return not('not_ready', { error: state.detail ?? undefined });
+    } catch (error) {
+        const { code, message } = readerError(error);
+        if (code === 'UNIMPLEMENTED') return not('app_old');
+        if (code === 'NOT_CONNECTED') return not('square');
+        if (code === 'NOT_CONFIGURED') return not('not_configured');
+        if (navigator.onLine === false) return not('offline');
+
+        return not('unknown', { error: message });
+    }
+}
+
+/** A browser on an Android phone: the app can be installed there. */
+export const isAndroidBrowser = (): boolean =>
+    typeof navigator !== 'undefined' &&
+    /android/i.test(navigator.userAgent) &&
+    !hasCardReader();

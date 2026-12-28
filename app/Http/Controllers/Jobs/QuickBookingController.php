@@ -7,7 +7,7 @@ use App\Services\AI\AiLimitReached;
 use App\Services\AI\AiService;
 use App\Services\AI\AiUnavailable;
 use App\Services\AI\QuickBookingParser;
-use App\Support\Customers\CustomerFinder;
+use App\Support\Customers\PhoneMatches;
 use App\Support\Jobs\BookingPhotos;
 use App\Support\PrivateMedia;
 use Illuminate\Http\JsonResponse;
@@ -33,7 +33,7 @@ class QuickBookingController extends Controller
         return Inertia::render('jobs/quick-booking');
     }
 
-    public function parse(Request $request, QuickBookingParser $parser, CustomerFinder $finder): JsonResponse
+    public function parse(Request $request, QuickBookingParser $parser): JsonResponse
     {
         Gate::authorize('useQuickBooking');
 
@@ -59,7 +59,7 @@ class QuickBookingController extends Controller
             return response()->json(['message' => __('jobs.quick_booking.failed')], 503);
         }
 
-        $found = $finder->find($fields['phone'], $fields['first_name'], $fields['last_name'], $fields['address']['line1'] ?? null);
+        $found = PhoneMatches::read($fields, $fields['address']['line1'] ?? null, $request->user());
 
         return response()->json([
             'fields' => $fields,

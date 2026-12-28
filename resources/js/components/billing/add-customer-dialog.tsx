@@ -5,6 +5,14 @@ import {
     emptyCustomer,
 } from '@/components/payments/customer-fields';
 import type { CustomerDetails } from '@/components/payments/customer-fields';
+import {
+    MATCH_ERROR,
+    PhoneMatchCard,
+    PhoneMatchDialog,
+    pickedProperty,
+    usePhoneMatches,
+} from '@/components/customers/phone-match';
+import type { PhoneMatch } from '@/components/customers/phone-match';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -39,6 +47,8 @@ export function AddCustomerDialog({
     const [found, setFound] = useState<Found[]>([]);
     const [details, setDetails] = useState<CustomerDetails>(emptyCustomer);
     const [busy, setBusy] = useState(false);
+    const phoneMatch = usePhoneMatches(details.phone, { off: !open });
+    const [asking, setAsking] = useState<PhoneMatch[] | null>(null);
 
     useEffect(() => {
         if (!open) return;
@@ -76,10 +86,34 @@ export function AddCustomerDialog({
         setBusy(true);
         router.post(addCustomer(invoiceId).url, body as never, {
             preserveScroll: true,
-            onSuccess: () => onOpenChange(false),
+            onSuccess: () => {
+                setAsking(null);
+                onOpenChange(false);
+            },
+            onError: (failed) => {
+                if (MATCH_ERROR in failed) {
+                    void phoneMatch.reload().then(setAsking);
+                }
+            },
             onFinish: () => setBusy(false),
         });
     };
+
+    const typed = (answer: Record<string, unknown> = {}) =>
+        save({
+            first_name: details.first_name,
+            last_name: details.last_name,
+            phone: details.phone,
+            email: details.email,
+            property: details.property,
+            different_person: phoneMatch.isDifferent,
+            ...answer,
+        });
+    const use = (match: PhoneMatch) =>
+        typed({
+            customer_id: match.id,
+            property_id: pickedProperty(match, details.property),
+        });
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -123,6 +157,12 @@ export function AddCustomerDialog({
                 <p className="pt-2 text-sm font-semibold">
                     {t('invoices.add_customer.or_new')}
                 </p>
+                <PhoneMatchCard
+                    matches={phoneMatch.matches}
+                    onUse={use}
+                    onDifferent={phoneMatch.setDifferent}
+                    busy={busy}
+                />
                 <CustomerFields
                     value={details}
                     onChange={setDetails}
@@ -134,18 +174,22 @@ export function AddCustomerDialog({
                     loading={busy}
                     disabled={busy}
                     onClick={() =>
-                        save({
-                            first_name: details.first_name,
-                            last_name: details.last_name,
-                            phone: details.phone,
-                            email: details.email,
-                            property: details.property,
-                        })
+                        phoneMatch.matches.length > 0
+                            ? setAsking(phoneMatch.matches)
+                            : typed()
                     }
                     data-test="add-customer-save"
                 >
                     {t('invoices.add_customer.save')}
                 </Button>
+                <PhoneMatchDialog
+                    open={asking !== null}
+                    matches={asking ?? []}
+                    onClose={() => setAsking(null)}
+                    onUse={use}
+                    onDifferent={() => typed({ different_person: true })}
+                    busy={busy}
+                />
             </DialogContent>
         </Dialog>
     );

@@ -109,6 +109,26 @@ class SquareClient
     }
 
     /**
+     * The location's payments between two times, newest first (to find a card payment whose answer never came).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function paymentsBetween(string $accessToken, string $locationId, string $begin, string $end): array
+    {
+        $items = [];
+        $cursor = null;
+        do {
+            $page = $this->page($accessToken, '/v2/payments', array_filter([
+                'location_id' => $locationId, 'begin_time' => $begin, 'end_time' => $end, 'sort_order' => 'DESC', 'limit' => 100, 'cursor' => $cursor,
+            ]), 'payments', 'square.payments');
+            $items = [...$items, ...$page['items']];
+            $cursor = $page['cursor'];
+        } while ($cursor !== null && count($items) < 500);
+
+        return $items;
+    }
+
+    /**
      * @param  array<string, mixed>  $body
      * @return array<string, mixed>
      */

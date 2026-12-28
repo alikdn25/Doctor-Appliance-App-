@@ -231,6 +231,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('companies/{company}/switch', SwitchCompanyController::class)->name('companies.switch');
 
         Route::get('customers/avatar', [CustomerController::class, 'avatar'])->middleware('throttle:120,1')->name('customers.avatar');
+        Route::get('customers/phone-matches', [CustomerController::class, 'phoneMatches'])->middleware('throttle:120,1')->name('customers.phone-matches');
+        Route::post('customers/{customer}/not-duplicate', [CustomerController::class, 'notDuplicate'])->name('customers.not-duplicate');
         Route::get('customers/duplicates', [CustomerController::class, 'duplicates'])->name('customers.duplicates');
         Route::patch('customers/{customer}/notes', [CustomerController::class, 'updateNotes'])->name('customers.notes');
         Route::patch('customers/{customer}/icon', [CustomerController::class, 'updateAvatar'])->name('customers.icon');
@@ -389,9 +391,12 @@ Route::middleware(['auth', 'active'])->group(function () {
         // Take payment, New charge and the Paid screen (card reader, cash, e-transfer; owner's task of November 21).
         Route::get('charges/new', [ChargeController::class, 'create'])->name('charges.create');
         Route::post('charges/preview', [ChargeController::class, 'preview'])->middleware('throttle:120,1')->name('charges.preview');
-        Route::get('charges/lookup', [ChargeController::class, 'lookup'])->middleware('throttle:120,1')->name('charges.lookup');
+        // "Already a customer" after the payment of a charge without a booking (December 29 task).
+        Route::post('payments/{payment}/customer', [PaidController::class, 'customer'])->name('payments.customer');
         Route::post('charges', [ChargeController::class, 'store'])->middleware('throttle:60,1')->name('charges.store');
         Route::post('charges/{charge}/complete', [ChargeController::class, 'complete'])->middleware('throttle:60,1')->name('charges.complete');
+        Route::post('charges/invoice', [ChargeController::class, 'draftInvoice'])->middleware('throttle:60,1')->name('charges.invoice');
+        Route::post('charges/{charge}/check', [ChargeController::class, 'check'])->middleware('throttle:120,1')->name('charges.check');
         Route::post('charges/{charge}/fail', [ChargeController::class, 'fail'])->middleware('throttle:60,1')->name('charges.fail');
         Route::get('invoices/{invoice}/take-payment', [ChargeController::class, 'invoice'])->name('invoices.take-payment');
         Route::get('jobs/{job}/take-payment', [ChargeController::class, 'job'])->name('jobs.take-payment');
@@ -549,6 +554,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::put('team/{membership}', [TeamController::class, 'update'])->name('team.update');
             Route::post('team/{membership}/transfer-jobs', [MemberTransitionController::class, 'transfer'])->name('team.transfer-jobs');
             Route::post('team/{membership}/replace', [MemberTransitionController::class, 'replace'])->middleware('throttle:6,1')->name('team.replace');
+            Route::put('team/{membership}/book-jobs', [TeamController::class, 'bookJobs'])->name('team.book-jobs');
             Route::delete('team/{membership}', [TeamController::class, 'destroy'])->name('team.destroy');
             // The technicians' cabinets, shares and payouts (Owner only).
             Route::get('technicians', [TechnicianController::class, 'index'])->name('technicians.index');

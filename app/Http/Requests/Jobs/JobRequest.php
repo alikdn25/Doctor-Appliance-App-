@@ -14,6 +14,7 @@ use App\Models\Customer;
 use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Models\Supplier;
+use App\Support\Customers\PhoneMatches;
 use App\Support\Jobs\BookingPhotos;
 use App\Support\Jobs\JobAppliances;
 use App\Support\Jobs\JobPayer;
@@ -33,6 +34,9 @@ class JobRequest extends FormRequest
 
     private ?Customer $resolvedCustomer = null;
 
+    /** Somebody else was named as the technician of a technician's own booking. */
+    private bool $foreignAssignee = false;
+
     public function authorize(): bool
     {
         /** @var ServiceJob|null $job */
@@ -40,7 +44,19 @@ class JobRequest extends FormRequest
 
         return $job
             ? $this->user()->can('update', $job)
-            : $this->user()->can('create', ServiceJob::class);
+            : $this->user()->can('book', ServiceJob::class);
+    }
+
+    /** A technician with "Can book jobs" (December 29 task): the booking is theirs whatever the form sent. */
+    private function ownBooking(): bool
+    {
+        return $this->creating() && ! $this->user()->can('create', ServiceJob::class);
+    }
+
+    /** The key of this opening of the form: sent twice, it still saves one job. */
+    public function bookingToken(): ?string
+    {
+        return $this->creating() && filled($this->validated('booking_token')) ? (string) $this->validated('booking_token') : null;
     }
 
     /**
@@ -107,6 +123,14 @@ class JobRequest extends FormRequest
                 $types = $this->allowedJobTypes();
                 $this->merge(['job_type' => in_array('repair', $types, true) ? 'repair' : ($types[0] ?? null)]);
             }
+        }
+
+        // A technician's booking: Book customer, always for themselves.
+        if ($this->ownBooking()) {
+            $own = $this->user()->id;
+            $visit = (array) $this->input('visit', []);
+            $this->foreignAssignee = array_diff(array_map('intval', (array) ($visit['assignee_ids'] ?? [])), [$own]) !== [];
+            $this->merge(['quick_booking' => true, 'open_invoice' => false, 'visit' => [...$visit, 'assignee_ids' => [$own]]]);
         }
 
         // Editing: an emptied brand, job type or address keeps the job's own.
@@ -255,6 +279,12 @@ class JobRequest extends FormRequest
             'new_customer_mode' => ['boolean'],
             'quick_booking' => ['boolean'],
             'open_invoice' => ['boolean'],
+            'booking_token' => ['nullable', 'string', 'max:64'],
+            // "Already a customer" (December 29 task): "Different person, same phone" was tapped; the number a
+            // technician found the customer by; and a form opened from a text or the assistant, which is not asked.
+            'different_person' => ['boolean'],
+            'customer_phone' => ['nullable', 'string', 'max:32'],
+            'unasked' => ['boolean'],
             // "Save as draft" on Book customer: no confirmation goes yet.
             'draft' => ['boolean'],
             // Photos the booking was read from (Quick booking / assistant), attached to the new job.
@@ -307,6 +337,8 @@ class JobRequest extends FormRequest
             $this->validatePreviousJob($validator);
 
             $this->validateCustomerEdit($validator);
+            $this->validateOwnBooking($validator);
+            $this->askAboutPhone($validator);
 
             if ($this->boolean('add_visit')) {
                 VisitRequest::validateAssignees($validator, (array) $this->input('visit.assignee_ids', []), 'visit.');
@@ -643,6 +675,47 @@ class JobRequest extends FormRequest
 
         if ($previous === null) {
             $validator->errors()->add('previous_job_id', __('jobs.errors.invalid_previous_job'));
+        }
+    }
+
+    /**
+     * A technician books only for themselves, and only for a customer they found by the whole phone number.
+     */
+    private function validateOwnBooking(Validator $validator): void
+    {
+        if (! $this->ownBooking()) {
+            return;
+        }
+        if ($this->foreignAssignee) {
+            $validator->errors()->add('visit.assignee_ids', __('jobs.errors.own_booking_only'));
+        }
+        if ($this->resolvedCustomer !== null && ! PhoneMatches::includes($this->input('customer_phone'), $this->resolvedCustomer->id)) {
+            $validator->errors()->add('customer_id', __('jobs.errors.invalid_customer'));
+        }
+        // The list of companies is the office's: a payer from it is taken only when it is this customer's own.
+        $payer = (int) $this->input('bill_to.customer_id');
+        if ($payer !== 0 && $payer !== (int) $this->resolvedCustomer?->bill_to_customer_id) {
+            $validator->errors()->add('bill_to.customer_id', __('jobs.errors.invalid_customer'));
+        }
+    }
+
+    /**
+     * The phone is somebody's in the book and nothing was chosen: the form asks "Use this customer" or "Different
+     * person, same phone" (December 29 task). No second customer is saved without that answer.
+     */
+    private function askAboutPhone(Validator $validator): void
+    {
+        if (! $this->creating() || ! $this->boolean('new_customer_mode') || $this->boolean('different_person')
+            || ($this->boolean('unasked') && ! $this->ownBooking())) {
+            return;
+        }
+        $phone = $this->input('new_customer.phone');
+        // A technician learns nothing from a part of a number: such a booking is saved and marked for the Owner.
+        if ($this->ownBooking() && ! PhoneMatches::complete($phone)) {
+            return;
+        }
+        if (PhoneMatches::asks($phone, (array) $this->input('new_customer', []))) {
+            $validator->errors()->add('customer_match', __('customers.match.question'));
         }
     }
 

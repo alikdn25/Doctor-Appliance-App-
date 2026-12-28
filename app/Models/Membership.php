@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property bool $is_active
  * @property bool $shows_in_calendar
  * @property bool $can_edit_jobs A technician may correct the jobs they are on (Owner sets it)
+ * @property bool $can_book_jobs A technician may book jobs for themselves (Owner and Admin set it, off by default)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property bool $morning_summary_enabled
@@ -46,6 +47,7 @@ class Membership extends Model
     protected $attributes = [
         'is_active' => true,
         'can_edit_jobs' => true,
+        'can_book_jobs' => false,
     ];
 
     protected $hidden = ['payout_share_percent', 'payout_records'];
@@ -60,6 +62,7 @@ class Membership extends Model
             'is_active' => 'boolean',
             'shows_in_calendar' => 'boolean',
             'can_edit_jobs' => 'boolean',
+            'can_book_jobs' => 'boolean',
             'morning_summary_enabled' => 'boolean',
             'morning_summary_sent_on' => 'date:Y-m-d',
             'day_route_drafted_on' => 'date:Y-m-d',

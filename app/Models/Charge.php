@@ -30,6 +30,10 @@ use Illuminate\Support\Str;
  * @property string|null $provider_payment_id
  * @property string|null $error
  * @property Carbon|null $paid_at
+ * @property string|null $request_key One tap: the same key gets the same charge back
+ * @property int|null $draft_total A charge without a booking: the whole amount ($amount may be a part of it)
+ * @property string|null $device phone (Tap to Pay) | reader
+ * @property Carbon|null $checked_at When Square was first asked about a payment without an answer
  * @property-read Invoice|null $invoice
  * @property-read Payment|null $payment
  * @property-read User|null $user
@@ -44,7 +48,7 @@ class Charge extends Model
 
     public const FAILED = 'failed';
 
-    protected $fillable = ['amount', 'currency', 'method', 'draft', 'invoice_id', 'user_id'];
+    protected $fillable = ['amount', 'currency', 'method', 'draft', 'invoice_id', 'user_id', 'request_key', 'draft_total', 'device'];
 
     protected $attributes = ['status' => self::PENDING];
 
@@ -65,6 +69,8 @@ class Charge extends Model
             'method' => PaymentMethod::class,
             'draft' => 'array',
             'paid_at' => 'datetime',
+            'draft_total' => 'integer',
+            'checked_at' => 'datetime',
         ];
     }
 

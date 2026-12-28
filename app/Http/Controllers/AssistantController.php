@@ -12,7 +12,6 @@ use App\Services\AI\Assistant\AssistantChat;
 use App\Services\AI\Assistant\AssistantPhotos;
 use App\Services\AI\Problems\ProblemFinder;
 use App\Services\AI\QuickBookingParser;
-use App\Support\Customers\CustomerFinder;
 use App\Support\PrivateMedia;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -124,7 +123,7 @@ class AssistantController extends Controller
         return response()->json(['conversation' => (string) Str::uuid(), 'items' => []]);
     }
 
-    public function confirm(Request $request, AssistantAction $action, AssistantActions $actions, QuickBookingParser $parser, CustomerFinder $finder): JsonResponse
+    public function confirm(Request $request, AssistantAction $action, AssistantActions $actions, QuickBookingParser $parser): JsonResponse
     {
         Gate::authorize('useAssistant');
         abort_unless($action->user_id === $request->user()->id, 403);
@@ -141,7 +140,7 @@ class AssistantController extends Controller
         $send = $request->input('mode', 'send') !== 'edit';
 
         try {
-            $result = $actions->confirm($action, $request->user(), $parser, $finder, $send);
+            $result = $actions->confirm($action, $request->user(), $parser, $send);
             $action->forceFill(['status' => 'confirmed', 'result' => $result['message'], 'decided_at' => now()])->save();
         } catch (ValidationException $e) {
             $action->forceFill(['status' => 'failed', 'result' => collect($e->errors())->flatten()->first(), 'decided_at' => now()])->save();

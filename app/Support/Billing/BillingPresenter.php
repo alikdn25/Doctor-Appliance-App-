@@ -17,6 +17,7 @@ use App\Models\TaxRate;
 use App\Support\Jobs\JobPayer;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Messaging\SendTargets;
+use App\Support\Payments\PaymentReceipt;
 use App\Support\Payments\ReceiptSender;
 use App\Support\Payouts\PartBuyers;
 use App\Support\Reports\ServiceReport;
@@ -221,7 +222,7 @@ class BillingPresenter
             'is_refund' => $payment->isRefund(),
             'currency' => $payment->currency,
             'method' => $payment->method->value,
-            'method_label' => $payment->method->label(),
+            'method_label' => PaymentReceipt::methodLabel($payment),
             'reference' => $payment->reference,
             'note' => $payment->note,
             'received_at' => JobPresenter::iso($payment->received_at),

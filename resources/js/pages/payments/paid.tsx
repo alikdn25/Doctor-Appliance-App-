@@ -3,6 +3,8 @@ import { CheckCircle2, Send, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { RefundDialog } from '@/components/billing/refund-dialog';
 import type { RefundSetup } from '@/components/billing/refund-dialog';
+import { PhoneMatchCard } from '@/components/customers/phone-match';
+import type { PhoneMatch } from '@/components/customers/phone-match';
 import { SendReceiptButton } from '@/components/billing/send-receipt';
 import type { ReceiptSetup } from '@/components/billing/send-receipt';
 import {
@@ -10,6 +12,14 @@ import {
     emptyCustomer,
 } from '@/components/payments/customer-fields';
 import type { CustomerDetails } from '@/components/payments/customer-fields';
+import {
+    PaymentsList,
+    PaymentTotals,
+} from '@/components/payments/payment-state';
+import type {
+    PaymentRow,
+    PaymentState,
+} from '@/components/payments/payment-state';
 import { ReceiptReviewStep } from '@/components/payments/receipt-review-step';
 import type { ReviewStepSetup } from '@/components/payments/receipt-review-step';
 import { ScreenHeader } from '@/components/screen-header';
@@ -53,6 +63,13 @@ type Props = {
     refund?: RefundSetup | null;
     currency?: string;
     /** "Receipt & review" and Done for a job's customer (owner's task of November 26). */
+    state: PaymentState;
+    payments: PaymentRow[];
+    /** Take payment for the rest; null when this person cannot. */
+    next_url: string | null;
+    /** The phone of this charge is somebody's in the book: asked now. */
+    customer_matches: PhoneMatch[];
+    customer_url: string;
     close_step?: (ReviewStepSetup & { done_url: string }) | null;
 };
 
@@ -96,6 +113,19 @@ export default function Paid(props: Props) {
             : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     );
 
+    const { state } = props;
+    /** Money is still owed: the next part first; a receipt for this part only on request. */
+    const part = state.left > 0;
+    const [partReceipt, setPartReceipt] = useState(false);
+    const [choosing, setChoosing] = useState(false);
+    const answer = (data: Record<string, number | boolean>) =>
+        router.post(props.customer_url, data, {
+            preserveScroll: true,
+            onStart: () => setChoosing(true),
+            onFinish: () => setChoosing(false),
+        });
+    const title = t(part ? 'charges.paid.part_title' : 'charges.paid.title');
+
     const send = () => {
         setSending(true);
         router.post(
@@ -122,9 +152,9 @@ export default function Paid(props: Props) {
 
     return (
         <>
-            <Head title={t('charges.paid.title')} />
+            <Head title={title} />
             <ScreenHeader
-                title={t('charges.paid.title')}
+                title={title}
                 back={invoice.url}
                 actions={
                     <SendReceiptButton setup={props.receipt} variant="header" />
@@ -142,7 +172,7 @@ export default function Paid(props: Props) {
                         {payment.amount}
                     </p>
                     <p className="text-base font-semibold text-green-700">
-                        {t('charges.paid.title')} · {payment.method}
+                        {title} · {payment.method}
                     </p>
                     {payment.reference && (
                         <p className="text-sm text-muted-foreground">
@@ -159,14 +189,73 @@ export default function Paid(props: Props) {
                         {' · '}
                         {customer.name}
                     </p>
-                    {!invoice.paid && (
-                        <p className="text-sm font-medium text-amber-700">
-                            {t('charges.paid.balance_left', {
-                                amount: invoice.balance,
+                </div>
+
+                <PhoneMatchCard
+                    matches={props.customer_matches}
+                    hint={t('customers.match.asked_after')}
+                    busy={choosing}
+                    onUse={(match) => answer({ customer_id: match.id })}
+                    onDifferent={() => answer({ different_person: true })}
+                    className="mt-0"
+                />
+
+                <PaymentTotals state={state} />
+
+                {part && (
+                    <div
+                        className="da-card grid gap-3 rounded-[18px] p-5 text-center"
+                        data-test="payment-between"
+                    >
+                        <p className="text-lg font-bold" data-test="part-paid">
+                            {t('charges.split.part_paid', {
+                                paid: state.paid_formatted,
+                                left: state.left_formatted,
                             })}
                         </p>
-                    )}
-                </div>
+                        {props.next_url && (
+                            <Button
+                                size="lg"
+                                className="da-fab-glow min-h-16 text-lg"
+                                asChild
+                            >
+                                <Link
+                                    href={props.next_url}
+                                    data-test="next-payment"
+                                >
+                                    {t('charges.split.next', {
+                                        amount: state.left_formatted,
+                                    })}
+                                </Link>
+                            </Button>
+                        )}
+                        <Button variant="outline" size="lg" asChild>
+                            <Link
+                                href={invoice.job_url ?? invoice.url}
+                                data-test="finish-later"
+                            >
+                                {t('charges.split.later')}
+                            </Link>
+                        </Button>
+                        {!partReceipt && (
+                            <Button
+                                variant="tertiary"
+                                onClick={() => setPartReceipt(true)}
+                                data-test="part-receipt"
+                            >
+                                <Send /> {t('charges.split.part_receipt')}
+                            </Button>
+                        )}
+                    </div>
+                )}
+
+                {props.payments.length > 1 && (
+                    <PaymentsList
+                        rows={props.payments}
+                        paid={state.paid_formatted}
+                        left={state.left_formatted}
+                    />
+                )}
 
                 {props.close_step && (
                     <ReceiptReviewStep
@@ -187,7 +276,7 @@ export default function Paid(props: Props) {
 
                 <section
                     className={
-                        props.close_step
+                        props.close_step || (part && !partReceipt)
                             ? 'hidden'
                             : 'da-card grid gap-3 rounded-[18px] p-4'
                     }

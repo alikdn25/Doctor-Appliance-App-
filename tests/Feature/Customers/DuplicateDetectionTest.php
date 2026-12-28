@@ -42,14 +42,18 @@ test('deleted customers and other companies are not reported', function () {
         ->assertJsonCount(0, 'duplicates');
 });
 
-test('a duplicate is only a warning and does not block saving', function () {
-    $this->post(route('customers.store'), [
+test('a phone somebody has is asked about once; "Different person, same phone" saves', function () {
+    $data = [
         'type' => 'residential',
         'first_name' => 'Jane',
         'last_name' => 'Cooper',
         'phones' => [['label' => 'mobile', 'number' => '604-555-0142']],
         'emails' => [['label' => 'personal', 'email' => 'jane@example.com']],
-    ])->assertSessionHasNoErrors();
+    ];
+    $this->post(route('customers.store'), $data)->assertSessionHasErrors('customer_match');
+    expect(inCompany($this->company, fn () => Customer::count()))->toBe(1);
+
+    $this->post(route('customers.store'), [...$data, 'different_person' => true])->assertSessionHasNoErrors();
 
     expect(inCompany($this->company, fn () => Customer::count()))->toBe(2);
 });

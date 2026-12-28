@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Support\Billing\Money;
 use App\Support\Billing\MoneyInput;
 use App\Support\Jobs\JobCloseOut;
+use App\Support\Payments\ChargeRecovery;
+use App\Support\Payments\PaymentState;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,6 +46,7 @@ class JobCloseOutController extends Controller
                 'number' => $invoice->number,
                 'total' => Money::format($invoice->balance, $invoice->currency, $company->locale),
                 'balance_input' => Money::input($invoice->balance, $invoice->currency),
+                'state' => PaymentState::of($invoice),
                 'url' => route('invoices.show', $invoice),
             ],
             'can_take_card' => Gate::allows('takeCharges'),
@@ -99,6 +102,8 @@ class JobCloseOutController extends Controller
             'balance' => $invoice->balance,
             'balance_input' => Money::input($invoice->balance, $invoice->currency),
             'total' => Money::format($invoice->balance, $invoice->currency, currentCompany()->locale),
+            'state' => PaymentState::of($invoice),
+            'checking' => ChargeRecovery::present($invoice, $request->user()),
             'url' => route('invoices.show', $invoice),
         ]);
     }
@@ -125,7 +130,18 @@ class JobCloseOutController extends Controller
             Gate::authorize('recordPayment', $open);
         }
 
-        $closeOut->finish($job, $request->user(), $data);
+        $left = $closeOut->finish($job, $request->user(), $data);
+
+        // A part is paid: on to the next one, or back to Today with "Finish later".
+        if ($left !== null) {
+            if ($data['method'] !== 'later') {
+                return to_route('invoices.take-payment', $left);
+            }
+            $state = PaymentState::of($left);
+            Inertia::flash('toast', ['type' => 'success', 'message' => __('charges.split.part_paid', ['paid' => $state['paid_formatted'], 'left' => $state['left_formatted']])]);
+
+            return to_route('jobs.mine');
+        }
 
         return self::toToday($job);
     }

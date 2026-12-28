@@ -1,9 +1,11 @@
 package ca.doctorappliance.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.nfc.NfcAdapter
 import android.os.Build
+import android.provider.Settings
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
@@ -34,7 +36,8 @@ import java.security.MessageDigest
  * authorize with the company's Square token and location (from the server), Bluetooth and location permissions on
  * first use, pair / list / forget readers (with state and battery), and take a payment (tap, chip, chip + PIN,
  * Interac — whatever the reader offers). Online only: every payment is checked by the server with Square before it
- * is recorded. No buyer email or phone is passed, so Square sends no receipt of its own.
+ * is recorded. "Tap on this phone" is Tap to Pay of the same SDK: the phone is one more reader (model TAP_TO_PAY),
+ * offered by Square only while no Square reader is paired. No buyer email or phone is passed, so Square sends no receipt of its own.
  */
 @CapacitorPlugin(
     name = "SquareReader",
@@ -142,10 +145,10 @@ class SquareReaderPlugin : Plugin() {
         }
     }
 
-    /** Bluetooth (Android 12+) and location, asked the first time the reader is used. */
+    /** Bluetooth (Android 12+) and location, asked the first time the reader is used; a tap on the phone needs location only. */
     @PluginMethod
     fun requestReaderPermissions(call: PluginCall) {
-        val aliases = readerAliases()
+        val aliases = readerAliases(call)
         if (aliases.all { getPermissionState(it) == PermissionState.GRANTED }) {
             call.resolve(JSObject().put("granted", true))
             return
@@ -155,11 +158,11 @@ class SquareReaderPlugin : Plugin() {
 
     @PermissionCallback
     private fun readerPermissionsCallback(call: PluginCall) {
-        call.resolve(JSObject().put("granted", readerAliases().all { getPermissionState(it) == PermissionState.GRANTED }))
+        call.resolve(JSObject().put("granted", readerAliases(call).all { getPermissionState(it) == PermissionState.GRANTED }))
     }
 
-    private fun readerAliases(): Array<String> =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) arrayOf("bluetooth", "location") else arrayOf("location")
+    private fun readerAliases(call: PluginCall): Array<String> =
+        if (call.getBoolean("phone", false) != true && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) arrayOf("bluetooth", "location") else arrayOf("location")
 
     @PluginMethod
     fun readers(call: PluginCall) {
@@ -220,6 +223,75 @@ class SquareReaderPlugin : Plugin() {
             MobilePaymentsSdk.readerManager().retryConnection(reader)
             call.resolve()
         }
+    }
+
+    /** Forgets every paired Square reader, also one that is switched off or flat; the phone itself stays. */
+    @PluginMethod
+    fun forgetReaders(call: PluginCall) {
+        if (!ready(call)) return
+        activity.runOnUiThread {
+            val manager = MobilePaymentsSdk.readerManager()
+            val paired = manager.getReaders().filterNot { isPhone(it) }
+            paired.forEach { manager.forget(it) }
+            call.resolve(JSObject().put("forgotten", paired.size))
+        }
+    }
+
+    /** "Tap on this phone": what the phone, Android and Square say. Nothing is changed. */
+    @PluginMethod
+    fun phoneReadiness(call: PluginCall) {
+        val data = JSObject()
+            .put("configured", MainApplication.squareReady)
+            .put("authorized", false)
+            .put("android_ok", Build.VERSION.SDK_INT >= MIN_TAP_TO_PAY_SDK)
+            .put("android_min", MIN_TAP_TO_PAY_ANDROID)
+            .put("nfc", nfcState())
+            .put("capable", JSONObject.NULL)
+            .put("status", "none")
+            .put("paired", 0)
+            .put("detail", JSONObject.NULL)
+        if (!MainApplication.squareReady) {
+            call.resolve(data)
+            return
+        }
+
+        activity.runOnUiThread {
+            try {
+                val manager = MobilePaymentsSdk.readerManager()
+                val readers = manager.getReaders()
+                val phone = readers.firstOrNull { isPhone(it) }
+                data.put("authorized", MobilePaymentsSdk.authorizationManager().authorizationState.isAuthorized)
+                    .put("paired", readers.count { !isPhone(it) })
+                    .put("status", phone?.let { statusOf(it) } ?: "none")
+                    .put("detail", phone?.status?.toString()?.take(300) ?: JSONObject.NULL)
+                data.put("capable", manager.tapToPaySettings.isDeviceCapable())
+            } catch (e: Throwable) {
+                data.put("detail", e.toString().take(300))
+            }
+            call.resolve(data)
+        }
+    }
+
+    @PluginMethod
+    fun openNfcSettings(call: PluginCall) {
+        activity.runOnUiThread {
+            try {
+                activity.startActivity(Intent(Settings.ACTION_NFC_SETTINGS))
+            } catch (e: Throwable) {
+                // Some phones have no NFC screen of their own.
+                activity.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+            }
+            call.resolve()
+        }
+    }
+
+    private fun isPhone(reader: ReaderInfo): Boolean = reader.model == ReaderInfo.Model.TAP_TO_PAY
+
+    private fun statusOf(reader: ReaderInfo): String = when (reader.status) {
+        is ReaderInfo.Status.Ready -> "ready"
+        is ReaderInfo.Status.ConnectingToDevice, is ReaderInfo.Status.ConnectingToSquare -> "connecting"
+        is ReaderInfo.Status.Faulty -> "faulty"
+        else -> "unavailable"
     }
 
     /** Square's own reader screen (firmware, settings), as a fallback. */
@@ -411,23 +483,23 @@ class SquareReaderPlugin : Plugin() {
         if (!MainApplication.squareReady) return list
 
         for (reader in MobilePaymentsSdk.readerManager().getReaders()) {
-            val status = when (reader.status) {
-                is ReaderInfo.Status.Ready -> "ready"
-                is ReaderInfo.Status.ConnectingToDevice, is ReaderInfo.Status.ConnectingToSquare -> "connecting"
-                is ReaderInfo.Status.Faulty -> "faulty"
-                else -> "unavailable"
-            }
             list.put(
                 JSObject()
                     .put("id", reader.id.toString())
                     .put("name", reader.name ?: JSONObject.NULL)
                     .put("model", reader.model.toString())
                     .put("serial", reader.serialNumber ?: JSONObject.NULL)
-                    .put("status", status)
+                    .put("status", statusOf(reader))
                     .put("battery", reader.batteryStatus?.percent ?: JSONObject.NULL)
                     .put("charging", reader.batteryStatus?.isCharging ?: false),
             )
         }
         return list
+    }
+
+    companion object {
+        /** Square's Mobile Payments SDK itself needs Android 9, and so does Tap to Pay. */
+        private const val MIN_TAP_TO_PAY_SDK = Build.VERSION_CODES.P
+        private const val MIN_TAP_TO_PAY_ANDROID = "9"
     }
 }

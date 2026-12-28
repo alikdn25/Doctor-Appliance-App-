@@ -57,6 +57,8 @@ type Props = {
     onOpen: (visit: CalendarVisit) => void;
     onOpenJob: (job: UnscheduledJob) => void;
     onOpenDay: (day: string) => void;
+    /** A technician who may book: an empty place opens Book customer on that day and time. */
+    onEmptySlot?: (day: string, minutes: number) => void;
 };
 
 /**
@@ -85,6 +87,7 @@ export function WeekGrid({
     onOpen,
     onOpenJob,
     onOpenDay,
+    onEmptySlot,
 }: Props) {
     const t = useTrans();
     const clock = useClock();
@@ -252,11 +255,20 @@ export function WeekGrid({
                                             60,
                                 );
                             }}
-                            onClick={(e) =>
-                                e.target === e.currentTarget &&
-                                !dragging &&
-                                onOpenDay(day)
-                            }
+                            onClick={(e) => {
+                                if (e.target !== e.currentTarget || dragging)
+                                    return;
+                                if (!onEmptySlot) return onOpenDay(day);
+                                const rect =
+                                    e.currentTarget.getBoundingClientRect();
+                                onEmptySlot(
+                                    day,
+                                    hours.start * 60 +
+                                        ((e.clientY - rect.top) /
+                                            WEEK_HOUR_PX) *
+                                            60,
+                                );
+                            }}
                         >
                             {hourList.map((h) => (
                                 <div

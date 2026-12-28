@@ -220,16 +220,15 @@ describe('New charge without a booking', function () {
         });
     });
 
-    test('a phone already in the database links to that customer (lookup fills the form)', function () {
-        $this->getJson(route('charges.lookup', ['phone' => '(604) 555-0142']))
+    test('a phone already in the database: the card shows who it is, and the one picked is charged', function () {
+        $this->getJson(route('customers.phone-matches', ['phone' => '(604) 555-0142']))
             ->assertOk()
-            ->assertJsonPath('customer.id', $this->customer->id)
-            ->assertJsonPath('customer.first_name', 'Jane')
-            ->assertJsonPath('customer.property.line1', '12 Main St');
+            ->assertJsonPath('matches.0.id', $this->customer->id)
+            ->assertJsonPath('matches.0.properties.0.line1', '12 Main St');
 
         $this->postJson(route('charges.store'), [
             'method' => 'bank_transfer',
-            'draft' => chargeDraft(['customer' => ['phone' => '6045550142', 'first_name' => 'Someone']]),
+            'draft' => chargeDraft(['customer' => ['phone' => '6045550142', 'first_name' => 'Someone', 'customer_id' => $this->customer->id]]),
         ])->assertOk();
 
         inCompany($this->company, function () {

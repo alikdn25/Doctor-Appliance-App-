@@ -24,6 +24,7 @@ use App\Support\Billing\Money;
 use App\Support\Billing\MoneyInput;
 use App\Support\Billing\RefundAmounts;
 use App\Support\Locale\Currencies;
+use App\Support\Payments\ChargeRecovery;
 use App\Support\PrivateMedia;
 use App\Support\Ui\SavedToast;
 use Carbon\CarbonImmutable;
@@ -39,7 +40,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PaymentController extends Controller
 {
-    public function store(PaymentRequest $request, Invoice $invoice, RecordPayment $record, CashLedger $cash): RedirectResponse
+    public function store(PaymentRequest $request, Invoice $invoice, RecordPayment $record, CashLedger $cash, ChargeRecovery $recovery): RedirectResponse
     {
         // Nothing left to pay and no amount typed: nothing to record.
         if ($request->amount() <= 0) {
@@ -47,6 +48,8 @@ class PaymentController extends Controller
 
             return back();
         }
+
+        $recovery->guard($invoice, $request->user());
 
         $payment = DB::transaction(function () use ($request, $invoice, $record, $cash) {
             $payment = $record->manual(
@@ -125,6 +128,8 @@ class PaymentController extends Controller
 
         $data = $request->validate([
             'mode' => ['nullable', Rule::in(['full', 'partial'])],
+            // The payment to give back (December 29 task); never more than it.
+            'payment_id' => ['nullable', 'integer'],
             'amount' => [Rule::requiredIf(fn () => $request->input('mode') !== 'full'), 'nullable', 'numeric', 'gt:0', DocumentRequest::moneyRule($invoice->currency)],
             'taxes' => ['array'],
             'taxes.*' => ['string', 'max:60'],
@@ -134,7 +139,12 @@ class PaymentController extends Controller
         ], [], ['amount' => __('payments.fields.amount'), 'reason' => __('payments.refunds.reason')]);
 
         $mode = $data['mode'] ?? null;
+        $payment = isset($data['payment_id'])
+            ? ($invoice->payments()->valid()->whereNull('refunded_payment_id')->where('amount', '>', 0)->find($data['payment_id'])
+                ?? throw ValidationException::withMessages(['payment_id' => __('payments.refunds.choose_payment')]))
+            : null;
         $options = [
+            'payment' => $payment,
             'method' => match ($data['method'] ?? null) {
                 'cash' => PaymentMethod::Cash,
                 'e_transfer' => PaymentMethod::BankTransfer,
@@ -147,8 +157,8 @@ class PaymentController extends Controller
         if ($mode === null) {
             $amount = Currencies::toMinor($data['amount'], $invoice->currency);
         } else {
-            $amounts = RefundAmounts::calculate($invoice, $mode, $mode === 'partial' ? Currencies::toMinor($data['amount'], $invoice->currency) : 0, array_values($data['taxes'] ?? []));
-            RefundAmounts::check($invoice, $amounts);
+            $amounts = RefundAmounts::calculate($invoice, $mode, $mode === 'partial' ? Currencies::toMinor($data['amount'], $invoice->currency) : 0, array_values($data['taxes'] ?? []), $payment);
+            RefundAmounts::check($invoice, $amounts, $payment);
             $amount = $amounts['total'];
             $options['taxes'] = $amounts['taxes'];
         }

@@ -21,6 +21,7 @@ import {
     Percent,
     Receipt,
     ShoppingCart,
+    Smartphone,
     Sparkles,
     Star,
     Tags,
@@ -197,6 +198,9 @@ export function useAppNavigation(): AppNavigation {
         can.useAssistant &&
             item('assistant', 'nav.assistant', assistantPage(), Sparkles),
         shopping,
+        // The app takes cards by a tap: for everyone who takes payments (December 29 task).
+        ['owner', 'admin', 'technician'].includes(role ?? '') &&
+            item('android', 'nav.android_app', '/android', Smartphone),
     ].filter(Boolean) as AppNavItem[];
 
     const fieldMoney = [

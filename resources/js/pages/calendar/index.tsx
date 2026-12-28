@@ -113,6 +113,7 @@ type Props = {
     tasks?: TaskItem[];
     /** Owner and office: everyone's schedule and moving jobs; a technician sees only their own. */
     canDispatch?: boolean;
+    canBook?: boolean;
 };
 
 /** New visits dropped on the calendar get a 2-hour arrival window and a 1-hour estimate. */
@@ -140,6 +141,7 @@ export default function CalendarPage({
     nowMinutes = 0,
     tasks = [],
     canDispatch = true,
+    canBook = canDispatch,
 }: Props) {
     const t = useTrans();
     const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
@@ -419,12 +421,12 @@ export default function CalendarPage({
         );
     const openJob = (job: UnscheduledJob) =>
         !touch.consumeClick() && router.visit(showJob(job.id).url);
-    const bookSlot = (lane: Lane, minutes: number) =>
+    const bookSlot = (lane: Lane, minutes: number, day = date) =>
         router.visit(
             bookCustomer({
                 query: {
                     book: 1,
-                    date,
+                    date: day,
                     start: toTime(Math.floor(minutes / 30) * 30),
                     ...(lane.id !== null ? { technician: lane.id } : {}),
                 },
@@ -702,6 +704,16 @@ export default function CalendarPage({
                                             </h2>
                                             <div className="-mx-2.5 sm:mx-0">
                                                 <WeekGrid
+                                                    onEmptySlot={
+                                                        canBook && !canDispatch
+                                                            ? (day, minutes) =>
+                                                                  bookSlot(
+                                                                      lane,
+                                                                      minutes,
+                                                                      day,
+                                                                  )
+                                                            : undefined
+                                                    }
                                                     lane={lane}
                                                     days={days}
                                                     today={today}
@@ -759,7 +771,7 @@ export default function CalendarPage({
                                                         : null
                                                 }
                                                 onEmptySlot={
-                                                    canDispatch
+                                                    canBook
                                                         ? bookSlot
                                                         : undefined
                                                 }

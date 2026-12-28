@@ -11,6 +11,7 @@ use App\Http\Requests\Company\MemberRequest;
 use App\Models\Brand;
 use App\Models\Membership;
 use App\Notifications\MemberInvited;
+use App\Services\AuditLogger;
 use App\Support\AccountEmail;
 use App\Support\PhoneNumber;
 use Illuminate\Http\RedirectResponse;
@@ -58,6 +59,7 @@ class TeamController extends Controller
                 'role_label' => $m->role->label(),
                 'is_active' => $m->is_active,
                 'shows_in_calendar' => $m->shows_in_calendar,
+                'can_book_jobs' => $m->can_book_jobs,
                 'brand_ids' => $brandLinks->get($m->user_id, []),
                 'invitation_pending' => $m->user->last_login_at === null && in_array($m->user->email, $pendingEmails, true),
                 'is_self' => $m->user_id === $request->user()->id,
@@ -104,6 +106,21 @@ class TeamController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('team.updated')]);
 
         return to_route('team.index');
+    }
+
+    /** "Can book jobs" of a technician (December 29 task): the Owner and Admins. */
+    public function bookJobs(Request $request, Membership $membership, AuditLogger $audit): RedirectResponse
+    {
+        Gate::authorize('update', $membership);
+        abort_unless($membership->role === UserRole::Technician, 404);
+        $allowed = (bool) $request->validate(['can_book_jobs' => ['required', 'boolean']])['can_book_jobs'];
+
+        if ($membership->can_book_jobs !== $allowed) {
+            $audit->record('member.updated', $membership->user, ['old' => ['can_book_jobs' => $membership->can_book_jobs], 'new' => ['can_book_jobs' => $allowed], 'label' => $membership->user->name]);
+            $membership->forceFill(['can_book_jobs' => $allowed])->save();
+        }
+
+        return back();
     }
 
     public function destroy(Membership $membership, RemoveMember $remove): RedirectResponse

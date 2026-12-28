@@ -1,11 +1,13 @@
 import { router } from '@inertiajs/react';
 import { BatteryMedium, Bluetooth, Download, Settings2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { PhoneTapStatus } from '@/components/payments/phone-tap';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import {
     ensureReaderAuthorized,
     hasCardReader,
+    isPhoneReader,
     readerError,
     SquareReader,
 } from '@/lib/card-reader';
@@ -60,7 +62,7 @@ export function SquareReaderSettings({
     const refresh = useCallback(() => {
         if (!native) return;
         SquareReader.readers()
-            .then((r) => setReaders(r.readers))
+            .then((r) => setReaders(r.readers.filter((x) => !isPhoneReader(x))))
             .catch(() => {});
     }, [native]);
 
@@ -71,7 +73,7 @@ export function SquareReaderSettings({
             .then(refresh)
             .catch((e) => setError(readerError(e).message));
         void SquareReader.addListener('readerChanged', (data) =>
-            setReaders(data.readers),
+            setReaders(data.readers.filter((x) => !isPhoneReader(x))),
         ).then((handle) => {
             remove = () => void handle.remove();
         });
@@ -166,6 +168,8 @@ export function SquareReaderSettings({
                     </div>
                 )}
             </div>
+
+            <PhoneTapStatus sessionUrl="/payments/reader/session" />
 
             <div
                 className="grid gap-2 rounded-lg border p-3"

@@ -31,6 +31,13 @@ class CustomerFinder
             }
         }
 
+        $customer = $this->byNameAndAddress($firstName, $lastName, $line1);
+
+        return $customer === null ? null : ['customer' => $customer, 'by' => 'name_address'];
+    }
+
+    public function byNameAndAddress(?string $firstName, ?string $lastName, ?string $line1): ?Customer
+    {
         $first = mb_strtolower(trim((string) $firstName));
         $last = mb_strtolower(trim((string) $lastName));
         $street = mb_strtolower(trim((string) $line1));
@@ -39,14 +46,12 @@ class CustomerFinder
             return null;
         }
 
-        $customer = Customer::query()
+        return Customer::query()
             ->whereRaw('LOWER(first_name) = ?', [$first])
             ->when($last !== '', fn (Builder $q) => $q->whereRaw('LOWER(last_name) = ?', [$last]))
             ->whereHas('properties', fn (Builder $q) => $q->whereRaw('LOWER(line1) = ?', [$street]))
             ->orderBy('id')
             ->first();
-
-        return $customer === null ? null : ['customer' => $customer, 'by' => 'name_address'];
     }
 
     /**

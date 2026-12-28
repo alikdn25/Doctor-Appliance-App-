@@ -21,6 +21,15 @@ import {
     emptyAddress,
 } from '@/components/customers/address-entry';
 import { verifyAddress } from '@/components/customers/address-autocomplete';
+import {
+    MATCH_ERROR,
+    PhoneMatchCard,
+    PhoneMatchDialog,
+    usePhoneMatches,
+} from '@/components/customers/phone-match';
+import type { PhoneMatch } from '@/components/customers/phone-match';
+import { PreviousJobs } from '@/components/jobs/previous-jobs';
+import type { PreviousJob } from '@/components/jobs/previous-jobs';
 import { CustomerNotes } from '@/components/customers/customer-notes';
 import { FormField } from '@/components/form-field';
 import InputError from '@/components/input-error';
@@ -59,6 +68,7 @@ import { PhoneInput } from '@/components/ui/phone-input';
 import { StickyActionBar } from '@/components/ui/sticky-action-bar';
 import { Textarea } from '@/components/ui/textarea';
 import { TimeWindowChips } from '@/components/ui/time-window-chips';
+import { uuid } from '@/lib/upload-queue';
 import { useTrans } from '@/lib/i18n';
 import { usePhone } from '@/lib/phone';
 import { cn } from '@/lib/utils';
@@ -109,11 +119,12 @@ type CustomerChoice = {
     bill_to?: BillToCompany | null;
     notes: string | null;
     jobs_count?: number;
+    previous_jobs?: PreviousJob[];
     properties: {
         id: number;
         full_address: string;
         is_primary: boolean;
-        address?: { line1: string };
+        address?: { line1: string; unit?: string | null };
         occupant?: Occupant;
         appliances?: { id: number; type: string }[];
     }[];
@@ -130,8 +141,6 @@ type ParsedAddress = {
 type Parsed = {
     source: 'ai' | 'basic';
     customer: CustomerChoice | null;
-    /** A saved customer with the pasted phone but another name: offered, never picked silently. */
-    phone_customer: CustomerChoice | null;
     fields: {
         first_name: string | null;
         last_name: string | null;
@@ -158,6 +167,8 @@ type Parsed = {
 type QuickResult = {
     customer: CustomerChoice | null;
     matched_by: 'phone' | 'name_address' | null;
+    /** From a text or the assistant: a known phone is not asked about. */
+    unasked?: boolean;
     fields: {
         first_name: string | null;
         last_name: string | null;
@@ -391,6 +402,7 @@ export default function QuickBook({
     busy = {},
     closedDays = [],
     soloCompany = false,
+    ownBooking = false,
     customer: initialCustomer,
 }: {
     booking: boolean;
@@ -411,6 +423,8 @@ export default function QuickBook({
     closedDays?: string[];
     /** One person in the company: no technician choice, the job goes to them. */
     soloCompany?: boolean;
+    /** A technician with "Can book jobs": always booked to them, customers found by the whole phone only. */
+    ownBooking?: boolean;
     customer: CustomerChoice | null;
 }) {
     const t = useTrans();
@@ -516,10 +530,22 @@ export default function QuickBook({
     const [pasteOpen, setPasteOpen] = useState(false);
     const [pasteText, setPasteText] = useState('');
     const [pasting, setPasting] = useState(false);
-    const [phoneOwner, setPhoneOwner] = useState<{
-        choice: CustomerChoice;
-        parsed: Parsed;
+    // "Already a customer" (December 29 task): everybody with the whole phone typed.
+    const phoneMatch = usePhoneMatches<CustomerChoice>(
+        data.new_customer.phone,
+        { booking: true, off: existing },
+    );
+    // Saved without a choice: the same question in a window; the answer saves at once.
+    const [asking, setAsking] = useState<{
+        mode: 'finish' | 'draft';
+        matches: PhoneMatch<CustomerChoice>[];
     } | null>(null);
+    // Opened from a text or the assistant: nobody is asked, the server marks "Possible duplicate".
+    const [unasked, setUnasked] = useState(false);
+    // The typed address is not one of the chosen customer's: it is added to them as another one.
+    const [addingTyped, setAddingTyped] = useState(false);
+    // One key for this opening of the form: sent twice, it still saves one job.
+    const [bookingToken] = useState(uuid);
     const isToday = data.visit.date === today;
     const technicianId = data.visit.assignee_ids[0] ?? null;
     const chosenKey = data.visit.assignee_ids.join(',');
@@ -554,7 +580,8 @@ export default function QuickBook({
         `${data.new_customer.first_name} ${data.new_customer.last_name}`.trim();
     useEffect(() => {
         setMatches([]);
-        if (existing) return;
+        // A technician finds a customer by the whole phone only.
+        if (existing || ownBooking) return;
         // The name finds customers as it is typed (December 5 task), unless a phone is being typed: then the phone.
         const byName =
             nameTerm.length >= 2 && (nameSearch || phoneDigits.length < 3);
@@ -590,29 +617,62 @@ export default function QuickBook({
             clearTimeout(timer);
             controller.abort();
         };
-    }, [typedPhone, phoneDigits, nameTerm, nameSearch, existing]);
+    }, [typedPhone, phoneDigits, nameTerm, nameSearch, existing, ownBooking]);
 
-    const useCustomer = (choice: CustomerChoice) => {
+    // The chosen customer in the form; what was typed (name, appliance, problem, day, address) stays. A typed address
+    // they do not have yet is offered as another one.
+    const chosenFields = (choice: CustomerChoice, at?: number) => {
+        const typed = data.new_customer.property;
+        const line = (value?: string | null) =>
+            (value ?? '').trim().toLowerCase();
+        const usable = choice.properties.filter(
+            (p) => (p.address?.line1 ?? p.full_address) !== '',
+        );
+        const isTyped = line(typed.line1) !== '';
+        const same = usable.filter(
+            (p) => line(p.address?.line1) === line(typed.line1),
+        );
+        const property =
+            at !== undefined
+                ? choice.properties.find((p) => p.id === at)
+                : isTyped
+                  ? (same.find(
+                        (p) =>
+                            typed.unit === '' ||
+                            line(p.address?.unit) === line(typed.unit),
+                    ) ??
+                    // The same street saved without a unit is that address.
+                    same.find((p) => line(p.address?.unit) === ''))
+                  : (usable.find((p) => p.is_primary) ?? usable[0]);
+        const adding = at === undefined && isTyped && !property;
+
+        return {
+            adding,
+            fields: {
+                new_customer_mode: false,
+                customer_id: choice.id,
+                property_id: property?.id ?? null,
+                ...(adding ? { new_property: typed } : {}),
+                occupant: data.occupant.enabled
+                    ? data.occupant
+                    : occupantOf(property),
+                bill_to: billToFor(choice, data.customer_role, country),
+            },
+        };
+    };
+    const useCustomer = (choice: CustomerChoice, at?: number) => {
+        const { adding, fields } = chosenFields(choice, at);
         setCustomer(choice);
         setMatches([]);
         setNameSearch(false);
         form.clearErrors();
-        const usable = choice.properties.filter(
-            (p) => (p.address?.line1 ?? p.full_address) !== '',
-        );
-        const property = usable.find((p) => p.is_primary) ?? usable[0];
-        setNewAddress(false);
-        form.setData((d) => ({
-            ...d,
-            new_customer_mode: false,
-            customer_id: choice.id,
-            property_id: property?.id ?? null,
-            occupant: occupantOf(property),
-            bill_to: billToFor(choice, d.customer_role, country),
-        }));
+        setNewAddress(adding);
+        setAddingTyped(adding);
+        form.setData((d) => ({ ...d, ...fields }));
     };
     const pickProperty = (id: number) => {
         setNewAddress(false);
+        setAddingTyped(false);
         form.setData((d) => ({
             ...d,
             property_id: id,
@@ -621,6 +681,7 @@ export default function QuickBook({
     };
     const changeCustomer = () => {
         setCustomer(null);
+        setAddingTyped(false);
         setNewAddress(false);
         form.setData((d) => ({
             ...d,
@@ -776,11 +837,6 @@ export default function QuickBook({
             .then((parsed: Parsed) => {
                 applyParsed(parsed);
                 markUnsure(parsed.fields, parsed.customer !== null);
-                setPhoneOwner(
-                    parsed.phone_customer
-                        ? { choice: parsed.phone_customer, parsed }
-                        : null,
-                );
                 setPasteOpen(false);
                 setPasteText('');
                 toast.success(
@@ -863,6 +919,7 @@ export default function QuickBook({
               }
             : null;
         setBookingPhotos(result.photos ?? []);
+        setUnasked(result.unasked === true);
         // Every appliance named gets its own card with its own problem; the problem field is for a booking without one.
         const named =
             (f.appliances ?? []).length > 0
@@ -1260,47 +1317,91 @@ export default function QuickBook({
         event.preventDefault();
         submitAs('finish');
     };
-    const submitAs = (mode: 'finish' | 'draft') => {
+    const submitAs = (
+        mode: 'finish' | 'draft',
+        // The answer given in the window: saved with it at once.
+        answer?: { choice: CustomerChoice; at?: number } | 'different',
+    ) => {
         // A double tap fires twice before `processing` re-renders: the ref stops the second job.
         // Every field is optional (owner's update, November 16): Finish booking is always active.
         if (form.processing || sending.current) return;
+        if (
+            !existing &&
+            !unasked &&
+            answer === undefined &&
+            phoneMatch.matches.length > 0
+        ) {
+            setAsking({ mode, matches: phoneMatch.matches });
+            return;
+        }
         sending.current = true;
+        phoneMatch.abort();
+        const picked =
+            answer !== undefined && answer !== 'different'
+                ? chosenFields(answer.choice, answer.at)
+                : null;
+        const chosen =
+            answer !== undefined && answer !== 'different'
+                ? answer.choice
+                : customer;
+        const site = picked ? picked.fields.property_id : data.property_id;
+        const addAddress = picked
+            ? picked.adding || (chosen?.properties.length ?? 0) === 0
+            : needsAddress;
         lookupAbort.current?.abort();
         // An appliance of that type already at the address is linked instead of added twice (one per type).
         const atAddress =
-            customer?.properties.find((p) => p.id === data.property_id)
-                ?.appliances ?? [];
+            chosen?.properties.find((p) => p.id === site)?.appliances ?? [];
         const linked = new Set<number>();
         const booked = appliancesPayload(appliances).map((a) => {
             const known = atAddress.find(
                 (k) => k.type === a.type && !linked.has(k.id),
             );
-            if (!known || needsAddress) return a;
+            if (!known || addAddress) return a;
             linked.add(known.id);
 
             return { ...a, appliance_id: known.id };
         });
         setSaveMode(mode);
-        form.transform(({ new_property, ...d }) => ({
-            ...d,
-            draft: booking && mode === 'draft',
-            ...(needsAddress ? { new_property, property_id: null } : {}),
-            // "No time" keeps the day: the job shows under No time on that day (owner's task of November 25).
-            add_visit: booking,
-            visit:
-                slot.kind === 'none'
-                    ? { ...d.visit, start_time: null, end_time: null }
-                    : {
-                          ...d.visit,
-                          start_time: times.start,
-                          end_time: times.end,
-                      },
-            booking_photos: bookingPhotos.map((photo) => photo.id),
-            parts: parts.filter((p) => p.name.trim() !== ''),
-            need_parts: needParts,
-            appliances: booked,
-        }));
+        form.transform((typed) => {
+            const { new_property, ...d } = { ...typed, ...picked?.fields };
+
+            return {
+                ...d,
+                draft: booking && mode === 'draft',
+                booking_token: bookingToken,
+                customer_phone: d.new_customer.phone,
+                different_person:
+                    answer === 'different' || phoneMatch.isDifferent,
+                unasked,
+                ...(addAddress ? { new_property, property_id: null } : {}),
+                // "No time" keeps the day: the job shows under No time on that day (owner's task of November 25).
+                add_visit: booking,
+                visit:
+                    slot.kind === 'none'
+                        ? { ...d.visit, start_time: null, end_time: null }
+                        : {
+                              ...d.visit,
+                              start_time: times.start,
+                              end_time: times.end,
+                          },
+                booking_photos: bookingPhotos.map((photo) => photo.id),
+                parts: parts.filter((p) => p.name.trim() !== ''),
+                need_parts: needParts,
+                appliances: booked,
+            };
+        });
         form.post(store().url, {
+            onError: (failed) => {
+                // Saved before the card was there: the server asks the same question.
+                if (MATCH_ERROR in failed) {
+                    form.clearErrors();
+                    void phoneMatch
+                        .reload()
+                        .then((matches) => setAsking({ mode, matches }));
+                }
+            },
+            onSuccess: () => setAsking(null),
             onFinish: () => {
                 sending.current = false;
             },
@@ -1395,6 +1496,7 @@ export default function QuickBook({
     const meId = auth.user?.id ?? null;
     const showTechnicians =
         !soloCompany &&
+        !ownBooking &&
         bookingTechnicians.length > 0 &&
         !auth.company?.works_alone;
     const technicianCards: TechnicianCard[] = [
@@ -1448,17 +1550,19 @@ export default function QuickBook({
                     </IconButton>
                 }
                 actions={
-                    <ActionSheet
-                        title={title}
-                        items={[
-                            {
-                                key: 'full-form',
-                                label: t('jobs.quick.full_form'),
-                                icon: <ExternalLink />,
-                                onSelect: openFullForm,
-                            },
-                        ]}
-                    />
+                    ownBooking ? undefined : (
+                        <ActionSheet
+                            title={title}
+                            items={[
+                                {
+                                    key: 'full-form',
+                                    label: t('jobs.quick.full_form'),
+                                    icon: <ExternalLink />,
+                                    onSelect: openFullForm,
+                                },
+                            ]}
+                        />
+                    )
                 }
             />
 
@@ -1668,12 +1772,13 @@ export default function QuickBook({
                                         aria-checked={newAddress}
                                         onClick={() => {
                                             setNewAddress(true);
+                                            setAddingTyped(false);
                                             setOccupant(noTenant);
                                         }}
                                         className="da-chip da-press flex min-h-12 w-full items-center rounded-2xl px-4 text-left text-sm font-semibold"
                                         data-test="booking-new-address"
                                     >
-                                        + {t('jobs.quick.new_address')}
+                                        + {t('customers.match.add_address')}
                                     </button>
                                 </div>
                                 <InputError message={errors.property_id} />
@@ -1681,6 +1786,16 @@ export default function QuickBook({
                         )}
                         {needsAddress && (
                             <div className={hl('address')}>
+                                {addingTyped && (
+                                    <p
+                                        className="mb-2 text-sm text-muted-foreground"
+                                        data-test="booking-address-added"
+                                    >
+                                        {t('customers.match.address_unknown', {
+                                            name: customer.display_name,
+                                        })}
+                                    </p>
+                                )}
                                 <AddressEntry
                                     id="booking-address"
                                     label={t('jobs.payer.job_site')}
@@ -1693,6 +1808,10 @@ export default function QuickBook({
                             </div>
                         )}
                         <InputError message={errors.customer_id} />
+                        <PreviousJobs
+                            jobs={customer.previous_jobs ?? []}
+                            propertyId={data.property_id}
+                        />
                     </section>
                 ) : (
                     <>
@@ -1712,42 +1831,27 @@ export default function QuickBook({
                                 onChange={(phone) => {
                                     form.clearErrors('new_customer.phone');
                                     setNewCustomer({ phone });
-                                    setPhoneOwner(null);
                                 }}
                             />
-                            {phoneOwner && (
-                                <div
-                                    className="da-card mt-2 flex items-center gap-3 p-3 text-sm"
-                                    data-test="booking-phone-owner"
-                                >
-                                    <span className="min-w-0 flex-1">
-                                        {t('jobs.quick.paste_phone_owner', {
-                                            name: phoneOwner.choice
-                                                .display_name,
-                                        })}
-                                    </span>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="secondary"
-                                        onClick={() => {
-                                            applyParsed({
-                                                ...phoneOwner.parsed,
-                                                customer: phoneOwner.choice,
-                                            });
-                                            setPhoneOwner(null);
-                                        }}
-                                    >
-                                        {t('jobs.quick.paste_use_saved')}
-                                    </Button>
-                                </div>
-                            )}
-                            {matchBy === 'phone' && !phoneOwner && (
-                                <Matches
-                                    matches={matches}
-                                    onUse={useCustomer}
-                                />
-                            )}
+                            <PhoneMatchCard
+                                matches={phoneMatch.matches}
+                                onUse={(match) =>
+                                    match.option &&
+                                    useCustomer(
+                                        match.option,
+                                        match.tenant_at?.property_id,
+                                    )
+                                }
+                                onDifferent={phoneMatch.setDifferent}
+                            />
+                            {matchBy === 'phone' &&
+                                phoneMatch.matches.length === 0 &&
+                                !phoneMatch.isDifferent && (
+                                    <Matches
+                                        matches={matches}
+                                        onUse={useCustomer}
+                                    />
+                                )}
                         </FormField>
                         <RoleSwitch
                             value={data.customer_role}
@@ -1797,22 +1901,24 @@ export default function QuickBook({
                                             })
                                         }
                                     />
-                                    <button
-                                        type="button"
-                                        aria-label={t(
-                                            'jobs.quick.find_by_name',
-                                        )}
-                                        aria-pressed={nameSearch}
-                                        className={cn(
-                                            'absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-[14px] text-muted-foreground',
-                                            nameSearch && 'text-link',
-                                        )}
-                                        onClick={() =>
-                                            setNameSearch(!nameSearch)
-                                        }
-                                    >
-                                        <Search className="size-5" />
-                                    </button>
+                                    {!ownBooking && (
+                                        <button
+                                            type="button"
+                                            aria-label={t(
+                                                'jobs.quick.find_by_name',
+                                            )}
+                                            aria-pressed={nameSearch}
+                                            className={cn(
+                                                'absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-[14px] text-muted-foreground',
+                                                nameSearch && 'text-link',
+                                            )}
+                                            onClick={() =>
+                                                setNameSearch(!nameSearch)
+                                            }
+                                        >
+                                            <Search className="size-5" />
+                                        </button>
+                                    )}
                                 </div>
                             </FormField>
                         </div>
@@ -1857,6 +1963,7 @@ export default function QuickBook({
                 {/* "Bill to" right under the job site address, then "Billing address" (December 23 task). */}
                 <PayerFields
                     id="booking"
+                    companiesClosed={ownBooking}
                     role={data.customer_role}
                     value={data.bill_to}
                     onChange={(bill_to) => form.setData('bill_to', bill_to)}
@@ -2368,6 +2475,22 @@ export default function QuickBook({
                     </div>
                 </StickyActionBar>
             </form>
+
+            <PhoneMatchDialog
+                open={asking !== null}
+                matches={asking?.matches ?? []}
+                onClose={() => setAsking(null)}
+                onUse={(match) =>
+                    asking &&
+                    match.option &&
+                    submitAs(asking.mode, {
+                        choice: match.option,
+                        at: match.tenant_at?.property_id,
+                    })
+                }
+                onDifferent={() => asking && submitAs(asking.mode, 'different')}
+                busy={form.processing}
+            />
 
             <Sheet open={pasteOpen} onOpenChange={setPasteOpen}>
                 <SheetContent

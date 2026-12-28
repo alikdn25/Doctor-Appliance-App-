@@ -34,6 +34,7 @@ export function ReceiptReviewStep({
     busy,
     onDone,
     children,
+    partial = null,
 }: {
     setup: ReviewStepSetup;
     showReceipt: boolean;
@@ -42,6 +43,8 @@ export function ReceiptReviewStep({
     onDone: (values: ReviewStepValues) => void;
     /** Under the summary: "Cash received" and "Who has the cash". */
     children?: ReactNode;
+    /** Only a part is paid: no receipt or review yet, and the button says what is saved. */
+    partial?: string | null;
 }) {
     const t = useTrans();
     const [receipt, setReceipt] = useState(true);
@@ -50,7 +53,7 @@ export function ReceiptReviewStep({
         setup.default_profile_id ? String(setup.default_profile_id) : '',
     );
     const [email, setEmail] = useState('');
-    const needsEmail = (receipt || review) && !setup.customer_email;
+    const needsEmail = !partial && (receipt || review) && !setup.customer_email;
     const typed = email.trim();
 
     return (
@@ -64,7 +67,13 @@ export function ReceiptReviewStep({
 
             {children}
 
-            <div className="da-card grid gap-1 rounded-[18px] px-3 py-2">
+            <div
+                className={
+                    partial
+                        ? 'hidden'
+                        : 'da-card grid gap-1 rounded-[18px] px-3 py-2'
+                }
+            >
                 {showReceipt && (
                     <SwitchRow
                         checked={receipt}
@@ -131,8 +140,8 @@ export function ReceiptReviewStep({
                 disabled={busy}
                 onClick={() =>
                     onDone({
-                        send_receipt: showReceipt && receipt,
-                        request_review: review && profile !== '',
+                        send_receipt: !partial && showReceipt && receipt,
+                        request_review: !partial && review && profile !== '',
                         google_profile_id:
                             review && profile !== '' ? Number(profile) : null,
                         email:
@@ -143,7 +152,7 @@ export function ReceiptReviewStep({
                 }
                 data-test="close-done"
             >
-                {t('jobs.close_out.done')}
+                {partial ?? t('jobs.close_out.done')}
             </Button>
         </div>
     );

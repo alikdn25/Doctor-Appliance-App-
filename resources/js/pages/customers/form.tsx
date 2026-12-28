@@ -43,6 +43,13 @@ import {
 import { StickyActionBar } from '@/components/ui/sticky-action-bar';
 import { TagInput } from '@/components/ui/tag-input';
 import { Textarea } from '@/components/ui/textarea';
+import {
+    MATCH_ERROR,
+    PhoneMatchCard,
+    PhoneMatchDialog,
+    usePhoneMatches,
+} from '@/components/customers/phone-match';
+import type { PhoneMatch } from '@/components/customers/phone-match';
 import { useTrans } from '@/lib/i18n';
 import { formatPhone } from '@/lib/phone';
 import { cn } from '@/lib/utils';
@@ -265,10 +272,28 @@ export default function CustomerForm({
             ) as never,
         );
 
+    // "Already a customer" (December 29 task): the first phone somebody in the book has, on Add customer only.
+    const isNew = customer === null;
+    const phoneMatch = usePhoneMatches(form.data.phones[0]?.number ?? '', {
+        off: !isNew,
+    });
+    const [asking, setAsking] = useState<PhoneMatch[] | null>(null);
     const submit = (e: FormEvent) => {
         e.preventDefault();
+        if (isNew && phoneMatch.matches.length > 0) {
+            setAsking(phoneMatch.matches);
+            return;
+        }
+        save();
+    };
+    const save = (
+        answer: { customer_id?: number; different_person?: boolean } = {},
+    ) => {
         form.transform((data) => ({
             ...data,
+            ...(isNew
+                ? { different_person: phoneMatch.isDifferent, ...answer }
+                : {}),
             phones: data.phones.filter((p) => p.number.trim() !== ''),
             emails: data.emails.filter((m) => m.email.trim() !== ''),
             // No address typed: the customer is saved without one (it can be added later); an address is never
@@ -280,7 +305,14 @@ export default function CustomerForm({
         if (customer) {
             form.put(update(customer.id).url, { preserveScroll: true });
         } else {
-            form.post(store().url);
+            form.post(store().url, {
+                onError: (failed) => {
+                    if (!(MATCH_ERROR in failed)) return;
+                    form.clearErrors();
+                    void phoneMatch.reload().then(setAsking);
+                },
+                onSuccess: () => setAsking(null),
+            });
         }
     };
 
@@ -342,6 +374,14 @@ export default function CustomerForm({
     return (
         <>
             <Head title={title} />
+            <PhoneMatchDialog
+                open={asking !== null}
+                matches={asking ?? []}
+                onClose={() => setAsking(null)}
+                onUse={(match) => save({ customer_id: match.id })}
+                onDifferent={() => save({ different_person: true })}
+                busy={form.processing}
+            />
             <ScreenHeader
                 title={title}
                 back={customer ? show(customer.id) : index()}
@@ -462,6 +502,16 @@ export default function CustomerForm({
                             <InputError
                                 message={errors[`phones.${i}.contact_name`]}
                             />
+                            {i === 0 && isNew && (
+                                <PhoneMatchCard
+                                    matches={phoneMatch.matches}
+                                    onUse={(match) =>
+                                        save({ customer_id: match.id })
+                                    }
+                                    onDifferent={phoneMatch.setDifferent}
+                                    busy={form.processing}
+                                />
+                            )}
                         </div>
                     ))}
 
@@ -518,7 +568,10 @@ export default function CustomerForm({
                         </div>
                     ))}
 
-                    {duplicateNote}
+                    {(!isNew ||
+                        (phoneMatch.matches.length === 0 &&
+                            !phoneMatch.isDifferent)) &&
+                        duplicateNote}
 
                     <div className="flex flex-wrap gap-x-4">
                         <Button

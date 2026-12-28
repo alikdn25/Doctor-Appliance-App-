@@ -13,6 +13,7 @@ import type {
 } from '@/components/cabinet/types';
 import { ScreenHeader } from '@/components/screen-header';
 import { SwipeTabs } from '@/components/ui/swipe-tabs';
+import { BookJobsSwitch } from '@/components/team/book-jobs-switch';
 import { SwitchRow } from '@/components/ui/switch-row';
 import { useFreshPage } from '@/hooks/use-fresh-page';
 import { useTrans } from '@/lib/i18n';
@@ -27,6 +28,7 @@ type Props = {
         name: string;
         percent: string | null;
         can_edit_jobs: boolean;
+        can_book_jobs: boolean;
     };
     tab: Tab;
     cabinet: Cabinet;
@@ -102,6 +104,12 @@ export default function Technician({
                                         <p className="px-1 text-xs text-muted-foreground">
                                             {t('cabinet.can_edit_jobs_hint')}
                                         </p>
+                                        <div className="mt-3 border-t pt-2">
+                                            <BookJobsSwitch
+                                                membershipId={member.id}
+                                                checked={member.can_book_jobs}
+                                            />
+                                        </div>
                                     </div>
                                     <CabinetOverview
                                         cabinet={cabinet}

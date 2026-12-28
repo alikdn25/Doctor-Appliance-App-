@@ -1,3 +1,23 @@
+# December 29 — Owner's task: booking by a technician, one customer per phone, payment by phone and in parts (done)
+
+1. **Can book jobs** (SPEC §7.35.1): `company_user.can_book_jobs`, `ServiceJobPolicy::book` / `finishBooking`,
+   `TechnicianBooking` (own jobs only, one notice to the Owner), `components/team/book-jobs-switch.tsx`.
+2. **One customer per phone** (§7.35.2): `PhoneMatches`, `PossibleDuplicate`, `components/customers/phone-match.tsx`; asked
+   after the payment in New charge (`PaidCustomer`).
+3. **Previous jobs** (§7.35.3): `PreviousJobs`, `components/jobs/previous-jobs.tsx`; no money for a technician.
+4. **Tap on this phone** (§7.35.4): `SquareReaderPlugin.kt` (`phoneReadiness`, `forgetReaders`, `openNfcSettings`),
+   `lib/card-reader.ts`, `components/payments/phone-tap.tsx`, `pages/android`.
+5. **Payment in parts** (§7.35.5): `PaymentState`, `ChargeCheckout` (request key, amount of the part), `ChargeRecovery`
+   ("Checking payment"), `RetirePaymentLinks`, one `components/payments/take-payment.tsx` for every screen, refund by payment.
+
+- Tests: `tests/Feature/December29/*`, `tests/js/card-reader.test.ts`, `tests/browser/zzzz-december-29.spec.ts` (360 and
+  412 px). The old tests that refused a technician a booking now check the right.
+- Screenshots: `docs/screenshots/december-29/*-{360,412}.png`.
+- Migrations, adding only: `2026_12_29_000100`, `2026_12_29_000200`. No customer is changed or merged.
+- Not checked here: a real tap on a real phone. Needs the new APK, whose signing certificate is registered in the Square
+  Developer Dashboard.
+- Next: deploy with `php artisan migrate`, the new APK on the server, a real payment of $1 in two parts of 50 cents.
+
 # December 23 — Owner's task: phone format and international numbers (done)
 
 1. **One format** (`App\Support\PhoneNumber`, `lib/phone.ts`): `+1 (604) 555-0142` for the USA and Canada,

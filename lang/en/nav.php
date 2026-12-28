@@ -47,6 +47,7 @@ return [
     'my_expenses' => 'My expenses',
     'my_cabinet' => 'My cabinet',
     'technicians' => 'Technicians',
+    'android_app' => 'Android app',
     'shopping_list' => 'Shopping list',
     'today' => 'Today',
     'assistant' => 'Assistant',

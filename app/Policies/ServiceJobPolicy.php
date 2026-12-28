@@ -61,6 +61,25 @@ class ServiceJobPolicy
         return $this->isOffice($user);
     }
 
+    /**
+     * Booking (December 29 task): Quick booking, reading a text or photos, finding the caller, the form and saving. The
+     * office books for anybody; a technician with "Can book jobs" books for themselves only. It gives nothing else.
+     */
+    public function book(User $user): bool
+    {
+        return $this->isOffice($user)
+            || ($user->hasRole(UserRole::Technician) && (bool) $user->membershipFor(currentCompany())?->can_book_jobs);
+    }
+
+    /**
+     * "Finish booking" on a draft: the office, and the technician who saved the draft while they may book.
+     */
+    public function finishBooking(User $user, ServiceJob $job): bool
+    {
+        return $this->managesJob($user, $job)
+            || ($this->inCurrentCompany($job) && (int) $job->created_by === $user->id && $job->isAssigned($user) && $this->book($user));
+    }
+
     public function update(User $user, ServiceJob $job): bool
     {
         return $this->managesJob($user, $job);

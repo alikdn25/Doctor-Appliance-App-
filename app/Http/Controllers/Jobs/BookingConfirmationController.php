@@ -8,6 +8,7 @@ use App\Enums\VisitStatus;
 use App\Http\Controllers\Controller;
 use App\Messaging\BookingConfirmation;
 use App\Models\ServiceJob;
+use App\Support\Jobs\TechnicianBooking;
 use App\Support\Jobs\CrewNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -49,7 +50,7 @@ class BookingConfirmationController extends Controller
     /** "Finish booking" on a draft: Scheduled, and the confirmation goes by itself. */
     public function finish(Request $request, ServiceJob $job, ChangeJobStatus $changeStatus, BookingConfirmation $confirmation): RedirectResponse
     {
-        Gate::authorize('update', $job);
+        Gate::authorize('finishBooking', $job);
 
         if ($job->status !== JobStatus::Draft) {
             return back();
@@ -62,6 +63,8 @@ class BookingConfirmationController extends Controller
 
         $visit = $job->visits()->orderBy('scheduled_start')->first();
         $sent = $confirmation->send($job, $request->user());
+        // A technician finished their own draft: the Owners hear about it now (December 29 task).
+        TechnicianBooking::tellOwners($job->refresh(), $request->user());
 
         if ($visit !== null) {
             JobController::flashBooked($job, $visit, $sent);

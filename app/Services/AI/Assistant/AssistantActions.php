@@ -23,7 +23,7 @@ use App\Services\AI\TaskParser;
 use App\Services\AuditLogger;
 use App\Support\Audit\ActionSource;
 use App\Support\Billing\Money;
-use App\Support\Customers\CustomerFinder;
+use App\Support\Customers\PhoneMatches;
 use App\Support\Jobs\BookingPhotos;
 use App\Support\Jobs\SpokenTime;
 use App\Support\PhoneNumber;
@@ -78,13 +78,13 @@ class AssistantActions
      *
      * @return array{message: string, booking?: array<string, mixed>, task?: array<string, mixed>, redirect?: string}
      */
-    public function confirm(AssistantAction $action, User $user, QuickBookingParser $parser, CustomerFinder $finder, bool $send = true): array
+    public function confirm(AssistantAction $action, User $user, QuickBookingParser $parser, bool $send = true): array
     {
-        return app(ActionSource::class)->as(self::SOURCE, function () use ($action, $user, $parser, $finder, $send) {
+        return app(ActionSource::class)->as(self::SOURCE, function () use ($action, $user, $parser, $send) {
             $result = match ($action->type) {
                 AssistantAction::PAYMENT_REMINDER => $this->sendReminder($action, $user),
                 AssistantAction::RESCHEDULE => $this->reschedule($action, $user),
-                AssistantAction::BOOKING => $this->booking($action, $user, $parser, $finder),
+                AssistantAction::BOOKING => $this->booking($action, $user, $parser),
                 AssistantAction::INVOICE => $this->invoice($action, $user, $send),
                 AssistantAction::TASK => $this->task($action, $user),
             };
@@ -322,11 +322,11 @@ class AssistantActions
     /**
      * @return array{message: string, booking: array<string, mixed>}
      */
-    private function booking(AssistantAction $action, User $user, QuickBookingParser $parser, CustomerFinder $finder): array
+    private function booking(AssistantAction $action, User $user, QuickBookingParser $parser): array
     {
         $photos = array_values((array) ($action->params['photos'] ?? []));
         $fields = $parser->parse((string) $action->params['text'], currentCompany(), $user, $photos);
-        $found = $finder->find($fields['phone'], $fields['first_name'], $fields['last_name'], $fields['address']['line1'] ?? null);
+        $found = PhoneMatches::read($fields, $fields['address']['line1'] ?? null, $user);
 
         return [
             'message' => __('assistant.actions.booking_opened'),
@@ -334,6 +334,8 @@ class AssistantActions
                 'fields' => $fields,
                 'customer' => $found === null ? null : JobController::customerOption($found['customer']),
                 'matched_by' => $found['by'] ?? null,
+                // Not asked about a phone already in the book: a new customer is marked "Possible duplicate".
+                'unasked' => true,
                 // Copies of the chat's photos, attached to the job when the booking is saved.
                 'photos' => QuickBookingController::photoList(BookingPhotos::copy($photos, currentCompany()->id, $user->id)),
             ],

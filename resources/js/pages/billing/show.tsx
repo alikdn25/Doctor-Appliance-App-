@@ -1050,7 +1050,10 @@ export default function BillingShow({
                 >
                     {/* Payments */}
                     {isInvoice && (
-                        <section className="space-y-2">
+                        <section
+                            className="space-y-2"
+                            data-test="payments-list"
+                        >
                             <h2 className="text-base font-medium">
                                 {t('payments.title')}
                             </h2>
@@ -1082,7 +1085,9 @@ export default function BillingShow({
                                                             ? t(
                                                                   'payments.refund',
                                                               )
-                                                            : p.provider
+                                                            : p.provider &&
+                                                                p.method ===
+                                                                    'online'
                                                               ? t(
                                                                     'payments.online',
                                                                     {
@@ -1103,7 +1108,7 @@ export default function BillingShow({
                                                 <div className="text-xs text-muted-foreground">
                                                     {[
                                                         p.received_at
-                                                            ? time.date(
+                                                            ? time.dateTime(
                                                                   p.received_at,
                                                               )
                                                             : null,
@@ -1125,7 +1130,24 @@ export default function BillingShow({
                                                                   `payments.refunds.status.${p.refund_status}`,
                                                               )
                                                             : null,
-                                                        p.reference,
+                                                        // "Visa •••• 4242" says the last four digits already.
+                                                        p.card_last4 &&
+                                                        !p.is_refund
+                                                            ? p.reference?.includes(
+                                                                  p.card_last4,
+                                                              )
+                                                                ? p.reference
+                                                                : [
+                                                                      `•••• ${p.card_last4}`,
+                                                                      p.reference,
+                                                                  ]
+                                                                      .filter(
+                                                                          Boolean,
+                                                                      )
+                                                                      .join(
+                                                                          ' · ',
+                                                                      )
+                                                            : p.reference,
                                                         p.tip_amount !== 0
                                                             ? t(
                                                                   'payments.tip',
@@ -1244,6 +1266,28 @@ export default function BillingShow({
                                         </li>
                                     ))}
                                 </ul>
+                            )}
+                            {(doc.payments ?? []).length > 0 && (
+                                <dl className="space-y-1 px-1 text-sm font-semibold">
+                                    <div className="flex justify-between">
+                                        <dt>{t('charges.split.paid')}</dt>
+                                        <dd
+                                            className="tabular-nums"
+                                            data-test="payments-paid"
+                                        >
+                                            {money(doc.amount_paid ?? 0)}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <dt>{t('charges.split.left')}</dt>
+                                        <dd
+                                            className="tabular-nums"
+                                            data-test="payments-left"
+                                        >
+                                            {money(Math.max(0, balance))}
+                                        </dd>
+                                    </div>
+                                </dl>
                             )}
                         </section>
                     )}
