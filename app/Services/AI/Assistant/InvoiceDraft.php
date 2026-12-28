@@ -10,6 +10,7 @@ use App\Models\CustomerEmail;
 use App\Models\CustomerPhone;
 use App\Models\ServiceJob;
 use App\Models\TaxRate;
+use App\Support\Billing\ChargeLines;
 use App\Support\Billing\DocumentTotals;
 use App\Support\Billing\Money;
 use App\Support\Locale\Currencies;
@@ -57,8 +58,9 @@ class InvoiceDraft
                         'properties' => (object) [
                             'description' => $text,
                             'amount' => ['type' => 'number', 'description' => 'Amount of the line in the currency, e.g. 150 or 89.99.'],
+                            'kind' => ['type' => 'string', 'enum' => ['service', 'part'], 'description' => 'part = a spare part sold to the customer; service = work, a visit, anything else.'],
                         ],
-                        'required' => ['description', 'amount'],
+                        'required' => ['description', 'amount', 'kind'],
                         'additionalProperties' => false,
                     ],
                 ],
@@ -103,7 +105,7 @@ class InvoiceDraft
                 throw new AssistantError('A line has no amount'.($description !== '' ? " (\"{$description}\")" : '').'. Ask the user for the amount; never invent one.');
             }
 
-            $lines[] = ['description' => $description !== '' ? mb_substr($description, 0, 500) : __('assistant.invoice.default_line'), 'amount' => $amount];
+            $lines[] = ['description' => $description !== '' ? mb_substr($description, 0, 500) : __('assistant.invoice.default_line'), 'amount' => $amount, 'kind' => ($line['kind'] ?? '') === LineKind::Part->value ? LineKind::Part->value : LineKind::Service->value];
         }
 
         if ($lines === []) {
@@ -128,10 +130,25 @@ class InvoiceDraft
         $includeTax = (bool) ($input['amounts_include_tax'] ?? false);
         $taxes = self::taxes();
         $pricesIncludeTax = (bool) $company->prices_include_tax;
-        $prices = self::prices(array_column($lines, 'amount'), $taxes, $includeTax, $pricesIncludeTax, $factor);
+        // Each line has the default taxes of its type; a part may be charged more of them than the work.
+        $kindTaxes = ['service' => array_column($taxes, 'tax_rate_id'), 'part' => ChargeLines::kindIds(LineKind::Part)];
+        $lineTaxes = array_map(fn (array $line) => $kindTaxes[$line['kind']], $lines);
+
+        if (count(array_unique(array_map(json_encode(...), $lineTaxes))) > 1) {
+            $mixed = ChargeLines::totals(
+                array_map(fn (array $line, array $ids) => ['amount' => $line['amount'] / $factor, 'tax_rate_ids' => $ids], $lines, $lineTaxes),
+                $includeTax,
+                $company,
+            );
+            $taxes = array_values(array_filter(ChargeLines::taxes(), fn (array $tax) => in_array($tax['tax_rate_id'], $mixed['tax_rate_ids'], true)));
+            $prices = array_column($mixed['lines'], 'unit_price');
+        } else {
+            $taxes = $lineTaxes[0] === $kindTaxes['service'] ? $taxes : array_values(array_filter(ChargeLines::taxes(), fn (array $tax) => in_array($tax['tax_rate_id'], $lineTaxes[0], true)));
+            $prices = self::prices(array_column($lines, 'amount'), $taxes, $includeTax, $pricesIncludeTax, $factor);
+        }
 
         $totals = DocumentTotals::calculate(
-            array_map(fn (int $price) => ['quantity' => 1, 'unit_price' => $price, 'taxable' => true], $prices),
+            array_map(fn (int $price, array $ids) => ['quantity' => 1, 'unit_price' => $price, 'taxable' => $ids !== [], 'tax_rate_ids' => $ids], $prices, $lineTaxes),
             null,
             0,
             $taxes,
@@ -155,11 +172,13 @@ class InvoiceDraft
             ],
             'job_id' => $job?->id,
             'job_number' => $job?->number,
-            'lines' => array_map(fn (array $line, int $price, int $total) => [
+            'lines' => array_map(fn (array $line, int $price, int $total, array $ids) => [
                 'description' => $line['description'],
+                'kind' => $line['kind'],
+                'tax_rate_ids' => $ids,
                 'unit_price' => $price,
                 'total' => $total,
-            ], $lines, $prices, $totals['item_totals']),
+            ], $lines, $prices, $totals['item_totals'], $lineTaxes),
             'tax_rate_ids' => array_values(array_filter(array_column($taxes, 'tax_rate_id'))),
             'taxes' => $totals['taxes'],
             'subtotal' => $totals['subtotal'],

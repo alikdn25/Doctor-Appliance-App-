@@ -55,14 +55,26 @@ class TechnicianPayout extends Model
         return $this->hasMany(BusinessExpense::class)->withTrashed();
     }
 
+    /** @return HasMany<InvoiceItem, $this> */
+    public function invoiceItems(): HasMany
+    {
+        return $this->hasMany(InvoiceItem::class);
+    }
+
+    /** @return HasMany<JobCostItem, $this> */
+    public function costItems(): HasMany
+    {
+        return $this->hasMany(JobCostItem::class)->withTrashed();
+    }
+
     /**
-     * The technician's cash taken off this payout.
+     * The technician's cash settled with this payout: kept for the share, a debt taken off (offset) or paid back.
      *
      * @return HasMany<CashMovement, $this>
      */
-    public function cashOffsets(): HasMany
+    public function cashEntries(): HasMany
     {
-        return $this->hasMany(CashMovement::class)->where('type', CashMovement::OFFSET);
+        return $this->hasMany(CashMovement::class)->whereIn('type', [CashMovement::KEPT, CashMovement::OFFSET]);
     }
 
     /** @return BelongsTo<User, $this> */

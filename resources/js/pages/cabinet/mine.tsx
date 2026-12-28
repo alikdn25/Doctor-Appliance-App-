@@ -11,7 +11,7 @@ import { useTrans } from '@/lib/i18n';
 import { index, needToClose, recordsSeen } from '@/routes/cabinet';
 
 /**
- * My cabinet (technician, view only): the share, the cash in hand and the result, Waiting for customer payment, Need to close, the statistics, My
+ * My cabinet (technician, view only): the two amounts of the settlement, Waiting for customer payment, Need to close, the statistics, My
  * jobs and Payout history. Only the technician's own amounts come from the server.
  */
 export default function MyCabinet({

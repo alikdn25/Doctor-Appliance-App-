@@ -20,6 +20,9 @@ import { InboxHeaderButton } from '@/components/inbox-header-button';
 import { cardButton, JobCard } from '@/components/jobs/job-card';
 import type { JobCardData } from '@/components/jobs/job-card';
 import { JobAddressSheet } from '@/components/jobs/job-address-sheet';
+import type { Paginated } from '@/components/pagination-links';
+import { filterQuery, JobFilters } from '@/components/jobs/job-filters';
+import type { JobFilterState } from '@/components/jobs/job-filters';
 import { JobSearchResults } from '@/components/jobs/job-search-results';
 import { StrictBadge } from '@/components/jobs/job-outcome';
 import { TechnicianPicker } from '@/components/jobs/technician-picker';
@@ -119,12 +122,18 @@ export default function MyJobs({
     noTime = [],
     noDate = [],
     mySettlement = null,
+    jobFilters,
     searchResults = null,
     searchTasks = [],
 }: {
     tab: Tab;
     /** A search (December 8 task): every job of the company on any date, and the matching to-dos. */
-    searchResults?: { data: JobRow[]; total: number } | null;
+    jobFilters: JobFilterState;
+    searchResults?: {
+        data: JobRow[];
+        total: number;
+        links: Paginated<JobRow>['links'];
+    } | null;
     searchTasks?: TaskItem[];
     /** Jobs of the day without a time (first, marked No time). */
     noTime?: UntimedJob[];
@@ -200,7 +209,9 @@ export default function MyJobs({
     };
     const { auth } = usePage().props;
     // The search runs on the server over both tabs; it stays open while switching tabs.
-    const [searchOpen, setSearchOpen] = useState(initialSearch !== '');
+    const [searchOpen, setSearchOpen] = useState(
+        initialSearch !== '' || jobFilters.chips.length > 0,
+    );
     const [search, setSearch] = useState(initialSearch);
     const [busy, setBusy] = useState<number | null>(null);
     const firstRender = useRef(true);
@@ -211,6 +222,7 @@ export default function MyJobs({
             ? { date: next.date }
             : {}),
         ...(term ? { search: term } : {}),
+        ...filterQuery(jobFilters),
     });
 
     useEffect(() => {
@@ -227,6 +239,18 @@ export default function MyJobs({
         }, 350);
         return () => clearTimeout(timer);
     }, [search]);
+
+    const filterBy = (next: Record<string, string>, text = term) =>
+        router.get(
+            mine().url,
+            {
+                tab,
+                ...(tab === 'day' && date !== today ? { date } : {}),
+                ...(text ? { search: text } : {}),
+                ...next,
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
 
     const [status, setStatus] = useState('');
     // "Not assigned" (office, team mode): one tap opens the technician choice.
@@ -529,7 +553,11 @@ export default function MyJobs({
                             aria-label={t('common.search')}
                             aria-expanded={searchOpen}
                             onClick={() => {
-                                if (searchOpen) setSearch('');
+                                if (searchOpen) {
+                                    setSearch('');
+                                    if (jobFilters.chips.length > 0)
+                                        filterBy({}, '');
+                                }
                                 setSearchOpen(!searchOpen);
                             }}
                         >
@@ -547,14 +575,20 @@ export default function MyJobs({
                 )}
 
                 {searchOpen && (
-                    <Input
-                        type="search"
-                        autoFocus
-                        value={search}
-                        placeholder={t('jobs.search')}
-                        aria-label={t('common.search')}
-                        onChange={(e) => setSearch(e.target.value)}
-                    />
+                    <JobFilters
+                        state={jobFilters}
+                        total={searchResults?.total ?? null}
+                        onChange={(next) => filterBy(next)}
+                    >
+                        <Input
+                            type="search"
+                            autoFocus
+                            value={search}
+                            placeholder={t('jobs.search')}
+                            aria-label={t('common.search')}
+                            onChange={(e) => setSearch(e.target.value)}
+                        />
+                    </JobFilters>
                 )}
 
                 {/* A search looks at every job on any date (December 8 task): the day, the tabs and the feed filters
@@ -564,6 +598,8 @@ export default function MyJobs({
                         <JobSearchResults
                             jobs={searchResults.data}
                             total={searchResults.total}
+                            links={searchResults.links}
+                            filtered={jobFilters.chips.length > 0}
                         />
                         {searchTasks.length > 0 && (
                             <div

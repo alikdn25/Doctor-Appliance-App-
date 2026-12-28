@@ -3,7 +3,7 @@ import { Money } from '@/components/cabinet/money-row';
 import { DateText } from '@/components/ui/date-text';
 import { useTrans } from '@/lib/i18n';
 
-/** Past payouts: date, what was transferred and how; open, the share, the cash taken off and the jobs. */
+/** Past payouts: date, what was transferred and how; open, the share, the cash kept or taken off, and the jobs. */
 export function PayoutHistory({ history }: { history: PayoutHistoryRow[] }) {
     const t = useTrans();
 
@@ -52,12 +52,25 @@ export function PayoutHistory({ history }: { history: PayoutHistoryRow[] }) {
                                 value={payout.share}
                                 strong
                             />
-                            {payout.cash && (
-                                <Money
-                                    label={t('cash.payout.history_cash')}
-                                    value={payout.cash}
-                                    strong
-                                />
+                            {(
+                                [
+                                    ['parts', payout.parts],
+                                    ['keeps', payout.kept],
+                                    ['debt', payout.deducted],
+                                    ['returned', payout.returned],
+                                ] as const
+                            ).map(
+                                ([name, value]) =>
+                                    value && (
+                                        <Money
+                                            key={name}
+                                            label={t(
+                                                `cash.payout.history_${name}`,
+                                            )}
+                                            value={value}
+                                            strong
+                                        />
+                                    ),
                             )}
                             <Money
                                 label={t('cash.payout.history_transfer')}

@@ -14,6 +14,7 @@ use App\Models\Membership;
 use App\Models\ServiceJob;
 use App\Models\User;
 use App\Support\Jobs\DispatchConflicts;
+use App\Support\Jobs\JobFilters;
 use App\Support\Jobs\JobPayer;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Jobs\UnscheduledJobs;
@@ -65,6 +66,7 @@ class CalendarController extends Controller
         // The same search as Jobs (owner's task of November 25): any job, every status, with or without a time,
         // deleted ones marked.
         $search = $office ? trim((string) $request->query('search', '')) : '';
+        $jobFilters = new JobFilters($user, $office ? JobFilters::from($request)->values : []);
 
         // Jobs with a day but no time, and with neither (above today until they get a day).
         $noTime = UnscheduledJobs::noTime($user, $from, $to, onlyOwn: ! $office);
@@ -78,7 +80,8 @@ class CalendarController extends Controller
 
         return Inertia::render('calendar/index', [
             'search' => $search,
-            'searchResults' => $search !== '' ? JobController::searchJobs($user, $search) : null,
+            'jobFilters' => $jobFilters->present(),
+            'searchResults' => $search !== '' || $jobFilters->any() ? JobController::searchJobs($user, $search, filters: $jobFilters) : null,
             'view' => $view,
             'date' => $anchor->format('Y-m-d'),
             'today' => $today->format('Y-m-d'),

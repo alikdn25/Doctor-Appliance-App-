@@ -2,6 +2,7 @@
 
 namespace App\Support\Billing;
 
+use App\Enums\LineKind;
 use App\Models\Company;
 use App\Models\TaxRate;
 use App\Support\Locale\Currencies;
@@ -38,7 +39,8 @@ class ChargeLines
     }
 
     /**
-     * Taxes ticked on a new line: the first of the company's taxes.
+     * Taxes ticked on a new line without a type: the first of the company's taxes, one that is charged on labour (a tax
+     * for parts only is never ticked by itself there).
      *
      * @param  list<array{tax_rate_id: int}>|null  $taxes
      * @return list<int>
@@ -46,8 +48,21 @@ class ChargeLines
     public static function defaultIds(?array $taxes = null): array
     {
         $taxes ??= self::taxes();
+        $ids = array_map(intval(...), array_column($taxes, 'tax_rate_id'));
+        $labor = array_values(array_intersect($ids, self::kindIds(LineKind::Service)));
 
-        return $taxes === [] ? [] : [(int) $taxes[0]['tax_rate_id']];
+        return array_slice($labor === [] ? $ids : $labor, 0, 1);
+    }
+
+    /**
+     * The company's default taxes of a new line of this type (a part may be charged more taxes than labour).
+     *
+     * @return list<int>
+     */
+    public static function kindIds(LineKind $kind): array
+    {
+        return TaxRate::query()->where('is_active', true)->where('is_default', true)->orderBy('is_compound')->orderBy('sort_order')->orderBy('name')
+            ->get()->filter(fn (TaxRate $rate) => $rate->appliesTo($kind))->pluck('id')->map(intval(...))->values()->all();
     }
 
     /**

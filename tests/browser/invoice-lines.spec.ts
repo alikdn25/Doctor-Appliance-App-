@@ -28,13 +28,10 @@ test('one "Add item" sheet adds labor, part and material rows whose prices add u
         await line.getByLabel('Description', { exact: true }).fill(name);
         await line.getByLabel('Price', { exact: true }).fill(price);
         // Taxes and warranty wait under More; materials carry no warranty.
-        await expect(line.getByLabel('Warranty', { exact: true })).toHaveCount(
-            0,
-        );
+        const warranty = line.locator('[data-test="line-warranty"]');
+        await expect(warranty).toHaveCount(0);
         await line.getByRole('button', { name: 'More', exact: true }).click();
-        await expect(line.getByLabel('Warranty', { exact: true })).toHaveCount(
-            kind === 'Material' ? 0 : 1,
-        );
+        await expect(warranty).toHaveCount(kind === 'Material' ? 0 : 1);
         await line.getByRole('button', { name: 'Done' }).click();
         await expect(line).toHaveCount(0);
     };
@@ -59,10 +56,11 @@ test('one "Add item" sheet adds labor, part and material rows whose prices add u
     await expect(page.getByLabel('Qty', { exact: true })).toHaveValue('2');
     await page.getByRole('button', { name: 'Done' }).click();
 
-    // One warranty for the whole invoice, from the company's settings.
+    // The warranty of the labour and of the parts for the whole invoice, from the company's settings.
     await expect(page.locator('[data-test="document-warranty"]')).toContainText(
-        'Warranty:',
+        'Labor warranty: ',
     );
+    await expect(page.locator('[data-test="parts-warranty"]')).toBeVisible();
 
     const totals = page.getByLabel('Totals');
     await expect(

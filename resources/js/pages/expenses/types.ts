@@ -33,6 +33,11 @@ export type ExpenseRow = {
     can_update: boolean;
     can_delete: boolean;
     notes?: string | null;
+    /** Who paid, for an expense of a job. */
+    paid_by?: number | null;
+    buyer_unknown?: boolean;
+    /** Paid back to the technician: nothing of it changes. */
+    paid_out?: boolean;
 };
 
 /** A job an expense can be for: "#1005 · Jane Smith". */
@@ -40,4 +45,5 @@ export type ExpenseJob = {
     id: number;
     number: number;
     customer: string | null;
+    technicians?: number[];
 };

@@ -9,6 +9,8 @@ import {
     toMinor,
     useMoney,
 } from '@/components/billing/money';
+import { buyerValue, WhoPaid } from '@/components/billing/who-paid';
+import type { Buyers } from '@/components/billing/who-paid';
 import { FilePicker } from '@/components/file-picker';
 import { FormField } from '@/components/form-field';
 import { ScreenHeader } from '@/components/screen-header';
@@ -58,7 +60,10 @@ export default function BusinessExpenseForm({
     jobs = [],
     jobId = null,
     withTaxes = true,
+    buyers = null,
 }: {
+    /** Who may have paid for an expense of a job. */
+    buyers?: Buyers | null;
     expense: ExpenseRow | null;
     categories: ExpenseCategory[];
     /** The jobs it can be for (the person's recent ones). */
@@ -109,6 +114,17 @@ export default function BusinessExpenseForm({
         notes: expense?.notes ?? '',
         receipt: null,
     });
+    // Who paid is asked once the expense is for a job; undefined = the default of who enters it.
+    const [paidBy, setPaidBy] = useState<number | null | undefined>(undefined);
+    const crew =
+        jobs.find((job) => String(job.id) === form.data.service_job_id)
+            ?.technicians ?? [];
+    const jobBuyers = buyers && {
+        ...buyers,
+        people: buyers.people
+            .map((person) => ({ ...person, on_job: crew.includes(person.id) }))
+            .sort((a, b) => Number(b.on_job) - Number(a.on_job)),
+    };
     // "Read receipt" (owner's task of November 18): the photo goes to the AI, the form is filled and highlighted, the
     // photo becomes the receipt; nothing is saved until Save.
     const [scanning, setScanning] = useState(false);
@@ -238,9 +254,14 @@ export default function BusinessExpenseForm({
 
     function submit(event: FormEvent) {
         event.preventDefault();
+        const paid =
+            paidBy !== undefined && form.data.service_job_id !== ''
+                ? { paid_by: buyerValue(paidBy) }
+                : {};
         form.transform((data) =>
             withTaxes
                 ? {
+                      ...paid,
                       ...data,
                       tax_amounts: data.use_named_taxes ? amounts : {},
                       tax_amount: data.use_named_taxes
@@ -248,6 +269,7 @@ export default function BusinessExpenseForm({
                           : data.tax_amount,
                   }
                 : {
+                      ...paid,
                       ...data,
                       use_named_taxes: false,
                       tax_rate_ids: [],
@@ -507,6 +529,29 @@ export default function BusinessExpenseForm({
                                 ))}
                             </NativeSelect>
                         </FormField>
+                        {form.data.service_job_id !== '' && (
+                            <div className="sm:col-span-2">
+                                <WhoPaid
+                                    id="paid_by"
+                                    buyers={jobBuyers}
+                                    value={
+                                        paidBy !== undefined
+                                            ? paidBy
+                                            : expense?.service_job_id
+                                              ? (expense.paid_by ?? null)
+                                              : (buyers?.default ?? null)
+                                    }
+                                    ask={
+                                        paidBy === undefined &&
+                                        expense?.buyer_unknown === true
+                                    }
+                                    onChange={setPaidBy}
+                                />
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    {t('expenses.buyer.hint')}
+                                </p>
+                            </div>
+                        )}
                         <FormField
                             id="amount"
                             label={`${t(withTaxes ? 'expenses.fields.price' : 'expenses.fields.amount_paid')} (${currency})`}

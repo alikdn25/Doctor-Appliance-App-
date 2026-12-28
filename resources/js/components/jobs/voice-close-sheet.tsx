@@ -16,6 +16,8 @@ import {
     normalizeNumber,
     useMoney,
 } from '@/components/billing/money';
+import { buyerValue, WhoPaid } from '@/components/billing/who-paid';
+import type { Buyers } from '@/components/billing/who-paid';
 import { TaxIncludedSwitch } from '@/components/billing/tax-included-switch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,12 +47,16 @@ type InvoiceLine = {
     amount: number | string;
     kind: 'service' | 'part';
     tax_rate_ids: number[];
+    /** Ticked by hand: another type keeps them. */
+    taxes_own?: boolean;
     check?: boolean;
 };
 
 type ExpenseLine = {
     description: string;
     amount: number | string;
+    /** Who paid; undefined until chosen = the default of who closes the job. */
+    paid_by?: number | null;
     check?: boolean;
 };
 
@@ -134,6 +140,11 @@ export function VoiceCloseSheet({
     const [draft, setDraft] = useState<Draft | null>(null);
     const [totals, setTotals] = useState<Money | null>(null);
     const [taxes, setTaxes] = useState<Tax[]>([]);
+    // The taxes ticked on a new line of each type, and who may have paid for an expense.
+    const [kindTaxes, setKindTaxes] = useState<
+        Record<InvoiceLine['kind'], number[]>
+    >({ service: [], part: [] });
+    const [buyers, setBuyers] = useState<Buyers | null>(null);
     const [cash, setCash] = useState(emptyCash);
     const money = useMoney(totals?.currency);
     const decimals = currencyDecimals(totals?.currency ?? 'USD');
@@ -159,6 +170,8 @@ export function VoiceCloseSheet({
                 draft?: Draft;
                 money?: Money;
                 taxes?: Tax[];
+                kind_taxes?: Record<InvoiceLine['kind'], number[]>;
+                buyers?: Buyers;
                 message?: string;
             };
             if (!response.ok || !body.draft || !body.money) {
@@ -167,6 +180,8 @@ export function VoiceCloseSheet({
                 return;
             }
             setTaxes(body.taxes ?? []);
+            setKindTaxes(body.kind_taxes ?? { service: [], part: [] });
+            setBuyers(body.buyers ?? null);
             setDraft({ ...body.draft, expenses: body.draft.expenses ?? [] });
             setTotals(body.money);
         } catch {
@@ -233,7 +248,7 @@ export function VoiceCloseSheet({
                         description: line.description,
                         amount: line.amount,
                         kind: 'part',
-                        tax_rate_ids: taxes.slice(0, 1).map((x) => x.id),
+                        tax_rate_ids: kindTaxes.part,
                     },
                 ],
             },
@@ -273,6 +288,9 @@ export function VoiceCloseSheet({
                     .map((line) => ({
                         description: line.description.trim(),
                         amount: amountOf(line.amount),
+                        ...(line.paid_by !== undefined
+                            ? { paid_by: buyerValue(line.paid_by) }
+                            : {}),
                     })),
                 ...(draft.payment === 'cash'
                     ? {
@@ -435,12 +453,21 @@ export function VoiceCloseSheet({
                                             aria-label={t(
                                                 'automation.voice_close.kind',
                                             )}
-                                            onChange={(e) =>
+                                            onChange={(e) => {
+                                                const kind = e.target
+                                                    .value as InvoiceLine['kind'];
                                                 setLine(i, {
-                                                    kind: e.target
-                                                        .value as InvoiceLine['kind'],
-                                                })
-                                            }
+                                                    kind,
+                                                    ...(line.taxes_own
+                                                        ? {}
+                                                        : {
+                                                              tax_rate_ids:
+                                                                  kindTaxes[
+                                                                      kind
+                                                                  ],
+                                                          }),
+                                                });
+                                            }}
                                             className="h-11 w-auto"
                                         >
                                             <option value="service">
@@ -468,6 +495,7 @@ export function VoiceCloseSheet({
                                                     aria-checked={on}
                                                     onClick={() =>
                                                         setLine(i, {
+                                                            taxes_own: true,
                                                             tax_rate_ids: on
                                                                 ? line.tax_rate_ids.filter(
                                                                       (x) =>
@@ -558,9 +586,7 @@ export function VoiceCloseSheet({
                                                 description: '',
                                                 amount: '',
                                                 kind: 'service',
-                                                tax_rate_ids: taxes
-                                                    .slice(0, 1)
-                                                    .map((x) => x.id),
+                                                tax_rate_ids: kindTaxes.service,
                                             },
                                         ],
                                     })
@@ -709,6 +735,19 @@ export function VoiceCloseSheet({
                                             <Trash2 />
                                         </Button>
                                     </span>
+                                    <WhoPaid
+                                        id={`voice-expense-paid-by-${i}`}
+                                        buyers={buyers}
+                                        value={
+                                            line.paid_by === undefined
+                                                ? (buyers?.default ?? null)
+                                                : line.paid_by
+                                        }
+                                        onChange={(paid_by) =>
+                                            setExpense(i, { paid_by })
+                                        }
+                                        className="w-full"
+                                    />
                                 </div>
                             ))}
                             <Button

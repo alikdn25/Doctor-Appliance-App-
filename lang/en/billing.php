@@ -121,13 +121,15 @@ return [
     'no_warranty' => 'No warranty',
     'warranty' => 'Warranty',
     'warranty_unit' => 'Warranty unit',
+    'warranty_months' => ':count months',
+    'warranty_custom' => 'Custom',
     'warranty_line' => 'Warranty: :length',
     'warranty_until' => 'Warranty: :length (until :date)',
     'warranty_terms' => 'Warranty terms',
     'document_warranty' => [
-        'summary' => 'Warranty: :kind :labor · Parts :parts',
-        'parts' => 'Parts',
-        'hint' => 'Applies to every :kind and part line. Materials carry no warranty; one line can have its own under More.',
+        'labor' => 'Labor warranty: :length',
+        'parts' => 'Parts warranty',
+        'hint' => 'For every line of the document. Materials carry no warranty; one line can have its own under More.',
     ],
     'line' => [
         'customer_price' => 'Price you quote to the customer',

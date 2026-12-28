@@ -92,12 +92,15 @@ import type {
 import { ReviewPromptDialog } from '@/components/billing/review-prompt';
 import { WarrantyNotice } from '@/components/messaging/warranty-notice';
 import { HandoffSheet } from '@/components/jobs/handoff-sheet';
+import { emptyAddress } from '@/components/customers/address-entry';
 import { JobEditSheet } from '@/components/jobs/job-edit-sheet';
 import type { JobEditCustomer } from '@/components/jobs/job-edit-sheet';
 import { JobApplianceDialog } from '@/components/jobs/job-appliance-dialog';
 import { JobCostsSection } from '@/components/jobs/job-costs';
 import { JobMyExpensesSection } from '@/components/jobs/job-my-expenses';
 import type { JobMyExpenses } from '@/components/jobs/job-my-expenses';
+import { JobSettlementCard } from '@/components/jobs/job-purchases';
+import type { JobSettlementData } from '@/components/jobs/job-purchases';
 import { JobStatsCard } from '@/components/jobs/job-stats-card';
 import type { JobStats } from '@/components/jobs/job-stats-card';
 import type { JobCosts } from '@/components/jobs/job-costs';
@@ -282,6 +285,9 @@ type Props = {
         reopen?: boolean;
         viewCustomer: boolean;
         updateCustomer: boolean;
+        /** Corrects the job's texts, contacts, address and time. */
+        correct: boolean;
+        renameCustomer: boolean;
         assign: boolean;
     };
     otherAddresses: { id: number; full_address: string }[];
@@ -293,6 +299,8 @@ type Props = {
     openWarranty: boolean;
     costs: JobCosts | null;
     myExpenses: JobMyExpenses | null;
+    /** The Owner: invoice, parts, profit and who gets what. */
+    settlement?: JobSettlementData | null;
     assignableUsers: Assignable[];
     otherAppliances: ApplianceItem[];
     applianceTypes: Option[];
@@ -404,6 +412,12 @@ function WorkDone({ jobId, notes }: { jobId: number; notes: string | null }) {
  * The problem, in plain view under the customer and address (December 16 task). A tap opens the edit sheet with the
  * cursor in the problem field; an empty problem shows "+ Add problem".
  */
+/** Brand, model or serial still to be read on site: filled in by anyone on the job. */
+const missesPlate = (appliances: ApplianceItem[]) =>
+    appliances.some(
+        (a) => !a.manufacturer || !a.model_number || !a.serial_number,
+    );
+
 function ProblemCard({
     problem,
     onEdit,
@@ -623,6 +637,7 @@ export default function JobShow({
     openWarranty,
     costs,
     myExpenses,
+    settlement = null,
     otherAddresses,
     possibleWarranty,
     reviewPrompt = null,
@@ -687,6 +702,14 @@ export default function JobShow({
             .find((v) =>
                 ['scheduled', 'on_the_way', 'in_progress'].includes(v.status),
             ) ?? null;
+    // A closed job: the time of its last visit can be corrected.
+    const shownVisit =
+        current ??
+        (job.closed_at || job.completed_at
+            ? ([...job.visits]
+                  .reverse()
+                  .find((v) => v.status === 'completed') ?? null)
+            : null);
     const elapsed = useElapsedMinutes(
         myVisit?.status === 'in_progress' ? myVisit.started_at : null,
     );
@@ -697,7 +720,13 @@ export default function JobShow({
     const [pickerOpen, setPickerOpen] = useState(false);
     const [tab, setTab] = useState<
         'job' | 'notes' | 'messages' | 'files' | 'history'
-    >('job');
+    >(() =>
+        // "Job corrected" (the Owner's notice) opens the history.
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('tab') === 'history'
+            ? 'history'
+            : 'job',
+    );
     const [addressOpen, setAddressOpen] = useState(false);
     const [pasteOpen, setPasteOpen] = useState(false);
     // Booked with missing data: Add address and Paste from message (fills only the empty fields).
@@ -707,7 +736,7 @@ export default function JobShow({
     const voiceEdit =
         typeof window !== 'undefined' &&
         new URLSearchParams(window.location.search).get('voice_edit') === '1';
-    const [editOpen, setEditOpen] = useState(voiceEdit && can.update);
+    const [editOpen, setEditOpen] = useState(voiceEdit && can.correct);
     // The Problem card opens the edit sheet with the cursor in the problem field.
     const [editFocus, setEditFocus] = useState<'problem' | null>(null);
     const [voiceCloseOpen, setVoiceCloseOpen] = useState(false);
@@ -1139,7 +1168,14 @@ export default function JobShow({
             {myExpenses && (
                 <JobMyExpensesSection jobId={job.id} expenses={myExpenses} />
             )}
-            {costs && <JobCostsSection jobId={job.id} costs={costs} />}
+            {settlement && <JobSettlementCard settlement={settlement} />}
+            {costs && (
+                <JobCostsSection
+                    jobId={job.id}
+                    costs={costs}
+                    buyers={myExpenses?.buyers}
+                />
+            )}
         </Section>
     );
 
@@ -1411,7 +1447,7 @@ export default function JobShow({
                                 </span>
                             )}
                             {hasAddress ? (
-                                can.work ? (
+                                can.correct ? (
                                     <button
                                         type="button"
                                         className="flex items-start gap-1.5 text-left text-sm leading-relaxed text-muted-foreground underline-offset-4 hover:underline"
@@ -1442,7 +1478,7 @@ export default function JobShow({
                             )}
                         </div>
                         {/* Pencil: name, address, date, window and technician in one sheet. */}
-                        {can.update && (
+                        {can.correct && (
                             <Button
                                 variant="ghost"
                                 size="icon"
@@ -1813,13 +1849,13 @@ export default function JobShow({
                     problem={job.description}
                     appliances={job.appliances}
                     onEditAppliance={
-                        can.work
+                        can.work && (can.correct || missesPlate(job.appliances))
                             ? (appliance) =>
                                   setApplianceDialog({ open: true, appliance })
                             : null
                     }
                     onEdit={
-                        can.update
+                        can.correct
                             ? () => {
                                   setEditFocus('problem');
                                   setEditOpen(true);
@@ -1869,7 +1905,7 @@ export default function JobShow({
                 <Instructions
                     jobId={job.id}
                     notes={job.notes}
-                    canEdit={can.update}
+                    canEdit={can.correct}
                 />
 
                 {/* Job / Notes / Files / History: a tap or a swipe left and right. */}
@@ -2037,6 +2073,12 @@ export default function JobShow({
                                                                             />
                                                                         )}
                                                                     {can.work &&
+                                                                        (can.correct ||
+                                                                            missesPlate(
+                                                                                [
+                                                                                    a,
+                                                                                ],
+                                                                            )) &&
                                                                         !a.removed && (
                                                                             <IconButton
                                                                                 variant="plain"
@@ -2302,12 +2344,12 @@ export default function JobShow({
                                             </dl>
                                         </Section>
 
-                                        {auth.can?.viewChangeLog && (
-                                            <RecordHistory
-                                                type="job"
-                                                id={job.id}
-                                            />
-                                        )}
+                                        {/* Everyone who opens the job reads its history (December 28 task). */}
+                                        <RecordHistory
+                                            type="job"
+                                            id={job.id}
+                                            startOpen={tab === 'history'}
+                                        />
                                     </div>
                                 ),
                             },
@@ -2477,7 +2519,7 @@ export default function JobShow({
                     startWith={job.bill_to.missing ? 'landlord' : undefined}
                 />
             )}
-            {can.update && (
+            {can.correct && (
                 <JobEditSheet
                     open={editOpen}
                     onOpenChange={(open) => {
@@ -2486,16 +2528,25 @@ export default function JobShow({
                     }}
                     jobId={job.id}
                     customer={job.customer}
-                    canRename={can.updateCustomer}
+                    canRename={can.renameCustomer}
                     propertyId={property.id}
                     currentAddress={hasAddress ? property.full_address : ''}
+                    site={{
+                        ...emptyAddress(property.country ?? ''),
+                        line1: property.line1 ?? '',
+                        unit: property.unit ?? '',
+                        city: property.city ?? '',
+                        region: property.region ?? '',
+                        postal_code: property.postal_code ?? '',
+                        gate_code: property.gate_code ?? '',
+                    }}
                     otherAddresses={otherAddresses}
                     when={
-                        current
+                        shownVisit
                             ? {
-                                  date: current.date,
-                                  start_time: current.start_time,
-                                  end_time: current.end_time,
+                                  date: shownVisit.date,
+                                  start_time: shownVisit.start_time,
+                                  end_time: shownVisit.end_time,
                               }
                             : null
                     }
@@ -2508,6 +2559,7 @@ export default function JobShow({
                     canNotify={!draft}
                     contact={{
                         phone: phone ?? '',
+                        phones: job.customer.phones.slice(1),
                         email: job.customer.email ?? '',
                         description: job.description ?? '',
                         notes: job.notes ?? '',
@@ -2528,7 +2580,9 @@ export default function JobShow({
                         access_notes: property.access_notes,
                     }}
                     removableVisitId={
-                        current?.status === 'scheduled' ? current.id : null
+                        can.update && current?.status === 'scheduled'
+                            ? current.id
+                            : null
                     }
                 />
             )}

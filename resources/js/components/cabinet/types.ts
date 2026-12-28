@@ -33,10 +33,14 @@ export type CabinetStats = {
 export type PayoutHistoryRow = {
     id: number;
     paid_on: string;
-    /** The share, bonuses and money back of the payout. */
+    /** The shares and bonuses of the payout. */
     share: string;
-    /** Taken off for the cash the technician had; null when nothing was. */
-    cash: string | null;
+    /** Money back for parts; null when there was none. */
+    parts: string | null;
+    /** Kept out of the cash, a cash debt taken off, cash paid back; null when there was none. */
+    kept: string | null;
+    deducted: string | null;
+    returned: string | null;
     /** Transferred. */
     amount: string;
     method_label: string;
@@ -49,24 +53,40 @@ export type PayoutHistoryRow = {
     }[];
 };
 
-/** Who owes whom: the one result of every screen. */
+/** The two amounts of every screen, never taken off one another. */
 export type SettlementResult = {
-    state: 'to_technician' | 'to_company' | 'settled';
-    amount: string;
+    /** The company sends it to the technician. */
+    electronic: string;
+    /** The technician hands it over in cash. */
+    owes: string;
+};
+
+export type SettlementLine = {
+    date: string | null;
+    customer: string | null;
+    number: number | null;
+    url: string | null;
+    collected: string;
+    /** Handed over or settled before; null when nothing was. */
+    settled: string | null;
+    keeps: string;
+    owes: string;
+    returned: string | null;
+    electronic: string;
 };
 
 export type Settlement = SettlementResult & {
     share: string;
-    cash: string;
-    cash_minor: number;
-    cash_input: string;
-    lines: {
-        date: string;
-        customer: string | null;
-        number: number | null;
-        url: string | null;
-        amount: string;
-    }[];
+    /** Money back for the parts the technician bought. */
+    parts: string;
+    collected: string;
+    keeps: string;
+    settled: string | null;
+    returned: string | null;
+    owes_minor: number;
+    owes_input: string;
+    has_cash: boolean;
+    lines: SettlementLine[];
 };
 
 export type HandedOver = {
@@ -118,10 +138,22 @@ export type OwnerJob = CabinetJob & {
     missing: boolean;
     over: string | null;
     review: ReviewReceived | null;
-    payable: boolean;
+};
+
+/** A job of the Payouts tab: what is ready now, in minor units. */
+export type Payable = {
+    /** The job; 0: cash without a job. */
+    key: number;
+    number: number | null;
+    customer: string | null;
+    ready_on: string | null;
     due: number;
+    /** Money back for parts, a part of `due`. */
+    parts: number;
+    keeps: number;
+    returned: number;
+    electronic: number;
     share_due: string | null;
     bonus_due: string | null;
     reimbursement_due: string | null;
-    ready_on: string | null;
 };

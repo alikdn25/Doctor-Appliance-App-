@@ -327,7 +327,9 @@ test('Jobs: open jobs without tabs, All jobs and Deleted from "⋯" with ✕ bac
     const chip = page.getByRole('button', { name: /^Scheduled \d+$/ });
     await chip.click();
     await expect(page).toHaveURL(/status=scheduled/);
-    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await page
+        .getByRole('button', { name: 'More filters', exact: true })
+        .click();
     await expect(page.getByRole('combobox').first()).toBeVisible();
     await page.screenshot({ path: info.outputPath('jobs-list.png') });
 

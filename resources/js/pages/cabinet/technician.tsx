@@ -1,25 +1,37 @@
-import { Head } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { OwnerJobs } from '@/components/cabinet/owner-jobs';
 import { OwnerPayouts } from '@/components/cabinet/owner-payouts';
 import { CabinetOverview } from '@/components/cabinet/overview';
 import { SettlementCard } from '@/components/cabinet/settlement-card';
 import { SharePercent } from '@/components/cabinet/share-percent';
-import type { Cabinet, HandedOver, OwnerJob } from '@/components/cabinet/types';
+import type {
+    Cabinet,
+    HandedOver,
+    OwnerJob,
+    Payable,
+} from '@/components/cabinet/types';
 import { ScreenHeader } from '@/components/screen-header';
 import { SwipeTabs } from '@/components/ui/swipe-tabs';
+import { SwitchRow } from '@/components/ui/switch-row';
 import { useFreshPage } from '@/hooks/use-fresh-page';
 import { useTrans } from '@/lib/i18n';
-import { index, needToClose } from '@/routes/technicians';
+import { editJobs, index, needToClose } from '@/routes/technicians';
 import type { Option } from '@/types';
 
 type Tab = 'overview' | 'jobs' | 'payouts';
 
 type Props = {
-    member: { id: number; name: string; percent: string | null };
+    member: {
+        id: number;
+        name: string;
+        percent: string | null;
+        can_edit_jobs: boolean;
+    };
     tab: Tab;
     cabinet: Cabinet;
     jobs: OwnerJob[];
+    payables: Payable[];
     handedOver: HandedOver[];
     methods: Option[];
     today: string;
@@ -31,6 +43,7 @@ export default function Technician({
     tab: initialTab,
     cabinet,
     jobs,
+    payables,
     handedOver,
     methods,
     today,
@@ -70,6 +83,26 @@ export default function Technician({
                                 <div className="space-y-4">
                                     {settlement}
                                     {share}
+                                    <div className="da-card p-3">
+                                        <SwitchRow
+                                            checked={member.can_edit_jobs}
+                                            onChange={(can_edit_jobs) =>
+                                                router.put(
+                                                    editJobs(member.id).url,
+                                                    { can_edit_jobs },
+                                                    {
+                                                        preserveScroll: true,
+                                                        preserveState: true,
+                                                    },
+                                                )
+                                            }
+                                            label={t('cabinet.can_edit_jobs')}
+                                            testId="can-edit-jobs"
+                                        />
+                                        <p className="px-1 text-xs text-muted-foreground">
+                                            {t('cabinet.can_edit_jobs_hint')}
+                                        </p>
+                                    </div>
                                     <CabinetOverview
                                         cabinet={cabinet}
                                         needToCloseUrl={
@@ -100,10 +133,14 @@ export default function Technician({
                                 <div className="space-y-4">
                                     {settlement}
                                     <OwnerPayouts
-                                        cash={cabinet.settlement.cash_minor}
-                                        jobs={jobs}
+                                        payables={payables}
+                                        missing={
+                                            jobs.filter((job) => job.missing)
+                                                .length
+                                        }
+                                        owes={cabinet.settlement.owes_minor}
                                         history={cabinet.history}
-                                        memberId={member.id}
+                                        member={member}
                                         methods={methods}
                                         today={today}
                                         onSetShares={() => choose('jobs')}

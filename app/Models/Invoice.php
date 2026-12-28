@@ -171,8 +171,8 @@ class Invoice extends Model
     }
 
     /**
-     * "Lock until paid": until it is paid in full the customer sees the brand, number, date, a short description, the
-     * amount due and Pay — no lines, report, photos or PDF; the email carries only the payment link.
+     * "Lock until paid": until it is paid in full the customer sees the lines, prices, warranty and Pay, but no report,
+     * photos, part numbers or PDF (DocumentPrint::locked); nothing is attached to the email.
      */
     public function lockedForCustomer(): bool
     {

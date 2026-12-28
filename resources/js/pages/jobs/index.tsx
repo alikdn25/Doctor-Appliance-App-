@@ -24,6 +24,8 @@ import { FilterChips } from '@/components/ui/filter-chips';
 import type { FilterChip } from '@/components/ui/filter-chips';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { filterQuery, JobFilters } from '@/components/jobs/job-filters';
+import type { JobFilterState } from '@/components/jobs/job-filters';
 import { JobSearchResults } from '@/components/jobs/job-search-results';
 import { SearchField } from '@/components/ui/search-field';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -96,6 +98,7 @@ export default function JobsIndex({
     canViewAll,
     canViewTrash,
     deletedCount = 0,
+    jobFilters,
 }: {
     tab: Tab;
     sort?: string;
@@ -114,6 +117,7 @@ export default function JobsIndex({
     canViewAll: boolean;
     canViewTrash: boolean;
     deletedCount?: number;
+    jobFilters: JobFilterState;
 }) {
     const t = useTrans();
     const time = useCompanyTime();
@@ -144,7 +148,13 @@ export default function JobsIndex({
         ]),
     ) as Record<string, string>;
     const apply = (next: Record<string, string>) =>
-        go({ ...current, ...(sort ? { sort, dir } : {}), ...next });
+        go({
+            ...current,
+            ...filterQuery(jobFilters),
+            ...(sort ? { sort, dir } : {}),
+            ...next,
+        });
+    const searching = filters.search !== '' || jobFilters.chips.length > 0;
 
     // All jobs and Deleted are modes opened from "⋯"; ✕ on the mode line goes back to the open jobs.
     const openMode = (mode: Tab) =>
@@ -235,7 +245,7 @@ export default function JobsIndex({
                             <button
                                 type="button"
                                 className={headerButtonClass}
-                                aria-label={t('jobs.filters')}
+                                aria-label={t('jobs.more_filters')}
                                 aria-expanded={filtersOpen}
                                 onClick={() => setFiltersOpen(!filtersOpen)}
                             >
@@ -291,11 +301,23 @@ export default function JobsIndex({
                 )}
 
                 {tab !== 'deleted' && (
-                    <SearchField
-                        value={filters.search}
-                        placeholder={t('jobs.search')}
-                        onSearch={(search) => apply({ search })}
-                    />
+                    <JobFilters
+                        state={jobFilters}
+                        total={searching ? (jobs?.total ?? 0) : null}
+                        onChange={(next) =>
+                            go({
+                                ...current,
+                                ...(sort ? { sort, dir } : {}),
+                                ...next,
+                            })
+                        }
+                    >
+                        <SearchField
+                            value={filters.search}
+                            placeholder={t('jobs.search')}
+                            onSearch={(search) => apply({ search })}
+                        />
+                    </JobFilters>
                 )}
 
                 {chips.length > 0 && (
@@ -486,11 +508,13 @@ export default function JobsIndex({
                             </ul>
                         )}
                     </>
-                ) : jobs && filters.search ? (
-                    <>
-                        <JobSearchResults jobs={jobs.data} total={jobs.total} />
-                        <PaginationLinks links={jobs.links} />
-                    </>
+                ) : jobs && searching ? (
+                    <JobSearchResults
+                        jobs={jobs.data}
+                        total={jobs.total}
+                        links={jobs.links}
+                        filtered={jobFilters.chips.length > 0}
+                    />
                 ) : (
                     jobs && (
                         <>

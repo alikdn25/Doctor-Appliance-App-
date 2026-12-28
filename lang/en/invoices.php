@@ -129,5 +129,5 @@ return [
     ],
 
     'lock_until_paid' => 'Lock until paid',
-    'lock_until_paid_hint' => 'Until it is paid, the customer sees only the amount due and Pay: no lines, report, photos or PDF.',
+    'lock_until_paid_hint' => 'Until it is paid, the customer sees the lines and prices, but not the report, photos, part numbers or PDF.',
 ];

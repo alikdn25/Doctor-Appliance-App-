@@ -9,6 +9,7 @@ use App\Models\ServiceJob;
 use App\Models\TaxRate;
 use App\Support\Billing\MoneyInput;
 use App\Support\Locale\Currencies;
+use App\Support\Payouts\PartBuyers;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -68,6 +69,7 @@ class BusinessExpenseRequest extends FormRequest
                 ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $keptTaxes))],
             'tax_amounts' => ['array'],
             'tax_amounts.*' => ['nullable', 'numeric', DocumentRequest::moneyRule($currency)],
+            'paid_by' => ['nullable'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'receipt' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,heic,pdf', 'max:15360'],
         ];
@@ -75,11 +77,19 @@ class BusinessExpenseRequest extends FormRequest
 
     public function expenseData(): array
     {
-        $data = $this->safe()->except(['receipt', 'new_category', 'use_named_taxes', 'tax_rate_ids', 'tax_amounts']);
+        $data = $this->safe()->except(['receipt', 'new_category', 'use_named_taxes', 'tax_rate_ids', 'tax_amounts', 'paid_by']);
         $expense = $this->route('expense');
         $currency = $expense instanceof BusinessExpense ? $expense->currency : currentCompany()->currency;
 
         $data['service_job_id'] = isset($data['service_job_id']) ? (int) $data['service_job_id'] : null;
+        // "Who paid" of an expense for a job; without a job there is nobody to pay back.
+        if ($data['service_job_id'] === null) {
+            $data['paid_by_user_id'] = null;
+        } elseif ($this->has('paid_by')) {
+            $data['paid_by_user_id'] = PartBuyers::resolve($this->user(), $this->input('paid_by'));
+        } elseif (! $expense instanceof BusinessExpense || $expense->service_job_id === null) {
+            $data['paid_by_user_id'] = PartBuyers::default($this->user());
+        }
         $data['amount'] = Currencies::toMinor(filled($data['amount'] ?? null) ? (string) $data['amount'] : '0', $currency);
         $data['description'] = filled($data['description'] ?? null) ? $data['description'] : __('common.untitled');
         $data['spent_on'] = $data['spent_on'] ?? ($expense instanceof BusinessExpense

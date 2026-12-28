@@ -123,9 +123,11 @@
                                 </td>
                             </tr>
                         </table>
+                        @if ($pdfUrl)
                         <p style="margin:14px 0 0;">
                             <a href="{{ $pdfUrl }}" style="font-size:14px;font-weight:bold;color:{{ $color }};text-decoration:underline;">{{ __('documents.receipt.pdf') }}</a>
                         </p>
+                        @endif
                     </td>
                 </tr>
 

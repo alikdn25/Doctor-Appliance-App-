@@ -1,5 +1,13 @@
 import { router, usePage } from '@inertiajs/react';
-import { Check, Package, Sparkles, Trash2, X } from 'lucide-react';
+import {
+    Check,
+    Package,
+    Pencil,
+    Plus,
+    Sparkles,
+    Trash2,
+    X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
@@ -59,9 +67,13 @@ type Form = {
     last_name: string;
     company_name: string;
     phone: string;
+    /** The customer's other phones, and those added here. */
+    phones: { id: number | null; number: string }[];
     email: string;
     description: string;
     notes: string;
+    unit: string;
+    gate_code: string;
     /** The customer's address the job is at, or "new". */
     address: string;
     date: string;
@@ -93,6 +105,7 @@ export function JobEditSheet({
     canRename,
     propertyId,
     currentAddress,
+    site,
     otherAddresses,
     when,
     today,
@@ -115,6 +128,8 @@ export function JobEditSheet({
     propertyId: number;
     /** "" when the job has no address yet. */
     currentAddress: string;
+    /** The fields of that address, to correct it in place. */
+    site: AddressData;
     otherAddresses: { id: number; full_address: string }[];
     /** The booked time now; null when nothing is booked. */
     when: { date: string; start_time: string; end_time: string } | null;
@@ -130,6 +145,8 @@ export function JobEditSheet({
     /** Phone, email, problem and notes, also changed by Quick edit. */
     contact: {
         phone: string;
+        /** The customer's other phones. */
+        phones: { id: number; number: string }[];
         email: string;
         description: string;
         notes: string;
@@ -154,9 +171,15 @@ export function JobEditSheet({
         last_name: customer.last_name ?? '',
         company_name: customer.company_name ?? '',
         phone: formatPhone(contact.phone, country),
+        phones: contact.phones.map((p) => ({
+            id: p.id,
+            number: formatPhone(p.number, country),
+        })),
         email: contact.email,
         description: contact.description,
         notes: contact.notes,
+        unit: site.unit,
+        gate_code: site.gate_code ?? '',
         address: currentAddress ? String(propertyId) : 'new',
         date: when?.date ?? '',
         start_time: when?.start_time ?? '',
@@ -166,6 +189,8 @@ export function JobEditSheet({
     });
     const [form, setForm] = useState<Form>(initial);
     const [address, setAddress] = useState<AddressData>(emptyAddress(country));
+    // "Correct this address": the fields of the address the job is at; null = not opened.
+    const [fixed, setFixed] = useState<AddressData | null>(null);
     const [occupant, setOccupant] = useState<TenantValue>(() =>
         tenantOf(tenant, country),
     );
@@ -212,6 +237,7 @@ export function JobEditSheet({
         if (open) {
             setForm(initial());
             setAddress(emptyAddress(country));
+            setFixed(null);
             setOccupant(tenantOf(tenant, country));
             setOccupantChanged(false);
             setRole(payer?.role ?? 'owner');
@@ -243,6 +269,7 @@ export function JobEditSheet({
     }, [open]);
 
     const newAddress = form.address === 'new';
+    const onSite = !newAddress && form.address === String(propertyId);
 
     // Quick edit: the AI returns only the fields named in the text; they are filled in and highlighted. Nothing is
     // saved until Save.
@@ -389,6 +416,14 @@ export function JobEditSheet({
             if (form.phone !== formatPhone(contact.phone, country)) {
                 data.phone = form.phone;
             }
+            const phones = form.phones.filter((p) => {
+                const before = contact.phones.find((x) => x.id === p.id);
+
+                return before
+                    ? formatPhone(before.number, country) !== p.number
+                    : p.number.trim() !== '';
+            });
+            if (phones.length > 0) data.phones = phones;
             if (form.email !== contact.email) data.email = form.email;
         }
         if (form.description !== contact.description) {
@@ -401,6 +436,17 @@ export function JobEditSheet({
             }
         } else {
             data.property_id = Number(form.address);
+            if (onSite && fixed && addressComplete(fixed)) {
+                Object.assign(data, fixed, { address: 'current' });
+            } else if (onSite && form.unit !== site.unit) {
+                data.unit = form.unit;
+            }
+        }
+        // The buzzer of the address the job is at, or of the new one.
+        if (newAddress ? form.gate_code !== '' : onSite) {
+            if (form.gate_code !== (site.gate_code ?? '') || newAddress) {
+                data.gate_code = form.gate_code;
+            }
         }
         if (form.date || form.start_time || form.end_time) {
             Object.assign(data, {
@@ -635,6 +681,45 @@ export function JobEditSheet({
                         </div>
                     )}
 
+                    {canRename && (
+                        <div className="space-y-2" data-test="edit-phones">
+                            {form.phones.map((phone, i) => (
+                                <PhoneInput
+                                    key={phone.id ?? `new-${i}`}
+                                    autoComplete="off"
+                                    aria-label={t('customers.fields.phone')}
+                                    country={country}
+                                    value={phone.number}
+                                    onChange={(number) =>
+                                        set({
+                                            phones: form.phones.map((p, j) =>
+                                                j === i ? { ...p, number } : p,
+                                            ),
+                                        })
+                                    }
+                                />
+                            ))}
+                            {contact.phone !== '' && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() =>
+                                        set({
+                                            phones: [
+                                                ...form.phones,
+                                                { id: null, number: '' },
+                                            ],
+                                        })
+                                    }
+                                    data-test="edit-add-phone"
+                                >
+                                    <Plus /> {t('customers.add_phone')}
+                                </Button>
+                            )}
+                        </div>
+                    )}
+
                     <FormField
                         id="edit-address"
                         label={t('jobs.payer.job_site')}
@@ -670,6 +755,64 @@ export function JobEditSheet({
                                 setAddress((a) => ({ ...a, ...patch }))
                             }
                         />
+                    )}
+                    {onSite &&
+                        (fixed ? (
+                            <AddressEntry
+                                id="edit-fix-address"
+                                value={fixed}
+                                errors={errors}
+                                onChange={(patch) =>
+                                    setFixed((a) => a && { ...a, ...patch })
+                                }
+                            />
+                        ) : (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                    const { gate_code: _, ...rest } = site;
+                                    setFixed({ ...rest, unit: form.unit });
+                                }}
+                                data-test="edit-fix-address-open"
+                            >
+                                <Pencil /> {t('jobs.details.address_correct')}
+                            </Button>
+                        ))}
+                    {(onSite || newAddress) && (
+                        <div className="grid grid-cols-2 gap-3">
+                            {onSite && !fixed && (
+                                <FormField
+                                    id="edit-unit"
+                                    label={t('properties.fields.unit')}
+                                    error={errors.unit}
+                                >
+                                    <Input
+                                        id="edit-unit"
+                                        value={form.unit}
+                                        maxLength={50}
+                                        onChange={(e) =>
+                                            set({ unit: e.target.value })
+                                        }
+                                    />
+                                </FormField>
+                            )}
+                            <FormField
+                                id="edit-gate-code"
+                                label={t('properties.fields.gate_code')}
+                                error={errors.gate_code}
+                            >
+                                <Input
+                                    id="edit-gate-code"
+                                    value={form.gate_code}
+                                    maxLength={100}
+                                    onChange={(e) =>
+                                        set({ gate_code: e.target.value })
+                                    }
+                                />
+                            </FormField>
+                        </div>
                     )}
                     <PayerFields
                         id="edit"

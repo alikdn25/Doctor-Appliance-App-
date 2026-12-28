@@ -58,7 +58,7 @@ class MyCabinetController extends Controller
     /**
      * The result for the card on Today; null for everyone who is not a technician.
      *
-     * @return array{state: string, amount: string}|null
+     * @return array{electronic: string, owes: string}|null
      */
     public static function today(User $user): ?array
     {

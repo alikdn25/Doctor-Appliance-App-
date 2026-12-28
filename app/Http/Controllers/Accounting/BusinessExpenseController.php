@@ -17,6 +17,8 @@ use App\Services\AI\ReceiptReader;
 use App\Services\AuditLogger;
 use App\Support\Billing\BillingPresenter;
 use App\Support\Locale\Currencies;
+use App\Support\Payouts\JobCrew;
+use App\Support\Payouts\PartBuyers;
 use App\Support\PrivateMedia;
 use App\Support\Ui\SavedToast;
 use Carbon\CarbonImmutable;
@@ -130,6 +132,7 @@ class BusinessExpenseController extends Controller
     public function destroy(BusinessExpense $expense, AuditLogger $audit): RedirectResponse
     {
         Gate::authorize('delete', $expense);
+        $expense->assertNotPaidBack();
         $expense->delete();
         $audit->record('business_expense.deleted', $expense, $expense->only(['description', 'amount', 'tax_amount', 'currency', 'receipt_path']));
         Inertia::flash('toast', ['type' => 'success', 'message' => __('expenses.removed')]);
@@ -193,12 +196,15 @@ class BusinessExpenseController extends Controller
             ->concat($visible()->whereKey((int) $request->query('job'))->get())
             ->concat($expense?->job ? [$expense->job] : [])
             ->unique('id')->sortByDesc('id')->load('customer')
-            ->map(fn (ServiceJob $job) => ['id' => $job->id, 'number' => $job->number, 'customer' => $job->customer?->display_name])
-            ->values();
+            ->map(fn (ServiceJob $job) => ['id' => $job->id, 'number' => $job->number, 'customer' => $job->customer?->display_name]);
+        $crews = JobCrew::technicians(currentCompany()->id, $jobs->pluck('id')->all());
+        $jobs = $jobs->map(fn (array $job) => [...$job, 'technicians' => array_keys($crews[$job['id']] ?? [])])->values();
 
         return Inertia::render('expenses/form', [
             'expense' => $data, 'categories' => $categories, 'jobs' => $jobs,
             'jobId' => $expense === null && $jobs->contains('id', (int) $request->query('job')) ? (int) $request->query('job') : null,
+            // "Who paid", for an expense of a job.
+            'buyers' => PartBuyers::options($request->user(), null, array_filter([$expense?->paid_by_user_id])),
             'taxRates' => BillingPresenter::taxOptions($expense?->taxes ?? []),
             // My expenses (technicians): the amount paid only, no taxes.
             'withTaxes' => $request->user()->hasRole(UserRole::Owner, UserRole::Admin),
@@ -218,7 +224,8 @@ class BusinessExpenseController extends Controller
             'creator' => $expense->creator?->name, 'total' => $expense->total(),
             'receipt_url' => $expense->receipt_path ? route('expenses.receipt', $expense) : null,
             'receipt_name' => $expense->receipt_name,
-            'can_update' => Gate::allows('update', $expense), 'can_delete' => Gate::allows('delete', $expense),
+            'paid_by' => $expense->paid_by_user_id, 'buyer_unknown' => $expense->buyer_unknown, 'paid_out' => $expense->paidBack(),
+            'can_update' => ! $expense->paidBack() && Gate::allows('update', $expense), 'can_delete' => ! $expense->paidBack() && Gate::allows('delete', $expense),
         ];
     }
 

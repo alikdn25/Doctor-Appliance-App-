@@ -10,15 +10,15 @@ use App\Models\TechnicianPayout;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\Billing\CashHolders;
-use App\Support\Billing\CashOnHand;
 use App\Support\Billing\Money;
+use App\Support\Payouts\TechnicianLedger;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
  * The one record of cash (SPEC §7.33): a cash payment adds to what its holder has, cash handed to the Owner and cash
- * taken off a payout take from it. Nothing is deleted: a wrong entry is reversed with a reason. What a person has now is
+ * settled with a payout take from it, job by job (CashMovementPart). Nothing is deleted: a wrong entry is reversed with a reason. What a person has now is
  * worked out by CashOnHand. Must run in a tenant context.
  */
 class CashLedger
@@ -88,12 +88,14 @@ class CashLedger
     }
 
     /**
-     * "Cash handed over": the technician gave the Owner this much of what they have, at most all of it. The same tap sent
-     * twice ($key) is saved once.
+     * "Cash handed over": the technician gave the Owner this much; null is all they owe. What they owe goes first, the
+     * oldest jobs first; more than that comes off what they keep for their share. The same tap sent twice ($key) is saved
+     * once.
      */
-    public function deposit(User $holder, ?int $amount, CarbonInterface $on, ?string $note, User $by, ?string $key = null): CashMovement
+    public function deposit(Membership $technician, ?int $amount, CarbonInterface $on, ?string $note, User $by, ?string $key = null): CashMovement
     {
-        return DB::transaction(function () use ($holder, $amount, $on, $note, $by, $key) {
+        return DB::transaction(function () use ($technician, $amount, $on, $note, $by, $key) {
+            $holder = $technician->user;
             self::lock($holder);
             $done = $key === null ? null : CashMovement::query()->where('request_key', $key)->where('user_id', $holder->id)->first();
 
@@ -102,14 +104,16 @@ class CashLedger
             }
 
             $currency = currentCompany()->currency;
-            $has = (new CashOnHand($holder))->total();
-            $amount ??= max(0, $has);
+            $ledger = new TechnicianLedger($technician, unpaidOnly: true);
+            $settlement = $ledger->settlement();
+            $has = $settlement['owes'] + $settlement['keeps'];
+            $amount ??= $settlement['owes'];
 
             if ($amount <= 0) {
                 throw ValidationException::withMessages(['amount' => __('payments.errors.amount_required')]);
             }
             if ($amount > $has) {
-                throw ValidationException::withMessages(['amount' => __('cash.more_than_has', ['amount' => Money::format(max(0, $has), $currency, currentCompany()->locale)])]);
+                throw ValidationException::withMessages(['amount' => __('cash.more_than_has', ['amount' => Money::format($has, $currency, currentCompany()->locale)])]);
             }
 
             $movement = CashMovement::query()->create([
@@ -122,6 +126,7 @@ class CashLedger
                 'created_by' => $by->id,
                 'request_key' => $key,
             ]);
+            $movement->parts()->createMany($ledger->takeCash($amount));
             $this->audit->record('cash.deposit', $movement, ['name' => $holder->name, 'amount' => $amount, 'currency' => $currency]);
 
             return $movement;
@@ -129,20 +134,29 @@ class CashLedger
     }
 
     /**
-     * Cash taken off a payout, saved with it. Negative: cash taken off an earlier payout that turned out not to be there
-     * (its payment was cancelled) is paid back with this one.
+     * Cash settled with a payout, saved with it: kept by the technician for the share, a debt taken off the transfer
+     * (offset), or, as an offset below zero, cash paid back to the technician (its payment was cancelled after it was
+     * settled).
+     *
+     * @param  list<array<string, int|null>>  $parts  Rows for CashMovementPart
      */
-    public function offset(TechnicianPayout $payout, int $amount, User $by): void
+    public function settle(TechnicianPayout $payout, string $type, array $parts, User $by): void
     {
+        $amount = array_sum(array_column($parts, 'amount'));
+
+        if ($amount === 0) {
+            return;
+        }
+
         CashMovement::query()->create([
             'user_id' => $payout->user_id,
-            'type' => CashMovement::OFFSET,
+            'type' => $type,
             'amount' => -$amount,
             'currency' => $payout->currency,
             'occurred_on' => $payout->paid_on->toDateString(),
             'created_by' => $by->id,
             'technician_payout_id' => $payout->id,
-        ]);
+        ])->parts()->createMany($parts);
     }
 
     public function reverse(CashMovement $movement, string $reason, User $by): CashMovement

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Appliance;
 use App\Models\ServiceJob;
 use App\Support\Jobs\JobAppliances;
+use App\Support\Jobs\JobCorrections;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,15 +41,15 @@ class JobWorkController extends Controller
     }
 
     /**
-     * Instructions for the technician (the job's team notes), written by the office right under the main block of
+     * Instructions for the technician (the job's team notes), written by the office (or corrected by the technician) right under the main block of
      * the job page and saved by themselves.
      */
     public function instructions(Request $request, ServiceJob $job): RedirectResponse|JsonResponse
     {
-        Gate::authorize('update', $job);
+        Gate::authorize('correct', $job);
 
         $notes = $request->validate(['notes' => ['nullable', 'string', 'max:5000']])['notes'] ?? null;
-        $job->update(['notes' => filled($notes) ? $notes : null]);
+        JobCorrections::track($job, $request->user(), fn () => $job->update(['notes' => filled($notes) ? $notes : null]));
 
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             return response()->json(['saved' => true]);
@@ -106,6 +107,29 @@ class JobWorkController extends Controller
             'type' => ['sometimes', Rule::enum(ApplianceType::class)],
             ...self::detailRules(),
         ]);
+        $problem = $job->appliances()->whereKey($appliance->id)->first()?->pivot->problem;
+        // Reading the plate fills what is empty; changing what is written there is a correction.
+        $rewrites = collect($data)->except('name')->contains(function ($value, string $field) use ($appliance, $problem) {
+            $now = $field === 'problem' ? $problem : $appliance->getRawOriginal($field);
+
+            return filled($now) && (string) $now !== (string) $value;
+        });
+        if ($rewrites) {
+            Gate::authorize('correct', $job);
+        }
+
+        JobCorrections::track($job, $request->user(), fn () => $this->saveAppliance($job, $appliance, $data));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('appliances.updated')]);
+
+        return back();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function saveAppliance(ServiceJob $job, Appliance $appliance, array $data): void
+    {
         $appliance->fill(collect($data)->except(['name', 'problem'])->all());
         if (array_key_exists('name', $data) || array_key_exists('type', $data)) {
             $appliance->name = $appliance->type === ApplianceType::Other ? ($data['name'] ?? $appliance->name) : null;
@@ -117,10 +141,6 @@ class JobWorkController extends Controller
             $job->appliances()->updateExistingPivot($appliance->id, ['problem' => filled($data['problem']) ? trim($data['problem']) : null]);
             JobAppliances::refreshDescription($job->refresh());
         }
-
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('appliances.updated')]);
-
-        return back();
     }
 
     /**

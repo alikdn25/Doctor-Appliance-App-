@@ -95,13 +95,14 @@ class ReceiptMail extends Mailable implements ShouldQueue
             $payment = $this->lastPayment($invoice);
 
             return new Content(view: 'mail.receipt', with: [
-                'print' => DocumentPrint::data($invoice),
+                'print' => $invoice->lockedForCustomer() ? DocumentPrint::withoutPartNumbers($invoice) : DocumentPrint::data($invoice),
                 'paidAmount' => Money::format($invoice->amount_paid, $invoice->currency, $company->locale),
                 'paidOn' => DocumentPrint::date($payment?->received_at ?? $invoice->paid_at ?? now()),
                 'method' => $payment ? ($payment->provider && $payment->method === PaymentMethod::Online ? __('payments.online', ['provider' => $payment->provider]) : $payment->method->label()) : null,
                 'reference' => $payment?->reference,
                 'url' => PublicDocument::url($invoice),
-                'pdfUrl' => route('documents.public.pdf', PublicDocument::token($invoice)),
+                // Locked and not paid in full: no PDF yet (December 28 task).
+                'pdfUrl' => $invoice->lockedForCustomer() ? null : route('documents.public.pdf', PublicDocument::token($invoice)),
                 'review' => $this->review($invoice),
                 // Everything paid (December 4 task): each payment, refunds taken off.
                 'payments' => $this->paymentLines($invoice, $company),
@@ -116,6 +117,10 @@ class ReceiptMail extends Mailable implements ShouldQueue
      */
     public function attachments(): array
     {
+        if ($this->inCompany(fn () => $this->invoice()->lockedForCustomer())) {
+            return [];
+        }
+
         return [
             Attachment::fromData(
                 fn () => $this->inCompany(fn () => DocumentPdf::render($this->invoice())),

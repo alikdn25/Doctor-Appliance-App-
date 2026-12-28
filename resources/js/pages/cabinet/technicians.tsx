@@ -1,6 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { ChevronRight, Users } from 'lucide-react';
-import { ResultText } from '@/components/cabinet/settlement-card';
+import { SettlementAmounts } from '@/components/cabinet/settlement-card';
 import type { SettlementResult } from '@/components/cabinet/types';
 import { ScreenHeader } from '@/components/screen-header';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -14,7 +14,6 @@ type Card = {
     is_active: boolean;
     percent: string | null;
     ready: string;
-    cash: string;
     settlement: SettlementResult;
     waiting: string;
     waiting_count: number;
@@ -99,21 +98,11 @@ export default function Technicians({
                                 value={technician.waiting}
                                 large
                             />
-                            <Fact
-                                label={t('cash.settlement.in_hand')}
-                                value={technician.cash}
-                                large
-                            />
                         </dl>
-                        <p
-                            className="da-raised rounded-2xl px-3 py-2.5 text-base font-bold [overflow-wrap:anywhere]"
-                            data-test="technician-result"
-                        >
-                            <ResultText
-                                result={technician.settlement}
-                                name={technician.name}
-                            />
-                        </p>
+                        <SettlementAmounts
+                            result={technician.settlement}
+                            name={technician.name}
+                        />
                         <dl className="grid grid-cols-3 gap-x-3 text-sm">
                             <Fact
                                 label={t('cabinet.technicians.need')}

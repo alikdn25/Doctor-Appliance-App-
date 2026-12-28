@@ -44,6 +44,15 @@ class DocumentDeliveryController extends Controller
         return $this->pdf($invoice);
     }
 
+    /** "See what the customer sees": the customer's own page, opened by the office (not counted as opened by them). */
+    public function customerView(Invoice $invoice): RedirectResponse
+    {
+        Gate::authorize('view', $invoice);
+        abort_if($invoice->isVoid(), 404);
+
+        return redirect()->to(route('documents.public', PublicDocument::token($invoice)));
+    }
+
     public function sendEstimate(Request $request, Estimate $estimate, SendDocument $send): RedirectResponse
     {
         // A replaced version is history; the newest version is the one to send.

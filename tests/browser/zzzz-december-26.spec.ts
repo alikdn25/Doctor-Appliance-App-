@@ -4,8 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 
 /**
- * December 26 task on a 360 and a 412 px phone: the cash of a job and who has it, the settlement card of the Owner and
- * of the technician, "Cash handed over" and the Paid out window. The screenshots go to test-results/december-26.
+ * December 26 task on a 360 and a 412 px phone: the cash of a job and who has it, the settlement of December 28 in two
+ * amounts for the Owner and the technician, "Cash handed over" and the Paid out window. The screenshots go to test-results/december-26.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -89,8 +89,11 @@ const card = (page: Page) =>
     page
         .locator('[data-test="technician-card"]')
         .filter({ hasText: 'Anton Reed' });
-const result = (page: Page) =>
-    page.locator('[data-test="settlement-result"]').filter({ visible: true });
+/** The two amounts of a card, on the tab in view. */
+const electronic = (at: Page | Locator) =>
+    at.locator('[data-test="settlement-electronic"]').filter({ visible: true });
+const owes = (at: Page | Locator) =>
+    at.locator('[data-test="settlement-owes"]').filter({ visible: true });
 
 test('every window with Cash asks what was received and who has it', async ({
     page,
@@ -202,90 +205,115 @@ test('the Owner closes the job for the technician and corrects the cash', async 
     await expect(row).toHaveText('Cash: $315.00 · Anton Reed');
 });
 
-test('both cabinets show the same result, and cash is handed over and undone', async ({
+test('both cabinets show the same two amounts, and cash is handed over and undone', async ({
     page,
     browser,
 }) => {
+    // 40% of $610.00 by transfer; of $315.00 in cash $126.00 stays with the technician.
     await page.goto('/company/technicians');
-    await expect(card(page)).toContainText('$315.00');
-    await expect(
-        card(page).locator('[data-test="technician-result"]'),
-    ).toHaveText('You owe Anton Reed $55.00');
+    await expect(electronic(card(page))).toContainText(
+        'Send to Anton Reed by e-transfer:$244.00',
+    );
+    await expect(owes(card(page))).toContainText(
+        'Anton Reed owes you in cash:$189.00',
+    );
     await shoot(page, 'owner-technicians', card(page));
     await card(page).click();
-    await expect(result(page)).toHaveText('You owe Anton Reed $55.00');
+    await expect(page).toHaveURL(/technicians\/\d+/);
+    await expect(electronic(page)).toContainText('$244.00');
+    await expect(owes(page)).toContainText('$189.00');
+    await expect(page.locator('body')).not.toContainText('You owe Anton');
     await shoot(page, 'owner-overview');
-    await page.locator('[data-test="cash-in-hand"]').first().click();
-    const list = page.locator('[data-test="cash-list"]');
-    await expect(list.locator('[data-test="cash-line"]')).toHaveCount(1);
-    await expect(list).toContainText('Henry Lopez');
+    await owes(page).click();
+    const list = page.locator('[data-test="settlement-list"]');
+    await expect(list.locator('[data-test="settlement-line"]')).toHaveCount(2);
+    await expect(
+        list.locator('[data-test="settlement-line"]').filter({
+            hasText: 'Henry Lopez',
+        }),
+    ).toContainText('$189.00');
+    await expect(list.locator('[data-test="settlement-total"]')).toContainText(
+        '$244.00',
+    );
+    await shoot(page, 'owner-jobs-list');
     await page.keyboard.press('Escape');
 
     await page.locator('[data-test="cash-handed-over"]').first().click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByLabel('Amount')).toHaveValue('315.00');
+    await expect(dialog.getByLabel('Amount')).toHaveValue('189.00');
+    await shoot(page, 'owner-cash-handed-over');
     await dialog.getByLabel('Amount').fill('100');
     await dialog.getByLabel('Note').fill('At the shop');
-    await shoot(page, 'owner-cash-handed-over');
     await page.locator('[data-test="handed-over-save"]').dblclick();
     await expect(dialog).toHaveCount(0);
-    await expect(result(page)).toHaveText('You owe Anton Reed $155.00');
-    await page.locator('[data-test="cash-in-hand"]').first().click();
+    await expect(owes(page)).toContainText('$89.00');
+    await expect(electronic(page)).toContainText('$244.00');
+    await owes(page).click();
     await expect(list.locator('[data-test="handed-over-row"]')).toHaveCount(1);
-    await shoot(page, 'owner-cash-list');
     await list.locator('[data-test="handed-over-undo"]').click();
     await page.locator('[data-test="confirm-dialog-confirm"]').click();
     await expect(list.locator('[data-test="handed-over-row"]')).toHaveCount(0);
 
     const theirs = await technician(browser, new URL(page.url()).origin);
-    await expect(
-        theirs.locator('[data-test="ready-to-be-paid-card"]'),
-    ).toHaveText('You will receive $55.00');
+    const today = theirs.locator('[data-test="ready-to-be-paid-card"]');
+    await expect(electronic(today)).toContainText(
+        'You will receive by e-transfer:$244.00',
+    );
+    await expect(owes(today)).toContainText(
+        'You owe the company in cash:$189.00',
+    );
     await shoot(theirs, 'technician-today');
     await theirs.goto('/my-cabinet');
-    await expect(result(theirs)).toHaveText('You will receive $55.00');
+    await expect(electronic(theirs)).toContainText('$244.00');
+    await expect(owes(theirs)).toContainText('$189.00');
     await expect(theirs.locator('[data-test="cash-handed-over"]')).toHaveCount(
         0,
     );
     await shoot(theirs, 'technician-cabinet');
-    await theirs.locator('[data-test="cash-in-hand"]').click();
-    await expect(theirs.locator('[data-test="cash-list"]')).toContainText(
+    await owes(theirs).click();
+    await expect(theirs.locator('[data-test="settlement-list"]')).toContainText(
         'Henry Lopez',
     );
-    await shoot(theirs, 'technician-cash-list');
+    await shoot(theirs, 'technician-jobs-list');
     await theirs.context().close();
 });
 
-test('Paid out takes the cash off the transfer once', async ({
+test('Paid out sends the transfer once; the cash owed is taken off only when asked', async ({
     page,
     browser,
 }) => {
     await page.goto('/company/technicians');
     await card(page).click();
+    await expect(page).toHaveURL(/technicians\/\d+/);
     await page.getByRole('tab', { name: 'Payouts' }).click();
-    await expect(result(page)).toHaveText('You owe Anton Reed $55.00');
+    await expect(electronic(page)).toContainText('$244.00');
     await shoot(page, 'owner-payouts');
     await page.locator('[data-test="payout-paid-out"]').click();
     const transfer = page.locator('[data-test="payout-transfer"]');
-    await expect(transfer).toHaveText('$55.00');
+    await expect(transfer).toHaveText('$244.00');
+    await expect(page.locator('[data-test="payout-still-owes"]')).toContainText(
+        'Anton Reed still owes you in cash: $189.00',
+    );
     await page.locator('[data-test="deduct-cash"]').click();
-    await expect(transfer).toHaveText('$370.00');
-    await page.locator('[data-test="deduct-cash"]').click();
     await expect(transfer).toHaveText('$55.00');
+    await shoot(page, 'owner-paid-out-deducted');
+    await page.locator('[data-test="deduct-cash"]').click();
+    await expect(transfer).toHaveText('$244.00');
     await shoot(page, 'owner-paid-out');
     await page.locator('[data-test="payout-confirm"]').dblclick();
-    await expect(result(page)).toHaveText('All settled');
+    await expect(electronic(page)).toContainText('$0.00');
+    await expect(owes(page)).toContainText('$189.00');
     const history = page
         .locator('[data-test="payout-history"]')
         .filter({ visible: true });
     await expect(history).toHaveCount(1);
     await history.locator('summary').click();
-    await expect(
-        history.locator('[data-test="payout-history-sums"]'),
-    ).toContainText('$315.00');
+    const sums = history.locator('[data-test="payout-history-sums"]');
+    for (const amount of ['$370.00', '$126.00', '$244.00'])
+        await expect(sums).toContainText(amount);
     await shoot(page, 'owner-history', history);
 
-    // $200.00 in cash with a share of $80.00: the technician owes the rest, in a calm colour.
+    // $200.00 in cash on a job that is not closed yet: all of it is owed until the job is closed.
     await page.goto(`/invoices/${ids.second_invoice}?pay=1`);
     const mark = page.getByRole('dialog');
     await mark.getByRole('radio', { name: 'Cash' }).click();
@@ -293,7 +321,8 @@ test('Paid out takes the cash off the transfer once', async ({
     await expect(mark.getByRole('radio', { name: 'Cash' })).toHaveCount(0);
     const theirs = await technician(browser, new URL(page.url()).origin);
     await theirs.goto('/my-cabinet');
-    await expect(result(theirs)).toHaveText('You owe the company $120.00');
+    await expect(owes(theirs)).toContainText('$389.00');
+    await expect(electronic(theirs)).toContainText('$0.00');
     await expect(theirs.locator('[data-test="payout-history"]')).toHaveCount(1);
     await shoot(theirs, 'technician-owes');
     await theirs.context().close();

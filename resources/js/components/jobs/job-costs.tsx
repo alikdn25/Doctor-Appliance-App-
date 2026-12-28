@@ -16,6 +16,8 @@ import {
     fromMinor,
     useMoney,
 } from '@/components/billing/money';
+import { buyerValue, WhoPaid } from '@/components/billing/who-paid';
+import type { Buyers } from '@/components/billing/who-paid';
 import { FormField } from '@/components/form-field';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -55,6 +57,8 @@ export type JobCosts = {
         unit: string | null;
         unit_cost: number;
         total_cost: number;
+        paid_by: number | null;
+        paid_out: boolean;
     }[];
     receipts: {
         id: number;
@@ -83,9 +87,11 @@ export type JobCosts = {
 export function JobCostsSection({
     jobId,
     costs,
+    buyers,
 }: {
     jobId: number;
     costs: JobCosts;
+    buyers?: Buyers | null;
 }) {
     const t = useTrans();
     const time = useCompanyTime();
@@ -103,6 +109,7 @@ export function JobCostsSection({
         quantity: '1',
         unit: '',
         unit_cost: '',
+        paid_by: buyers?.default ?? null,
     });
     const receipt = useForm<{
         file: File | null;
@@ -120,6 +127,10 @@ export function JobCostsSection({
     const addCost = (e: FormEvent) => {
         e.preventDefault();
         const options = { preserveScroll: true, onSuccess: closeForm };
+        form.transform((d) => ({
+            ...d,
+            paid_by: buyerValue(d.paid_by) as never,
+        }));
         if (editing === null) {
             form.post(storeCost(jobId).url, options);
         } else {
@@ -136,6 +147,7 @@ export function JobCostsSection({
             quantity: item.quantity,
             unit: item.unit ?? '',
             unit_cost: fromMinor(item.unit_cost, costs.currency),
+            paid_by: item.paid_by,
         });
         setEditing(item.id);
         setAdding(true);
@@ -252,24 +264,32 @@ export function JobCostsSection({
                                 <span className="tabular-nums">
                                     {money(item.total_cost)}
                                 </span>
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="size-11"
-                                    aria-label={t('costs.edit_cost')}
-                                    onClick={() => startEdit(item)}
-                                >
-                                    <Pencil />
-                                </Button>
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="size-11"
-                                    aria-label={t('costs.remove_cost')}
-                                    onClick={() => remove(item)}
-                                >
-                                    <Trash2 />
-                                </Button>
+                                {item.paid_out ? (
+                                    <span className="da-chip rounded-full px-2 py-0.5 text-xs font-semibold">
+                                        {t('expenses.buyer.paid_out')}
+                                    </span>
+                                ) : (
+                                    <>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="size-11"
+                                            aria-label={t('costs.edit_cost')}
+                                            onClick={() => startEdit(item)}
+                                        >
+                                            <Pencil />
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="size-11"
+                                            aria-label={t('costs.remove_cost')}
+                                            onClick={() => remove(item)}
+                                        >
+                                            <Trash2 />
+                                        </Button>
+                                    </>
+                                )}
                             </li>
                         ))}
                     </ul>
@@ -392,6 +412,13 @@ export function JobCostsSection({
                                 </NativeSelect>
                             </FormField>
                         )}
+                        <WhoPaid
+                            id="cost-paid-by"
+                            buyers={buyers}
+                            value={form.data.paid_by}
+                            onChange={(value) => form.setData('paid_by', value)}
+                            className="col-span-2"
+                        />
                         <div className="col-span-2 flex gap-2">
                             <Button
                                 type="submit"

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Jobs;
 
 use App\Actions\Jobs\AssignJob;
 use App\Enums\ApplianceCategory;
+use App\Enums\LineKind;
 use App\Http\Controllers\Controller;
 use App\Models\Membership;
 use App\Models\ServiceJob;
@@ -15,6 +16,7 @@ use App\Services\AI\VoiceCloser;
 use App\Support\Billing\ChargeLines;
 use App\Support\Billing\DocumentTotals;
 use App\Support\Billing\MoneyInput;
+use App\Support\Payouts\PartBuyers;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -32,7 +34,7 @@ class JobVoiceController extends Controller
 {
     public function quickEdit(Request $request, ServiceJob $job, BookingEditor $editor): JsonResponse
     {
-        Gate::authorize('update', $job);
+        Gate::authorize('correct', $job);
         $data = $request->validate([
             'text' => ['required', 'string', 'max:2000'],
             'current' => ['present', 'array'],
@@ -63,6 +65,10 @@ class JobVoiceController extends Controller
 
             return response()->json([
                 'draft' => $reading,
+                // "Who paid" on each expense.
+                'buyers' => PartBuyers::options($request->user(), $job),
+                // The taxes ticked when a line becomes work or a part.
+                'kind_taxes' => ['service' => ChargeLines::defaultIds(), 'part' => ChargeLines::kindIds(LineKind::Part)],
                 'money' => VoiceCloser::totals($reading, currentCompany()),
                 'taxes' => array_map(fn (array $t) => ['id' => $t['tax_rate_id'], 'name' => $t['name'], 'rate' => DocumentTotals::rateLabel($t['rate'])], ChargeLines::taxes()),
             ]);
@@ -100,6 +106,7 @@ class JobVoiceController extends Controller
             // My expenses: what was paid for the job (never on the invoice).
             'expenses' => ['array', 'max:20'],
             'expenses.*.description' => ['nullable', 'string', 'max:255'],
+            'expenses.*.paid_by' => ['nullable'],
             'expenses.*.amount' => ['required', 'numeric', 'min:0.01', 'max:1000000'],
             // Confirm & send (true) texts the invoice or the receipt; Save only (false) sends nothing.
             'send' => ['boolean'],

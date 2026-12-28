@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\Company;
+use App\Models\ServiceJob;
 use App\Support\Audit\ActionSource;
 use App\Support\Tenancy\CurrentCompany;
 use Illuminate\Database\Eloquent\Model;
@@ -38,6 +39,15 @@ class AuditLogger
             'changes' => $changes ?: null,
             'ip_address' => app()->runningInConsole() ? null : request()->ip(),
             'source' => $this->source->current(),
+            'service_job_id' => $this->fromJob($companyId),
         ]);
+    }
+
+    /** The job whose page the change was made from (…/jobs/{job}/…): a phone corrected there is in that job's history. */
+    private function fromJob(?int $companyId): ?int
+    {
+        $job = request()->route()?->parameter('job');
+
+        return $job instanceof ServiceJob && $job->company_id === $companyId ? $job->id : null;
     }
 }

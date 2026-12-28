@@ -42,48 +42,82 @@ class TechnicianCabinet
     }
 
     /**
-     * The card with the share, the cash and the result, and what the cash is made of.
+     * The card with the two amounts, what they are made of, and the jobs behind them (the lines add up to the card).
      *
      * @return array<string, mixed>
      */
     public static function settlement(TechnicianLedger $ledger, bool $forOwner): array
     {
-        $lines = $ledger->cash()->lines();
+        $sums = $ledger->settlement();
+        $lines = $ledger->lines()->filter(fn (array $line) => $line['due'] !== 0 || $line['collected'] !== 0 || $line['settled'] !== 0)->values();
         $own = $forOwner ? null : ServiceJob::query()->assignedTo($ledger->technician)->whereKey($lines->pluck('job.id')->filter())->pluck('id')->flip();
 
         return [
-            ...self::result($ledger->settlement()),
-            'share' => self::money($ledger->settlement()['share']),
-            'cash' => self::money($ledger->settlement()['cash']),
+            ...self::result($sums),
+            'share' => self::money($sums['share']),
+            'parts' => self::money($sums['parts']),
+            'collected' => self::money($sums['collected']),
+            'keeps' => self::money($sums['keeps']),
+            // Handed over or settled before, and paid back for a cancelled payment: only when there is some.
+            'settled' => self::amount($sums['settled']),
+            'returned' => self::amount($sums['returned']),
             // Minor units, for the payout window and "Cash handed over".
-            'cash_minor' => $ledger->settlement()['cash'],
-            'cash_input' => Money::input(max(0, $ledger->settlement()['cash']), currentCompany()->currency),
+            'owes_minor' => $sums['owes'],
+            'has_cash' => $sums['owes'] + $sums['keeps'] > 0,
+            'owes_input' => $sums['owes'] === 0 ? '' : Money::input($sums['owes'], currentCompany()->currency),
             'lines' => $lines->map(fn (array $line) => [
-                'date' => $line['on'],
+                'date' => $line['date'],
                 'customer' => $line['customer'],
                 'number' => $line['job']?->number,
                 'url' => $line['job'] === null || $line['job']->trashed() || ($own !== null && ! $own->has($line['job']->id)) ? null : route('jobs.show', $line['job']),
-                'amount' => self::money($line['amount']),
+                'collected' => self::money($line['collected']),
+                'settled' => self::amount($line['settled']),
+                'keeps' => self::money($line['keeps']),
+                'owes' => self::money($line['owes']),
+                'returned' => self::amount($line['returned']),
+                'electronic' => self::money($line['electronic']),
             ])->all(),
         ];
     }
 
     /**
-     * Who owes whom, and how much.
+     * The two amounts of every screen.
      *
-     * @param  array{share: int, cash: int, balance: int}  $settlement
-     * @return array{state: string, amount: string}
+     * @param  array<string, int>  $settlement
+     * @return array{electronic: string, owes: string}
      */
     private static function result(array $settlement): array
     {
-        return [
-            'state' => match (true) {
-                $settlement['balance'] > 0 => 'to_technician',
-                $settlement['balance'] < 0 => 'to_company',
-                default => 'settled',
-            },
-            'amount' => self::money(abs($settlement['balance'])),
-        ];
+        return ['electronic' => self::money($settlement['electronic']), 'owes' => self::money($settlement['owes'])];
+    }
+
+    /** What a payout can close: something due (a share of $0 too), or cash to pay back. */
+    public static function toPay(array $line): bool
+    {
+        return $line['returned'] > 0 || ($line['row'] !== null && TechnicianLedger::payable($line['row']));
+    }
+
+    /**
+     * The jobs of the Payouts tab, newest first, with amounts in minor units (Owner only).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function payables(TechnicianLedger $ledger): array
+    {
+        return $ledger->lines()->filter(fn (array $line) => self::toPay($line))->map(fn (array $line) => [
+            'key' => $line['key'],
+            'number' => $line['job']?->number,
+            'customer' => $line['customer'],
+            'ready_on' => $line['row'] !== null && TechnicianLedger::payable($line['row']) ? $line['row']['ready_on'] : $line['date'],
+            'due' => $line['due'],
+            'parts' => $line['parts'],
+            'keeps' => $line['keeps'],
+            'returned' => $line['returned'],
+            'electronic' => $line['electronic'],
+            'share_due' => self::amount($line['row']['share_due'] ?? 0),
+            'bonus_due' => self::amount($line['row']['bonus_due'] ?? 0),
+            'reimbursement_due' => self::amount($line['row']['reimbursement_due'] ?? 0),
+        ])->sortByDesc('ready_on')->values()->all();
     }
 
     /**
@@ -125,7 +159,7 @@ class TechnicianCabinet
     }
 
     /**
-     * The Owner's list: the money of every job, what can be changed, and what is ready for a payout.
+     * The Owner's list: the money of every job, and what can be changed.
      *
      * @return list<array<string, mixed>>
      */
@@ -150,20 +184,7 @@ class TechnicianCabinet
             'missing' => TechnicianLedger::missingShare($row),
             'over' => isset($over[$row['job']->id]) ? self::number($over[$row['job']->id]) : null,
             'review' => $reviews[$row['job']->id] ?? null,
-            // The payout: what is ready now, in minor units, and since when.
-            'payable' => self::payable($row),
-            'due' => $row['due'],
-            'share_due' => self::amount($row['share_due']),
-            'bonus_due' => self::amount($row['bonus_due']),
-            'reimbursement_due' => self::amount($row['reimbursement_due']),
-            'ready_on' => $row['ready_on'],
         ])->all();
-    }
-
-    /** Ready for a payout; a share of $0 goes to the history with the others. */
-    public static function payable(array $row): bool
-    {
-        return $row['due'] > 0 || ($row['share_ready'] && $row['share'] !== null);
     }
 
     /**
@@ -201,8 +222,8 @@ class TechnicianCabinet
             'is_active' => $membership->is_active,
             'percent' => self::percent($membership),
             'due' => $totals['ready'],
-            'cash_minor' => $ledger->settlement()['cash'],
-            'cash' => self::money($ledger->settlement()['cash']),
+            // Something to settle: kept in the list after the technician left.
+            'open' => $ledger->lines()->isNotEmpty(),
             'settlement' => self::result($ledger->settlement()),
             'ready' => self::money($totals['ready']),
             'waiting' => self::money($totals['waiting']),
@@ -219,9 +240,9 @@ class TechnicianCabinet
     }
 
     /**
-     * The card on Today: the technician's own result.
+     * The card on Today: the technician's own two amounts.
      *
-     * @return array{state: string, amount: string}
+     * @return array{electronic: string, owes: string}
      */
     public static function today(Membership $membership): array
     {
@@ -239,7 +260,7 @@ class TechnicianCabinet
     }
 
     /** "42.5", "41". */
-    private static function number(float $value): string
+    public static function number(float $value): string
     {
         return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
     }

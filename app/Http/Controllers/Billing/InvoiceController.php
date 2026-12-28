@@ -383,7 +383,7 @@ class InvoiceController extends Controller
             'job' => BillingPresenter::job($job),
             'taxRates' => BillingPresenter::taxOptions(),
             'services' => BillingPresenter::serviceOptions($job->brand_id),
-            'lineSetup' => BillingPresenter::lineSetup(),
+            'lineSetup' => BillingPresenter::lineSetup($job),
             'today' => $today->format('Y-m-d'),
             'defaultDueOn' => $terms->dueOn($today)->format('Y-m-d'),
             'paymentTerms' => $terms->label(),
@@ -600,7 +600,7 @@ class InvoiceController extends Controller
             'job' => BillingPresenter::job($invoice->job),
             'taxRates' => BillingPresenter::taxOptions($invoice->taxes),
             'services' => BillingPresenter::serviceOptions($invoice->brand_id),
-            'lineSetup' => BillingPresenter::lineSetup(),
+            'lineSetup' => BillingPresenter::lineSetup($invoice->job),
             'today' => $this->today(),
             'estimates' => self::jobEstimates($invoice->job),
         ]);

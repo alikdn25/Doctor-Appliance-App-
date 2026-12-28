@@ -167,18 +167,17 @@ test('close by voice: the preview creates nothing; Confirm saves note, invoice, 
 
     $response = $this->postJson(route('jobs.voice-close.read', $this->job), ['text' => 'Поменял термопредохранитель, 150 работа и 50 деталь, оплатили картой'])
         ->assertOk();
-    // Each line has only the first company tax (GST) ticked; PST is ticked in the preview.
+    // Work has only the first company tax (GST) ticked; a part has every default tax charged on parts.
     $gst = inCompany($this->company, fn () => TaxRate::query()->where('name', 'GST')->value('id'));
     $pst = inCompany($this->company, fn () => TaxRate::query()->where('name', 'PST')->value('id'));
     expect($fake->requests[0]['model'])->toBe('claude-sonnet-5-5')
-        ->and(array_column($response->json('draft.lines'), 'tax_rate_ids'))->toBe([[$gst], [$gst]])
+        ->and(array_column($response->json('draft.lines'), 'tax_rate_ids'))->toBe([[$gst], [$gst, $pst]])
         ->and(array_column($response->json('taxes'), 'name'))->toBe(['GST', 'PST'])
         ->and($response->json('money.subtotal'))->toBe(20000)
-        ->and(array_column($response->json('money.taxes'), 'amount'))->toBe([1000])
-        ->and($response->json('money.total'))->toBe(21000);
+        ->and(array_column($response->json('money.taxes'), 'amount'))->toBe([1000, 350])
+        ->and($response->json('money.total'))->toBe(21350);
 
     $draft = $response->json('draft');
-    $draft['lines'][1]['tax_rate_ids'] = [$gst, $pst];
     $this->postJson(route('jobs.voice-close.preview', $this->job), ['lines' => $draft['lines'], 'amounts_include_tax' => false])
         ->assertOk()
         ->assertJsonPath('money.taxes.0.amount', 1000)
@@ -357,9 +356,9 @@ test('close by voice splits what the customer pays from what was spent; unsure l
         ->and(array_column($response->json('draft.lines'), 'check'))->toBe([false, true])
         ->and(array_column($response->json('draft.expenses'), 'description'))->toBe(['Pump at Reliable Parts', 'Parking'])
         ->and(array_column($response->json('draft.expenses'), 'amount'))->toBe([60, 10])
-        // Totals come from code: 275 + GST 5 %.
+        // Totals come from code: 275 + GST 5 % + PST 7 % on the part.
         ->and($response->json('money.subtotal'))->toBe(27500)
-        ->and($response->json('money.total'))->toBe(28875)
+        ->and($response->json('money.total'))->toBe(29540)
         ->and($response->json('draft.appliance_type'))->toBe('dishwasher')
         ->and($response->json('draft.brand'))->toBe('Bosch');
     // Reading saves nothing.

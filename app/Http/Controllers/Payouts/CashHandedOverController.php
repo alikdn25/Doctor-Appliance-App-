@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 /**
- * "Cash handed over" (December 26 task, Owner only): the technician gave the Owner their cash, all of it or a part. A
+ * "Cash handed over" (December 26 task, Owner only): the technician gave the Owner the cash they owe, all of it, a part, or more. A
  * wrong entry is undone; it stays in the ledger as reversed.
  */
 class CashHandedOverController extends Controller
@@ -27,7 +27,7 @@ class CashHandedOverController extends Controller
         $today = CarbonImmutable::now($company->timezone);
 
         $request->replace(MoneyInput::cleanPaths($request->input(), ['amount']));
-        // Nothing is required: no amount is all of it, no date is today.
+        // Nothing is required: no amount is all they owe, no date is today.
         $data = $request->validate([
             'amount' => ['nullable', 'numeric', 'gt:0', DocumentRequest::moneyRule($company->currency)],
             'date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$today->toDateString()],
@@ -36,7 +36,7 @@ class CashHandedOverController extends Controller
         ], [], ['amount' => __('payments.fields.amount'), 'date' => __('payouts.paid_on')]);
 
         $cash->deposit(
-            $membership->user,
+            $membership,
             isset($data['amount']) ? Currencies::toMinor((string) $data['amount'], $company->currency) : null,
             isset($data['date']) ? CarbonImmutable::parse($data['date']) : $today,
             $data['note'] ?? null,

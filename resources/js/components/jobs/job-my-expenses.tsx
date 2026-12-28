@@ -7,7 +7,14 @@ import {
     fromMinor,
     useMoney,
 } from '@/components/billing/money';
+import { buyerValue, WhoPaid } from '@/components/billing/who-paid';
+import type { Buyers } from '@/components/billing/who-paid';
 import InputError from '@/components/input-error';
+import {
+    DuplicatePurchases,
+    PurchaseBuyer,
+} from '@/components/jobs/job-purchases';
+import type { Purchase } from '@/components/jobs/job-purchases';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useTrans } from '@/lib/i18n';
@@ -21,26 +28,28 @@ export type JobMyExpenses = {
     currency: string;
     total: number;
     can_add: boolean;
-    lines: {
-        id: number;
-        description: string;
-        amount: number;
-        currency: string;
+    lines: (Purchase & {
         spent_on: string;
         by: string | null;
         can_edit: boolean;
-        paid_by_technician?: boolean;
-    }[];
+    })[];
+    /** Costs typed on the invoice or on no invoice at all. */
+    other: Purchase[];
+    /** The same amount entered on two screens. */
+    duplicates: [
+        Pick<Purchase, 'type' | 'id'>,
+        Pick<Purchase, 'type' | 'id'>,
+    ][];
+    buyers: Buyers;
 };
 
-type Line = { description: string; amount: string };
-
-const emptyLine = (): Line => ({ description: '', amount: '' });
+type Line = { description: string; amount: string; paid_by: number | null };
 
 /**
  * "My expenses" of a job (owner's task of November 24): what was paid for the job (a part, parking). One amount
  * without a name or several lines (name + amount); the total is added up. Each line is a business expense linked to
- * the job, also listed in Expenses & taxes. Never shown to the customer.
+ * the job, also listed in Expenses & taxes. Never shown to the customer. Every line says who paid for it (December 28
+ * task): a technician who did gets the money back with the payout. Costs entered elsewhere are listed with it.
  */
 export function JobMyExpensesSection({
     jobId,
@@ -51,20 +60,25 @@ export function JobMyExpensesSection({
 }) {
     const t = useTrans();
     const money = useMoney(expenses.currency);
+    const emptyLine = (): Line => ({
+        description: '',
+        amount: '',
+        paid_by: expenses.buyers.default,
+    });
     const [adding, setAdding] = useState(false);
     const [editing, setEditing] = useState<number | null>(null);
     const [lines, setLines] = useState<Line[]>([emptyLine()]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    // The technician paid it: paid back with the payout (Team → Payouts).
-    const [paidByTechnician, setPaidByTechnician] = useState(false);
+    // Changed on the line being edited; an untouched buyer is not sent.
+    const [buyerTouched, setBuyerTouched] = useState(false);
 
     const close = () => {
         setAdding(false);
         setEditing(null);
         setLines([emptyLine()]);
         setError(null);
-        setPaidByTechnician(false);
+        setBuyerTouched(false);
     };
     const setLine = (index: number, patch: Partial<Line>) =>
         setLines((all) =>
@@ -86,7 +100,7 @@ export function JobMyExpensesSection({
                 {
                     lines: lines.map((line) => ({
                         ...line,
-                        paid_by_technician: paidByTechnician,
+                        paid_by: buyerValue(line.paid_by),
                     })),
                 },
                 options,
@@ -94,7 +108,13 @@ export function JobMyExpensesSection({
         } else {
             router.put(
                 updateExpense({ job: jobId, expense: editing }).url,
-                { ...lines[0], paid_by_technician: paidByTechnician },
+                {
+                    description: lines[0].description,
+                    amount: lines[0].amount,
+                    ...(buyerTouched
+                        ? { paid_by: buyerValue(lines[0].paid_by) }
+                        : {}),
+                },
                 options,
             );
         }
@@ -103,11 +123,12 @@ export function JobMyExpensesSection({
         setEditing(line.id);
         setAdding(true);
         setError(null);
-        setPaidByTechnician(line.paid_by_technician === true);
+        setBuyerTouched(false);
         setLines([
             {
                 description: line.description,
                 amount: fromMinor(line.amount, line.currency),
+                paid_by: line.paid_by,
             },
         ]);
     };
@@ -174,16 +195,11 @@ export function JobMyExpensesSection({
                         >
                             <span className="min-w-0 flex-1">
                                 {line.description}
-                                {line.paid_by_technician && (
-                                    <span
-                                        className="block text-xs font-medium text-primary"
-                                        data-test="paid-by-technician"
-                                    >
-                                        {t(
-                                            'expenses.job_block.paid_by_technician',
-                                        )}
-                                    </span>
-                                )}
+                                <PurchaseBuyer
+                                    jobId={jobId}
+                                    purchase={line}
+                                    buyers={expenses.buyers}
+                                />
                                 {line.by && (
                                     <span className="block text-xs text-muted-foreground">
                                         {t('expenses.job_block.by', {
@@ -234,10 +250,54 @@ export function JobMyExpensesSection({
                     </span>
                 </p>
             )}
+            {expenses.other.length > 0 && (
+                <div data-test="job-other-purchases">
+                    <p className="text-xs font-semibold text-muted-foreground">
+                        {t('expenses.buyer.other_costs')}
+                    </p>
+                    <ul className="divide-y">
+                        {expenses.other.map((purchase) => (
+                            <li
+                                key={`${purchase.type}-${purchase.id}`}
+                                className="flex min-h-11 items-center gap-2 py-1"
+                                data-test="job-other-purchase"
+                            >
+                                <span className="min-w-0 flex-1">
+                                    {purchase.description}
+                                    <span className="block text-xs text-muted-foreground">
+                                        {purchase.where
+                                            ? t('expenses.buyer.on_invoice', {
+                                                  number: purchase.where,
+                                              })
+                                            : t('expenses.buyer.on_job_costs')}
+                                    </span>
+                                    <PurchaseBuyer
+                                        jobId={jobId}
+                                        purchase={purchase}
+                                        buyers={expenses.buyers}
+                                    />
+                                </span>
+                                <span className="tabular-nums">
+                                    {money(purchase.amount, purchase.currency)}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+            <DuplicatePurchases
+                jobId={jobId}
+                pairs={expenses.duplicates}
+                purchases={[...expenses.lines, ...expenses.other]}
+            />
             {adding && (
                 <form onSubmit={submit} className="space-y-2">
                     {lines.map((line, i) => (
-                        <div key={i} className="flex items-center gap-2">
+                        <div
+                            key={i}
+                            className="flex flex-wrap items-center gap-2"
+                            data-test="job-my-expenses-line"
+                        >
                             <Input
                                 value={line.description}
                                 maxLength={255}
@@ -248,7 +308,7 @@ export function JobMyExpensesSection({
                                 onChange={(e) =>
                                     setLine(i, { description: e.target.value })
                                 }
-                                className="min-w-0 flex-1"
+                                className="min-w-0 flex-1 basis-32"
                             />
                             <Input
                                 value={line.amount}
@@ -276,6 +336,16 @@ export function JobMyExpensesSection({
                                     <Trash2 />
                                 </Button>
                             )}
+                            <WhoPaid
+                                id={`expense-paid-by-${i}`}
+                                buyers={expenses.buyers}
+                                value={line.paid_by}
+                                onChange={(paid_by) => {
+                                    setLine(i, { paid_by });
+                                    setBuyerTouched(true);
+                                }}
+                                className="w-full"
+                            />
                         </div>
                     ))}
                     {editing === null && (
@@ -306,18 +376,6 @@ export function JobMyExpensesSection({
                             )}
                         </div>
                     )}
-                    <label className="flex min-h-11 items-center gap-2">
-                        <input
-                            type="checkbox"
-                            className="size-5 accent-primary"
-                            checked={paidByTechnician}
-                            onChange={(e) =>
-                                setPaidByTechnician(e.target.checked)
-                            }
-                            data-test="job-my-expenses-paid-by-technician"
-                        />
-                        {t('expenses.job_block.paid_by_technician')}
-                    </label>
                     <InputError message={error ?? undefined} />
                     <div className="grid grid-cols-2 gap-2">
                         <Button type="button" variant="outline" onClick={close}>

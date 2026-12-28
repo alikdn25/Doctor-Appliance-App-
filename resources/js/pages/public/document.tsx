@@ -101,12 +101,37 @@ type LockedInvoice = {
     color: string | null;
     number: string;
     issued_on: string | null;
+    appliances: string[];
+    address: string | null;
+    /** Only when the invoice has no lines. */
     description: string | null;
+    groups: {
+        kind: 'service' | 'part' | 'material';
+        title: string;
+        items: (LineFactsData & { description: string; total: string })[];
+    }[];
+    subtotal: string;
+    discount: string | null;
+    taxes: { label: string; amount: string }[];
+    prices_include_tax: boolean;
+    total: string;
+    amount_paid: string | null;
+    warranty_terms: string | null;
     amount_due: string;
 };
 
+type LineFactsData = {
+    quantity: string;
+    unit: string | null;
+    unit_price: string;
+    tax_names: string[];
+    warranty: string | null;
+    warranty_until: string | null;
+};
+
 /**
- * The customer's online estimate / invoice (no login). A locked invoice (Lock until paid) shows only the amount and Pay.
+ * The customer's online estimate / invoice (no login). A locked invoice (Lock until paid) shows the lines,
+ * prices and warranty; the report, photos, PDF and part numbers are not sent to the browser until it is paid.
  */
 export default function PublicDocument(props: {
     token: string;
@@ -172,11 +197,91 @@ function LockedDocument({
                             {locked.issued_on ? ` · ${locked.issued_on}` : ''}
                         </p>
                     </header>
+                    {(locked.appliances.length > 0 || locked.address) && (
+                        <div
+                            className="da-raised rounded-2xl p-3 text-sm"
+                            data-test="locked-appliance"
+                        >
+                            {locked.appliances.map((appliance, i) => (
+                                <p key={i} className="font-semibold">
+                                    {appliance}
+                                </p>
+                            ))}
+                            {locked.address && (
+                                <p className="text-muted-foreground">
+                                    {locked.address}
+                                </p>
+                            )}
+                        </div>
+                    )}
                     {locked.description && (
                         <p className="text-center text-sm">
                             {locked.description}
                         </p>
                     )}
+                    {locked.groups.map((group) => (
+                        <section
+                            key={group.kind}
+                            data-test={`locked-group-${group.kind}`}
+                        >
+                            <h2
+                                className="text-sm font-semibold"
+                                style={{ color }}
+                            >
+                                {group.title}
+                            </h2>
+                            <ul className="divide-y text-sm">
+                                {group.items.map((item, i) => (
+                                    <li key={i} className="flex gap-3 py-2">
+                                        <div className="min-w-0 flex-1">
+                                            <p className="[overflow-wrap:anywhere] whitespace-pre-line">
+                                                {item.description}
+                                            </p>
+                                            <LineFacts item={item} />
+                                        </div>
+                                        <span className="tabular-nums">
+                                            {item.total}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    ))}
+                    <dl className="space-y-1 text-sm" data-test="locked-totals">
+                        <Row
+                            label={t('billing.subtotal')}
+                            value={locked.subtotal}
+                        />
+                        {locked.discount && (
+                            <Row
+                                label={t('billing.discount')}
+                                value={locked.discount}
+                            />
+                        )}
+                        {locked.taxes.map((tax) => (
+                            <Row
+                                key={tax.label}
+                                label={tax.label}
+                                value={tax.amount}
+                            />
+                        ))}
+                        <Row
+                            bold
+                            label={t('billing.total')}
+                            value={locked.total}
+                        />
+                        {locked.prices_include_tax && (
+                            <p className="text-right text-xs text-muted-foreground">
+                                {t('billing.prices_include_tax')}
+                            </p>
+                        )}
+                        {locked.amount_paid && (
+                            <Row
+                                label={t('invoices.paid')}
+                                value={locked.amount_paid}
+                            />
+                        )}
+                    </dl>
                     <div className="rounded-lg bg-muted/50 p-4 text-center">
                         <p className="text-sm text-muted-foreground">
                             {t('documents.public.amount_due')}
@@ -205,13 +310,23 @@ function LockedDocument({
                             }
                         >
                             <CreditCard />
-                            {t('documents.public.pay', {
+                            {t('documents.public.pay_button', {
                                 amount: locked.amount_due,
                             })}
                         </Button>
                     )}
                     {errors?.pay && (
                         <p className="text-sm text-destructive">{errors.pay}</p>
+                    )}
+                    {locked.warranty_terms && (
+                        <div className="text-xs">
+                            <p className="font-medium">
+                                {t('billing.warranty_terms')}
+                            </p>
+                            <p className="whitespace-pre-line text-muted-foreground">
+                                {locked.warranty_terms}
+                            </p>
+                        </div>
                     )}
                     <p className="text-center text-xs text-muted-foreground">
                         {t('documents.public.locked_note')}
@@ -453,28 +568,7 @@ function FullDocument({
                                     <p className="whitespace-pre-line">
                                         {item.description}
                                     </p>
-                                    <p className="text-xs text-muted-foreground">
-                                        {t('billing.qty_times_price', {
-                                            quantity: item.unit
-                                                ? `${item.quantity} ${item.unit}`
-                                                : item.quantity,
-                                            price: item.unit_price,
-                                        })}
-                                        {item.tax_names.length > 0 &&
-                                            ` · ${item.tax_names.join(', ')}`}
-                                    </p>
-                                    {item.warranty && (
-                                        <p className="text-xs text-muted-foreground">
-                                            {item.warranty_until
-                                                ? t('billing.warranty_until', {
-                                                      length: item.warranty,
-                                                      date: item.warranty_until,
-                                                  })
-                                                : t('billing.warranty_line', {
-                                                      length: item.warranty,
-                                                  })}
-                                        </p>
-                                    )}
+                                    <LineFacts item={item} />
                                 </div>
                                 <span className="tabular-nums">
                                     {item.total}
@@ -872,6 +966,35 @@ function Signature({
                 })}
             </p>
         </div>
+    );
+}
+
+/** Quantity × price, taxes and warranty of a line. */
+function LineFacts({ item }: { item: LineFactsData }) {
+    const t = useTrans();
+
+    return (
+        <>
+            <p className="text-xs text-muted-foreground">
+                {t('billing.qty_times_price', {
+                    quantity: item.unit
+                        ? `${item.quantity} ${item.unit}`
+                        : item.quantity,
+                    price: item.unit_price,
+                })}
+                {item.tax_names.length > 0 && ` · ${item.tax_names.join(', ')}`}
+            </p>
+            {item.warranty && (
+                <p className="text-xs text-muted-foreground">
+                    {item.warranty_until
+                        ? t('billing.warranty_until', {
+                              length: item.warranty,
+                              date: item.warranty_until,
+                          })
+                        : t('billing.warranty_line', { length: item.warranty })}
+                </p>
+            )}
+        </>
     );
 }
 

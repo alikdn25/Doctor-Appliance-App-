@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Customers\PropertyRequest;
 use App\Models\Property;
 use App\Models\ServiceJob;
+use App\Support\Jobs\JobCorrections;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,9 +30,12 @@ class JobAddressController extends Controller
 
         if ($request->filled('property_id')) {
             Gate::authorize('update', $job);
+        } elseif ($job->property?->hasAddress()) {
+            // An address already there is a correction; filling an empty one is work on the job.
+            Gate::authorize('correct', $job);
         }
 
-        $message = self::change($job, $request->all(), $save);
+        $message = JobCorrections::track($job, $request->user(), fn () => self::change($job, $request->all(), $save));
         Inertia::flash('toast', ['type' => 'success', 'message' => __($message)]);
 
         return back();
@@ -58,10 +62,7 @@ class JobAddressController extends Controller
             return 'jobs.address.changed';
         }
 
-        $input['country'] = strtoupper((string) ($input['country'] ?? currentCompany()->country));
-        $rules = collect(PropertyRequest::addressRules())->only(self::FIELDS)->all();
-        $data = Validator::make($input, $rules, [], PropertyRequest::addressAttributes())->validate();
-        $address = collect(self::FIELDS)->mapWithKeys(fn (string $f) => [$f => filled($data[$f] ?? null) ? $data[$f] : null])->all();
+        $address = self::fields($input);
 
         // Saved with no street (nothing is required): the job keeps the address it has.
         if (blank($address['line1'] ?? null)) {
@@ -77,5 +78,32 @@ class JobAddressController extends Controller
         });
 
         return 'jobs.address.saved';
+    }
+
+    /**
+     * A mistake in the address the job is at, corrected in place (December 28 task).
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public static function correct(ServiceJob $job, array $input, SaveProperty $save): void
+    {
+        $address = self::fields($input);
+
+        if (filled($address['line1'])) {
+            $save->handle($job->customer()->firstOrFail(), $job->property, $address);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private static function fields(array $input): array
+    {
+        $input['country'] = strtoupper((string) ($input['country'] ?? currentCompany()->country));
+        $rules = collect(PropertyRequest::addressRules())->only(self::FIELDS)->all();
+        $data = Validator::make($input, $rules, [], PropertyRequest::addressAttributes())->validate();
+
+        return collect(self::FIELDS)->mapWithKeys(fn (string $f) => [$f => filled($data[$f] ?? null) ? $data[$f] : null])->all();
     }
 }

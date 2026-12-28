@@ -86,13 +86,10 @@ function JobMoney({ job }: { job: OwnerJob }) {
         <>
             <JobHead job={job} />
             <dl className="mt-2 grid gap-1 text-sm">
+                <Money label={t('cash.job.revenue')} value={job.revenue} />
                 <Money
-                    label={t('payouts.columns.revenue')}
-                    value={job.revenue}
-                />
-                <Money
-                    label={t('payouts.columns.expenses')}
-                    value={job.expenses}
+                    label={t('cash.job.costs')}
+                    value={`− ${job.expenses}`}
                 />
                 <Money
                     label={t('payouts.columns.profit')}
@@ -100,7 +97,13 @@ function JobMoney({ job }: { job: OwnerJob }) {
                     strong
                 />
                 <Money
-                    label={t('cabinet.jobs.share')}
+                    label={
+                        job.share_type === 'percent' && job.share_value
+                            ? t('cash.job.share_percent', {
+                                  percent: job.share_value,
+                              })
+                            : t('cabinet.jobs.share')
+                    }
                     value={job.share ?? t('cabinet.jobs.not_set')}
                     strong={job.share !== null}
                 />

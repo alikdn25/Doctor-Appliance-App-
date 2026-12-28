@@ -60,7 +60,7 @@ function techPercent(int|float|string|null $percent, ?Membership $membership = n
 function techExpense(ServiceJob $job, User $by, int $amount, bool $paidByTech): void
 {
     inCompany(test()->company, function () use ($job, $by, $amount, $paidByTech) {
-        $expense = new BusinessExpense(['service_job_id' => $job->id, 'spent_on' => now()->toDateString(), 'description' => 'Part', 'amount' => $amount, 'tax_amount' => 0, 'paid_by_technician' => $paidByTech]);
+        $expense = new BusinessExpense(['service_job_id' => $job->id, 'spent_on' => now()->toDateString(), 'description' => 'Part', 'amount' => $amount, 'tax_amount' => 0, 'paid_by_user_id' => $paidByTech ? $by->id : null]);
         $expense->forceFill(['currency' => 'CAD', 'created_by' => $by->id, 'category_id' => BusinessExpenseCategory::query()->firstOrCreate(['normalized_name' => 'job'], ['name' => 'Job'])->id])->save();
     });
 }
@@ -88,11 +88,11 @@ test('payouts sum % and $ shares with the expenses the technician paid; jobs wit
     $this->put(route('team.payouts.share', [$this->membership, $b]), ['share_type' => 'amount', 'share_value' => '80.50'])->assertRedirect();
 
     $jobs = collect(techPage()['jobs'])->keyBy('job_id');
+    $payables = collect(techPage()['payables'])->keyBy('key');
     // 50% of $400 = $200 + $100 back; $80.50 + $0 back.
-    expect($jobs[$a->id]['due'])->toBe(30000)->and($jobs[$b->id]['due'])->toBe(8050)
+    expect($payables[$a->id]['due'])->toBe(30000)->and($payables[$b->id]['due'])->toBe(8050)
         ->and($jobs[$a->id]['revenue'])->toBe('$500.00')->and($jobs[$a->id]['expenses'])->toBe('$100.00')->and($jobs[$a->id]['profit'])->toBe('$400.00')
-        ->and($jobs[$c->id]['missing'])->toBeTrue()->and($jobs[$c->id]['payable'])->toBeFalse()
-        ->and($jobs[$unpaid->id]['payable'])->toBeFalse();
+        ->and($jobs[$c->id]['missing'])->toBeTrue()->and($payables->keys()->sort()->values()->all())->toBe([$a->id, $b->id]);
 
     $this->post(route('team.payouts.store', $this->membership), [
         'job_ids' => [$a->id, $b->id, $c->id, $unpaid->id], 'paid_on' => '2026-12-02', 'method' => 'e_transfer',
@@ -129,7 +129,7 @@ test('unpaid jobs of past weeks are in the payout without choosing a period', fu
 
     $page = techPage(['tab' => 'payouts']);
     expect($page['tab'])->toBe('payouts')->and($page['cabinet']['ready'])->toBe('$40.00')
-        ->and($page['jobs'][0]['payable'])->toBeTrue()->and($page['jobs'][0]['ready_on'])->toBe('2026-08-20');
+        ->and($page['payables'][0]['ready_on'])->toBe('2026-08-20');
     $this->post(route('team.payouts.store', $this->membership), ['job_ids' => [$old->id], 'paid_on' => '2026-12-02', 'method' => 'cash'])->assertSessionHasNoErrors();
     expect(TechnicianPayout::query()->withoutGlobalScopes()->sole()->amount)->toBe(4000);
 });
@@ -169,6 +169,6 @@ test('another company cannot see, change or pay this technician', function () {
 
 test('expenses can be marked paid by technician', function () {
     $job = techJob($this->tech, 10000, 0);
-    $this->actingAs($this->tech)->post(route('jobs.my-expenses.store', $job), ['lines' => [['description' => 'Fuse', 'amount' => '12.00', 'paid_by_technician' => true]]])->assertRedirect();
-    expect(BusinessExpense::query()->withoutGlobalScopes()->where('service_job_id', $job->id)->sole()->paid_by_technician)->toBeTrue();
+    $this->actingAs($this->tech)->post(route('jobs.my-expenses.store', $job), ['lines' => [['description' => 'Fuse', 'amount' => '12.00', 'paid_by' => $this->tech->id]]])->assertRedirect();
+    expect(BusinessExpense::query()->withoutGlobalScopes()->where('service_job_id', $job->id)->sole()->paid_by_user_id)->toBe($this->tech->id);
 });

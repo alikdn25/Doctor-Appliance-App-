@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ApplianceType;
 use App\Models\Concerns\BelongsToCompany;
+use App\Models\Concerns\RecordsChanges;
 use Database\Factories\ApplianceFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -33,6 +34,9 @@ use Illuminate\Support\Facades\DB;
 class Appliance extends Model
 {
     use BelongsToCompany;
+    use RecordsChanges;
+
+    public const AUDIT_TYPE = 'appliance';
 
     /** @use HasFactory<ApplianceFactory> */
     use HasFactory, SoftDeletes;

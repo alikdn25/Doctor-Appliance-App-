@@ -42,6 +42,8 @@ import { smsUrl } from '@/lib/sms';
 
 export type Delivery = {
     pdf_url: string;
+    /** Locked until paid: the page the customer gets, to look at before sending. */
+    customer_view_url?: string | null;
     send_url: string;
     public_url: string | null;
     /** Makes the customer's link on first use and returns it ("Copy link"). */
@@ -231,6 +233,22 @@ export function useDocumentDelivery({
                                     }
                                 />
                             </FormField>
+                        )}
+                        {delivery.customer_view_url && (
+                            <Button
+                                asChild
+                                variant="outline"
+                                className="min-h-11 w-full"
+                            >
+                                <a
+                                    href={delivery.customer_view_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    data-test="customer-view"
+                                >
+                                    <Eye /> {t('documents.customer_view')}
+                                </a>
+                            </Button>
                         )}
                         <Button
                             type="submit"

@@ -45,6 +45,8 @@ return [
         'invoice_paid' => "Hi :name,\n\nThank you for choosing :brand. Please find invoice :number for :total attached. It is paid in full — thank you!\n\nKind regards,\n:brand",
     ],
 
+    'customer_view' => 'See what the customer sees',
+
     'mail' => [
         'subject' => ':kind :number from :brand',
         'view' => 'View :kind',
@@ -52,7 +54,7 @@ return [
         // The Google review block goes right before this line of the invoice message.
         'pay_line' => 'You can view it and pay online with the link below.',
         // The pay line of a locked invoice; the review block goes right before it too.
-        'pay_line_locked' => 'You can pay it securely online using the button below. The full invoice with the work report and photos will be available after payment.',
+        'pay_line_locked' => 'You can pay it securely online using the button below. The work report, photos and PDF will be available after payment.',
         'review' => [
             'title' => 'Every review helps a local family business grow.',
             'text' => 'If I fixed it right, would you take 30 seconds to tell your neighbours on Google? It means more than you know. 🙏',
@@ -107,7 +109,16 @@ return [
         'download' => 'Download PDF',
         'locked_heading' => 'Invoice :number',
         'amount_due' => 'Amount due',
-        'locked_note' => 'The full invoice with the work report and photos opens here after payment.',
+        'locked_note' => 'The work report, photos and PDF open here after payment.',
+        'pay_button' => 'Pay :amount',
+        'appliance' => 'Appliance',
+        'groups' => [
+            'service' => 'Labour',
+            'part' => 'Parts',
+            'material' => 'Materials',
+            // A line whose text was only the part number, before payment.
+            'part_line' => 'Part',
+        ],
         'pay' => 'Pay :amount online',
         'paid' => 'Paid in full. Thank you!',
         'void' => 'This invoice was cancelled.',

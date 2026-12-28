@@ -7,6 +7,8 @@ use App\Enums\JobStatus;
 use App\Enums\VisitStatus;
 use App\Models\BusinessExpense;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
+use App\Models\JobCostItem;
 use App\Models\JobVisit;
 use App\Models\Membership;
 use App\Models\ServiceJob;
@@ -19,6 +21,7 @@ use App\Support\Locale\Currencies;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 /**
@@ -29,6 +32,7 @@ use Illuminate\Support\Collection;
  *   share of its own a job counts with the technician's percent. A paid-out job keeps its frozen amounts.
  * - The share and the money back for parts are ready once the customer has paid and the job is closed (or the Owner typed
  *   its share). A job closed with nothing to charge gives back the parts at once. A bonus is ready at once.
+ * - Parts are paid back to the technician who bought them (JobPurchases), on the job or not, whoever entered them.
  * - What is paid out is marked piece by piece (share, bonus, expenses), so a bonus or a receipt added after the payout
  *   goes into the next one.
  *
@@ -40,7 +44,7 @@ use Illuminate\Support\Collection;
  *     revenue: int, expenses: int, profit: int, share_row: TechnicianPayoutShare|null, share_paid: bool,
  *     share_type: string|null, share_value: float|null, share: int|null, share_due: int, share_ready: bool,
  *     bonus: TechnicianReviewBonus|null, bonus_due: int, reimbursement: int, reimbursement_due: int,
- *     due_expenses: Collection<int, BusinessExpense>, due: int
+ *     due_purchases: Collection<int, BusinessExpense|InvoiceItem|JobCostItem>, due: int, keep_limit: int
  * }
  */
 class TechnicianLedger
@@ -61,6 +65,9 @@ class TechnicianLedger
     private ?Collection $rows = null;
 
     private ?CashOnHand $cash = null;
+
+    /** @var Collection<int, array<string, mixed>>|null */
+    private ?Collection $lines = null;
 
     public readonly User $technician;
 
@@ -102,23 +109,99 @@ class TechnicianLedger
         ];
     }
 
+    /**
+     * The settlement (December 28 task), the one calculation of every screen, of "Cash handed over" and of the payout. Two
+     * amounts that are never taken off one another: what the company sends (electronic) and the cash the technician hands
+     * over (owes).
+     *
+     * @return array{share: int, parts: int, collected: int, settled: int, keeps: int, owes: int, returned: int, electronic: int}
+     */
+    public function settlement(): array
+    {
+        $lines = $this->lines();
+        $sum = fn (string $part) => (int) $lines->sum($part);
+
+        return [
+            'share' => $sum('due') - $sum('parts'), 'parts' => $sum('parts'), 'collected' => $sum('collected'), 'settled' => $sum('settled'), 'keeps' => $sum('keeps'),
+            'owes' => $sum('owes'), 'returned' => $sum('returned'), 'electronic' => $sum('electronic'),
+        ];
+    }
+
+    /**
+     * The settlement job by job, oldest first. On a job that is closed and paid in full the technician keeps what is due to
+     * them out of its cash, the rest is handed over; on any other job all its cash is. Cash settled before for a payment
+     * cancelled since is returned.
+     *
+     * @return Collection<int, array{key: int, job: ServiceJob|null, customer: string|null, date: string|null, row: array<string, mixed>|null,
+     *     due: int, parts: int, collected: int, settled: int, keeps: int, owes: int, returned: int, electronic: int}>
+     */
+    public function lines(): Collection
+    {
+        if ($this->lines !== null) {
+            return $this->lines;
+        }
+
+        $cash = $this->cash()->jobs();
+        $rows = $this->rows()->keyBy('job.id');
+        $keys = $rows->filter(fn (array $row) => self::payable($row))->keys()->merge($cash->keys())->unique();
+
+        return $this->lines = $keys->map(function (int $key) use ($cash, $rows) {
+            $row = $rows->get($key);
+            $own = $cash->get($key);
+            $left = $own['left'] ?? 0;
+            $due = $row['due'] ?? 0;
+            $keeps = max(0, min($left, $row['keep_limit'] ?? 0));
+            $returned = max(0, -$left);
+
+            return [
+                'key' => $key,
+                'job' => $row['job'] ?? $own['job'] ?? null,
+                'customer' => $row !== null ? $row['job']->customer?->display_name : ($own['customer'] ?? null),
+                'date' => $own['on'] ?? $row['date'] ?? null,
+                'row' => $row,
+                'due' => $due,
+                'parts' => $row['reimbursement_due'] ?? 0,
+                'collected' => $own['collected'] ?? 0,
+                'settled' => $own['settled'] ?? 0,
+                'keeps' => $keeps,
+                'owes' => max(0, $left) - $keeps,
+                'returned' => $returned,
+                'electronic' => $due - $keeps + $returned,
+            ];
+        })->sortBy(fn (array $line) => sprintf('%s-%012d', $line['date'] ?? '', $line['key']))->values();
+    }
+
+    /**
+     * Takes this much of the technician's cash: what they owe first, then what they keep, the oldest jobs first.
+     *
+     * @return list<array<string, int|null>> Rows for CashMovementPart
+     */
+    public function takeCash(int $amount): array
+    {
+        $parts = [];
+
+        foreach (['owes', 'keeps'] as $from) {
+            foreach ($this->lines() as $line) {
+                $take = min($amount, $line[$from]);
+                if ($take > 0) {
+                    $parts = [...$parts, ...$this->cash()->take($line['key'], $take)];
+                    $amount -= $take;
+                }
+            }
+        }
+
+        return $parts;
+    }
+
     public function cash(): CashOnHand
     {
         return $this->cash ??= new CashOnHand($this->technician);
     }
 
-    /**
-     * The settlement (December 26 task), the one calculation of every screen and of the payout: to pay out minus the cash
-     * the technician has. Above zero the company owes the technician, below zero the technician owes the company.
-     *
-     * @return array{share: int, cash: int, balance: int}
-     */
-    public function settlement(): array
+    /** Ready for a payout; a share of $0 goes to the history with the others. */
+    public static function payable(array $row): bool
     {
-        $share = (int) $this->rows()->sum('due');
-        $cash = $this->cash()->total();
-
-        return ['share' => $share, 'cash' => $cash, 'balance' => $share - $cash];
+        return $row['due'] > 0 || ($row['share_ready'] && $row['share'] !== null);
     }
 
     /** Paid by the customer and closed, but there is no share to count. */
@@ -138,22 +221,23 @@ class TechnicianLedger
 
         $shares = TechnicianPayoutShare::query()->where('user_id', $userId)->with('payout')->get()->keyBy('service_job_id');
         $bonuses = TechnicianReviewBonus::query()->where('user_id', $userId)->where('currency', $company->currency)->get()->keyBy('service_job_id');
-        $expenses = BusinessExpense::query()->where('created_by', $userId)->whereNotNull('service_job_id')->where('currency', $company->currency)
-            ->where(fn (Builder $q) => $q->where('paid_by_technician', true)->orWhereNotNull('technician_payout_id'))->get()->groupBy('service_job_id');
+        $purchases = JobPurchases::of($this->technician);
 
         $paidOut = $shares->whereNotNull('technician_payout_id')->keys();
         $openBonuses = $bonuses->filter(fn (TechnicianReviewBonus $b) => $b->technician_payout_id === null && (int) $b->amount > 0)->keys();
-        $openExpenses = $expenses->filter(fn (Collection $list) => $list->contains(fn (BusinessExpense $e) => $e->technician_payout_id === null))->keys();
+        $openPurchases = $purchases->filter(fn (Collection $list) => $list->contains(fn (Model $p) => ! $p->paidBack()))->keys();
         $assigned = ServiceJob::query()->assignedTo($this->technician)->pluck('id')->flip();
 
         $jobs = ServiceJob::withTrashed()
             ->where(fn (Builder $q) => $q
                 ->where(fn (Builder $own) => $own->whereNull('deleted_at')->whereIn('id', $assigned->keys())
-                    ->where(fn (Builder $s) => $s->whereNotIn('status', [JobStatus::Cancelled->value, JobStatus::Draft->value])->orWhereIn('id', $openExpenses)))
+                    ->whereNotIn('status', [JobStatus::Cancelled->value, JobStatus::Draft->value]))
+                // Bought something for it: paid back whatever happened to the job, assigned or not.
+                ->orWhere(fn (Builder $bought) => $bought->whereNull('deleted_at')->whereIn('id', $purchases->keys()))
                 // Paid out before, or with a bonus: kept even when the job was given to somebody else or deleted.
                 ->orWhereIn('id', $paidOut)
                 ->orWhereIn('id', $bonuses->keys()))
-            ->when($this->unpaidOnly, fn (Builder $q) => $q->whereNotIn('id', $paidOut->diff($openBonuses)->diff($openExpenses)))
+            ->when($this->unpaidOnly, fn (Builder $q) => $q->whereNotIn('id', $paidOut->diff($openBonuses)->diff($openPurchases)))
             ->with(['customer', 'visits', 'invoices' => fn ($q) => $q->where('status', '!=', InvoiceStatus::Void->value)])
             ->get();
 
@@ -161,16 +245,16 @@ class TechnicianLedger
 
         return $jobs->map(fn (ServiceJob $job) => $this->row(
             $job, $assigned->has($job->id), $money[$job->id] ?? null, $shares->get($job->id), $bonuses->get($job->id),
-            $expenses->get($job->id) ?? collect(), $today,
+            $purchases->get($job->id) ?? collect(), $today,
         ))->sortByDesc(fn (array $row) => sprintf('%s-%010d', $row['date'] ?? '0000-00-00', $row['job']->id))->values();
     }
 
     /**
      * @param  array{revenue: int, cost: int}|null  $money
-     * @param  Collection<int, BusinessExpense>  $expenses
+     * @param  Collection<int, BusinessExpense|InvoiceItem|JobCostItem>  $purchases
      * @return array<string, mixed>
      */
-    private function row(ServiceJob $job, bool $assigned, ?array $money, ?TechnicianPayoutShare $share, ?TechnicianReviewBonus $bonus, Collection $expenses, CarbonImmutable $today): array
+    private function row(ServiceJob $job, bool $assigned, ?array $money, ?TechnicianPayoutShare $share, ?TechnicianReviewBonus $bonus, Collection $purchases, CarbonImmutable $today): array
     {
         // Paid out before (even if the job was given to someone else since); otherwise only for the job's own people.
         $sharePaid = $share?->technician_payout_id !== null;
@@ -197,8 +281,8 @@ class TechnicianLedger
 
         $todo = $assigned ? NeedToClose::for($job, $today) : null;
         $nothingToPay = $finished && ! $owed && ! $customerPaid && $todo === null;
-        [$back, $paidBack] = $expenses->partition(fn (BusinessExpense $e) => $e->technician_payout_id === null);
-        $openBack = (int) $back->sum(fn (BusinessExpense $e) => $e->total());
+        [$back, $paidBack] = $purchases->partition(fn (Model $p) => ! $p->paidBack());
+        $openBack = (int) $back->sum(fn (Model $p) => $p->totalPaid());
         $backDue = $sharePaid || $shareReady || $nothingToPay ? $openBack : 0;
         $due = $shareDue + $bonusDue + $backDue;
 
@@ -231,7 +315,7 @@ class TechnicianLedger
             'ready_on' => match (true) {
                 $shareReady => self::day($paidAt, $today),
                 $bonusDue > 0 => $bonusOn,
-                default => $back->max('spent_on')?->toDateString() ?? $closedOn,
+                default => $back->pluck('spent_on')->filter()->max()?->toDateString() ?? $closedOn,
             },
             'customer_paid' => $customerPaid,
             'waiting' => $owed && ! $sharePaid && $status === self::WAITING,
@@ -248,10 +332,12 @@ class TechnicianLedger
             'share_due' => $shareDue,
             'bonus' => $bonus,
             'bonus_due' => $bonusDue,
-            'reimbursement' => $openBack + (int) $paidBack->sum(fn (BusinessExpense $e) => $e->reimbursed_amount ?? $e->total()),
+            'reimbursement' => $openBack + (int) $paidBack->sum(fn (Model $p) => $p->reimbursed_amount ?? $p->totalPaid()),
             'reimbursement_due' => $backDue,
-            'due_expenses' => $backDue > 0 ? $back->values() : collect(),
+            'due_purchases' => $backDue > 0 ? $back->values() : collect(),
             'due' => $due,
+            // The most the technician may keep out of the job's cash: nothing until it is closed and paid in full.
+            'keep_limit' => $finished && ! $owed ? $due : 0,
         ];
     }
 

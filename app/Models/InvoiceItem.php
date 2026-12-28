@@ -39,6 +39,7 @@ class InvoiceItem extends Model
             'unit_price' => 'integer',
             'taxable' => 'boolean',
             'total' => 'integer',
+            'reimbursed_amount' => 'integer',
         ];
     }
 

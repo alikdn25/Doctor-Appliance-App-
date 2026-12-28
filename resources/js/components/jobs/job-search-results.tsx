@@ -1,4 +1,6 @@
 import { Link } from '@inertiajs/react';
+import { PaginationLinks } from '@/components/pagination-links';
+import type { Paginated } from '@/components/pagination-links';
 import { ContactLines } from '@/components/jobs/contact-lines';
 import type { JobRow } from '@/components/jobs/types';
 import { useCompanyTime } from '@/lib/datetime';
@@ -21,10 +23,16 @@ const STATUS_CLASS: Record<string, string> = {
 export function JobSearchResults({
     jobs,
     total,
+    links,
+    filtered = false,
 }: {
     jobs: JobRow[];
     /** Every match on any date: "N jobs found — all dates" over the list (December 8 task). */
     total?: number;
+    /** Pages of a long list. */
+    links?: Paginated<JobRow>['links'];
+    /** Filters are on: the list is not "all dates". */
+    filtered?: boolean;
 }) {
     const t = useTrans();
     const time = useCompanyTime();
@@ -34,7 +42,9 @@ export function JobSearchResults({
                 className="text-sm font-semibold text-muted-foreground"
                 data-test="job-search-found"
             >
-                {t('jobs.search_found', { count: total })}
+                {t(filtered ? 'jobs.filter.found' : 'jobs.search_found', {
+                    count: total,
+                })}
             </p>
         );
 
@@ -124,6 +134,7 @@ export function JobSearchResults({
                     );
                 })}
             </ul>
+            {links && <PaginationLinks links={links} />}
         </>
     );
 }

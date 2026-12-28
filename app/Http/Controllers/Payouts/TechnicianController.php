@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Payouts;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Membership;
+use App\Services\AuditLogger;
 use App\Support\Billing\MoneyInput;
 use App\Support\Payouts\TechnicianCabinet;
 use App\Support\Payouts\TechnicianLedger;
@@ -32,7 +33,7 @@ class TechnicianController extends Controller
             ->sortBy(fn (Membership $m) => mb_strtolower($m->user->name))
             ->map(fn (Membership $m) => TechnicianCabinet::card($m))
             // Left the team: only while money is still owed, expected or in their hands.
-            ->filter(fn (array $card) => $card['is_active'] || $card['due'] > 0 || $card['waiting_count'] > 0 || $card['cash_minor'] !== 0)
+            ->filter(fn (array $card) => $card['is_active'] || $card['due'] > 0 || $card['waiting_count'] > 0 || $card['open'])
             ->sortByDesc('is_active')->values();
 
         return Inertia::render('cabinet/technicians', [
@@ -52,11 +53,13 @@ class TechnicianController extends Controller
                 'id' => $membership->id,
                 'name' => $membership->user->name,
                 'percent' => TechnicianCabinet::percent($membership),
+                'can_edit_jobs' => $membership->can_edit_jobs,
             ],
             'tab' => in_array($tab, self::TABS, true) ? $tab : 'overview',
             'cabinet' => TechnicianCabinet::view($ledger, forOwner: true),
             'handedOver' => TechnicianCabinet::handedOver($membership),
             'jobs' => TechnicianCabinet::ownerJobs($ledger),
+            'payables' => TechnicianCabinet::payables($ledger),
             'methods' => array_map(fn (string $m) => ['value' => $m, 'label' => __("payouts.methods.{$m}")], PayoutController::METHODS),
             'today' => CarbonImmutable::now(currentCompany()->timezone)->toDateString(),
         ]);
@@ -82,6 +85,20 @@ class TechnicianController extends Controller
 
         TechnicianPayouts::setPercent($membership, isset($data['percent']) ? (string) $data['percent'] : null);
         $this->saved($membership, __('cabinet.percent.saved'));
+
+        return back();
+    }
+
+    /** "Can edit jobs" (December 28 task): whether this technician may correct the jobs they are on. */
+    public function editJobs(Request $request, Membership $membership, AuditLogger $audit): RedirectResponse
+    {
+        self::authorizeTechnician($membership);
+        $allowed = $request->validate(['can_edit_jobs' => ['required', 'boolean']])['can_edit_jobs'];
+
+        if ($membership->can_edit_jobs !== (bool) $allowed) {
+            $audit->record('member.updated', $membership->user, ['old' => ['can_edit_jobs' => $membership->can_edit_jobs], 'new' => ['can_edit_jobs' => (bool) $allowed], 'label' => $membership->user->name]);
+            $membership->forceFill(['can_edit_jobs' => (bool) $allowed])->save();
+        }
 
         return back();
     }

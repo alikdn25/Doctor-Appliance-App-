@@ -52,7 +52,6 @@ class CompanySettingsRequest extends FormRequest
             // Find problems: jobs waiting for parts and estimates without an answer longer than this.
             'parts_stale_days' => ['sometimes', 'integer', 'min:1', 'max:365'],
             'estimate_stale_days' => ['sometimes', 'integer', 'min:1', 'max:365'],
-            'technicians_can_delete_jobs' => ['boolean'],
             'works_alone' => ['sometimes', 'boolean'],
             'strict_arrival_reminder_minutes' => ['sometimes', 'integer', 'min:5', 'max:480'],
             'diagnostic_service_id' => ['nullable', 'integer', Rule::exists('services', 'id')->where('company_id', currentCompany()->id)],
@@ -120,7 +119,6 @@ class CompanySettingsRequest extends FormRequest
         $data['payment_provider'] ??= null;
         $data['prices_include_tax'] = (bool) ($data['prices_include_tax'] ?? false);
         $data['online_tips'] = (bool) ($data['online_tips'] ?? false);
-        $data['technicians_can_delete_jobs'] = (bool) ($data['technicians_can_delete_jobs'] ?? false);
         $data['technicians_see_costs'] = (bool) ($data['technicians_see_costs'] ?? false);
         $data['accepts_cash'] = (bool) ($data['accepts_cash'] ?? true);
 

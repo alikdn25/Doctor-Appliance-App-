@@ -14,6 +14,7 @@ use App\Services\AuditLogger;
 use App\Support\Billing\CostAccess;
 use App\Support\Billing\MoneyInput;
 use App\Support\Locale\Currencies;
+use App\Support\Payouts\PartBuyers;
 use App\Support\PrivateMedia;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,6 +37,7 @@ class JobCostController extends Controller
         $item->service_job_id = $job->id;
         $item->currency = currentCompany()->currency;
         $item->created_by = $request->user()->id;
+        $item->paid_by_user_id = PartBuyers::default($request->user());
         $this->fill($request, $item)->save();
 
         return back();
@@ -45,6 +47,7 @@ class JobCostController extends Controller
     {
         $this->authorizeCosts($request, $job);
         abort_unless($cost->service_job_id === $job->id, 404);
+        $cost->assertNotPaidBack();
 
         $this->fill($request, $cost)->save();
 
@@ -65,6 +68,7 @@ class JobCostController extends Controller
             'quantity' => ['nullable', 'numeric', 'gt:0', 'max:99999'],
             'unit' => ['nullable', 'string', 'max:20'],
             'unit_cost' => ['nullable', DocumentRequest::moneyRule($currency)],
+            'paid_by' => ['nullable'],
             'supplier_taxes' => ['nullable', 'array'],
             'supplier_taxes.*.tax_rate_id' => ['nullable', 'integer', Rule::exists('tax_rates', 'id')->where('company_id', currentCompany()->id)],
             'supplier_taxes.*.amount' => ['nullable', DocumentRequest::moneyRule($currency)],
@@ -80,6 +84,10 @@ class JobCostController extends Controller
             fn (array $t) => filled($t['tax_rate_id'] ?? null) && filled($t['amount'] ?? null),
         ));
         $rates = TaxRate::query()->get()->keyBy('id');
+        if (array_key_exists('paid_by', $data)) {
+            $item->paid_by_user_id = PartBuyers::resolve($request->user(), $data['paid_by']);
+        }
+        unset($data['paid_by']);
 
         $item->fill([
             ...$data,
@@ -99,6 +107,7 @@ class JobCostController extends Controller
     {
         $this->authorizeCosts($request, $job);
         abort_unless($cost->service_job_id === $job->id, 404);
+        $cost->assertNotPaidBack();
 
         $cost->delete();
         $audit->record('job.cost_deleted', $job, ['description' => $cost->description, 'amount' => $cost->totalCost()]);

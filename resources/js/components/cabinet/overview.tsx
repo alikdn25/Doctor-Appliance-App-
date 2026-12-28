@@ -26,7 +26,7 @@ export function CabinetOverview({
 }: {
     cabinet: Cabinet;
     needToCloseUrl: string;
-    /** The card with the share, the cash and the result. */
+    /** The card with the two amounts. */
     settlement?: ReactNode;
 }) {
     const t = useTrans();

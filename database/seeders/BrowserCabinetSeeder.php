@@ -42,7 +42,7 @@ class BrowserCabinetSeeder extends Seeder
                 $this->invoice($job, $owner, 18000 + 2500 * $i, 3 * $i + 1, paid: true);
                 if ($i === 1) {
                     $expense = new BusinessExpense(['service_job_id' => $job->id, 'category_id' => $category->id, 'spent_on' => now()->toDateString(),
-                        'description' => 'Drain pump', 'amount' => 6400, 'tax_amount' => 320, 'paid_by_technician' => true]);
+                        'description' => 'Drain pump', 'amount' => 6400, 'tax_amount' => 320, 'paid_by_user_id' => $tech->id]);
                     $expense->forceFill(['currency' => $company->currency, 'created_by' => $tech->id])->save();
                 }
                 $this->close($job, JobStatus::Paid, 3 * $i + 1);

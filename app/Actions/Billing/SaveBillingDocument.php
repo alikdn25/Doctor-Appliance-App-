@@ -4,11 +4,14 @@ namespace App\Actions\Billing;
 
 use App\Enums\EstimateStatus;
 use App\Enums\LineKind;
+use App\Enums\UserRole;
 use App\Enums\WarrantyUnit;
 use App\Models\Customer;
 use App\Models\Estimate;
 use App\Models\EstimateItem;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
+use App\Models\JobCostItem;
 use App\Models\Payment;
 use App\Models\Service;
 use App\Models\ServiceJob;
@@ -21,6 +24,8 @@ use App\Support\Billing\Warranties;
 use App\Support\Billing\Warranty;
 use App\Support\Jobs\JobPayer;
 use App\Support\Locale\Currencies;
+use App\Support\Payouts\JobPurchases;
+use App\Support\Payouts\PartBuyers;
 use App\Support\Reports\ServiceReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -262,6 +267,11 @@ class SaveBillingDocument
             if ($kind === LineKind::Service) {
                 $item = [...$item, 'supplier' => null, 'unit_cost' => null, 'supplier_taxes' => null, 'cost_owner_id' => null];
             }
+            // Paid back to the technician already: the purchase stays as it was paid.
+            $paidBack = $old instanceof InvoiceItem && $old->paidBack() && $kind !== LineKind::Service;
+            if ($paidBack) {
+                $item = [...$item, ...$old->only(['supplier', 'unit_cost', 'supplier_taxes', 'paid_by_user_id'])];
+            }
             $costOwner = $conversion ? ($item['cost_owner_id'] ?? null) : ($kind === LineKind::Service ? null : ($old?->cost_owner_id ?? (isset($item['unit_cost']) ? $user->id : null)));
             $line = [
                 'description' => trim((string) $item['description']),
@@ -280,9 +290,20 @@ class SaveBillingDocument
                 'supplier_taxes' => array_key_exists('supplier_taxes', $item) ? $item['supplier_taxes'] : $old?->supplier_taxes,
                 ...($estimate ? self::estimateFlags($item) : []),
             ];
+            // Who paid for it (December 28 task); a line without a cost has no buyer.
+            $line['paid_by_user_id'] = match (true) {
+                $kind === LineKind::Service || $line['unit_cost'] === null => null,
+                array_key_exists('paid_by_user_id', $item) && ($old === null || $ownsCost || $user->hasRole(UserRole::Owner, UserRole::Admin)) => $item['paid_by_user_id'],
+                $old?->unit_cost !== null => $old->paid_by_user_id,
+                default => PartBuyers::default($user),
+            };
 
             // Warranty: as set on the line, else the price book item's, else the company's default.
             $default = Warranty::default($company, $kind, $line['unit_price'], $services->get($line['service_id']));
+            // A saved line keeps the warranty it was sold with, whatever the settings say now.
+            if ($old?->warranty_value !== null && $old->kind === $kind) {
+                $default = ['value' => $old->warranty_value, 'unit' => $old->warranty_unit ?? WarrantyUnit::Days->value];
+            }
             $line['warranty_value'] = isset($item['warranty_value']) ? (int) $item['warranty_value'] : $default['value'];
             $line['warranty_unit'] = $item['warranty_unit'] ?? ($line['warranty_value'] === $default['value'] ? $default['unit'] : WarrantyUnit::Days->value);
             // Materials have no warranty; a value saved on the line before stays as it was.
@@ -345,14 +366,52 @@ class SaveBillingDocument
         }
 
         $document->items()->delete();
+        $kept = [];
         foreach ($items as $position => $item) {
-            $document->items()->create([...$item, 'position' => $position, 'total' => $totals['item_totals'][$position]]);
+            $line = $document->items()->create([...$item, 'position' => $position, 'total' => $totals['item_totals'][$position]]);
+            $old = $previous->get($data['items'][$position]['id'] ?? null);
+            if ($line instanceof InvoiceItem && $old instanceof InvoiceItem) {
+                $kept[] = $old->id;
+                $this->keepPurchase($document, $line, $old);
+            }
+        }
+        if ($document instanceof Invoice) {
+            $previous->filter(fn (InvoiceItem $old) => $old->paidBack() && ! in_array($old->id, $kept, true))
+                ->each(fn (InvoiceItem $old) => $this->keepRemoved($document, $old));
         }
         $document->unsetRelation('items');
 
         if ($document instanceof Invoice) {
             Warranties::stamp($document);
         }
+    }
+
+    /**
+     * The lines are written again on every save: a purchase paid back to a technician stays linked to its payout, and
+     * another buyer goes to the job's history.
+     */
+    private function keepPurchase(Invoice $invoice, InvoiceItem $line, InvoiceItem $old): void
+    {
+        if ($old->paidBack()) {
+            if ($line->kind === LineKind::Service) {
+                $this->keepRemoved($invoice, $old);
+            } else {
+                $line->forceFill($old->only(['technician_payout_id', 'reimbursed_amount']))->save();
+            }
+        } elseif ($line->unit_cost !== null && $old->unit_cost !== null && $line->paid_by_user_id !== $old->paid_by_user_id && $invoice->job !== null) {
+            app(JobPurchases::class)->logBuyer($invoice->job, $line->description, $old->paid_by_user_id, $line->paid_by_user_id);
+        }
+    }
+
+    /** Taken off the invoice after it was paid back: the part was bought all the same, so its cost stays on the job. */
+    private function keepRemoved(Invoice $invoice, InvoiceItem $old): void
+    {
+        $cost = new JobCostItem($old->only(['description', 'part_number', 'supplier', 'quantity', 'unit', 'unit_cost', 'supplier_taxes', 'paid_by_user_id']));
+        $cost->kind = $old->kind;
+        $cost->forceFill([
+            'service_job_id' => $invoice->service_job_id, 'currency' => $invoice->currency, 'created_by' => $old->cost_owner_id,
+            ...$old->only(['technician_payout_id', 'reimbursed_amount']),
+        ])->save();
     }
 
     /**

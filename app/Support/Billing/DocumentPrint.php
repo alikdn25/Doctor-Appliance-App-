@@ -2,6 +2,7 @@
 
 namespace App\Support\Billing;
 
+use App\Enums\LineKind;
 use App\Models\Brand;
 use App\Models\Estimate;
 use App\Models\Invoice;
@@ -85,6 +86,83 @@ class DocumentPrint
             'footer' => $brand?->invoice_footer,
             'approval' => $estimate ? self::approval($document, $money) : null,
         ];
+    }
+
+    /**
+     * What the customer sees of an invoice locked until it is paid (December 28 task): the appliance, the address,
+     * every line with its price and warranty, the totals. Only what is listed here leaves the server: no report, photos,
+     * PDF, part numbers, notes, costs, suppliers, internal lines or who bought a part. The online page and the email are
+     * both drawn from it.
+     *
+     * @return array<string, mixed>
+     */
+    public static function locked(Invoice $invoice): array
+    {
+        $full = self::data($invoice);
+        $company = currentCompany();
+        $shown = $invoice->items->filter(fn ($item) => $item->bill_to_customer);
+        $lines = collect($full['items'])->keyBy('id');
+        $groups = [];
+        foreach (['service' => [LineKind::Service], 'part' => [LineKind::Part], 'material' => [LineKind::Material]] as $name => $kinds) {
+            $items = $shown->filter(fn ($item) => in_array($item->kind ?? LineKind::Service, $kinds, true));
+            if ($items->isNotEmpty()) {
+                $groups[] = [
+                    'kind' => $name,
+                    'title' => __("documents.public.groups.{$name}"),
+                    'items' => $items->map(fn ($item) => [
+                        ...collect($lines[$item->id])->only(['quantity', 'unit', 'unit_price', 'total', 'tax_names', 'warranty', 'warranty_until'])->all(),
+                        'description' => self::withoutPartNumber($item->description, $item->part_number),
+                    ])->values()->all(),
+                ];
+            }
+        }
+        // No line at all: the work's description, as before.
+        $description = $groups === [] ? trim((string) $invoice->job?->description) : '';
+
+        return [
+            'brand' => $full['brand']['name'] ?? $company->name,
+            'logo' => $full['brand']['logo'],
+            'color' => $full['brand']['color'],
+            'number' => $invoice->number,
+            'issued_on' => $full['issued_on'],
+            'due_on' => $full['due_on'],
+            'appliances' => $invoice->job === null ? [] : $invoice->job->appliances->map(fn ($appliance) => $appliance->label())->values()->all(),
+            'address' => $invoice->property?->fullAddress() ?: null,
+            'description' => $description === '' ? null : mb_substr($description, 0, 160),
+            'groups' => $groups,
+            ...collect($full)->only(['subtotal', 'discount', 'taxes', 'prices_include_tax', 'total', 'amount_paid'])->all(),
+            'warranty_terms' => $shown->contains(fn ($item) => $lines[$item->id]['warranty'] !== null) ? $company->warranty_terms : null,
+            'amount_due' => Money::format(max(0, $invoice->balance), $invoice->currency, $company->locale),
+            'currency' => $invoice->currency,
+        ];
+    }
+
+    /**
+     * Everything of the invoice but the part numbers: the receipt of a part payment while the invoice is locked.
+     *
+     * @return array<string, mixed>
+     */
+    public static function withoutPartNumbers(Invoice $invoice): array
+    {
+        $data = self::data($invoice);
+        $data['items'] = array_map(fn (array $item) => [
+            ...$item, 'description' => self::withoutPartNumber($item['description'], $item['part_number'] ?? null), 'part_number' => null,
+        ], $data['items']);
+
+        return $data;
+    }
+
+    /** A line's text without the part number typed into it as well ("Drain pump (WH23X10030)" → "Drain pump"). */
+    private static function withoutPartNumber(string $description, ?string $partNumber): string
+    {
+        if (blank($partNumber)) {
+            return $description;
+        }
+        $number = preg_quote(trim((string) $partNumber), '/');
+        $text = (string) preg_replace("/[ \t]*[\(\[]?(?:\b(?:part|p\/n|pn|no|number)\b[ .:]*)*#?(?<![\p{L}\p{N}]){$number}(?![\p{L}\p{N}])[\)\]]?/iu", '', $description);
+        $text = trim((string) preg_replace('/^[\s,;:–—-]+|[\s,;:–—-]+$/u', '', $text));
+
+        return $text === '' ? __('documents.public.groups.part_line') : $text;
     }
 
     /**
