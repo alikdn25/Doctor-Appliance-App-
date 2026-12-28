@@ -98,9 +98,9 @@ beforeEach(function () {
     $this->taxA = TaxRate::factory()->create(['company_id' => $this->companyA->id]);
     $this->taxB = TaxRate::factory()->create(['company_id' => $this->companyB->id]);
 
-    $this->customerA = Customer::factory()->for($this->companyA)->withPhone('604-555-0101')->withEmail('a@example.com')->create(['first_name' => 'Alice']);
+    $this->customerA = Customer::factory()->for($this->companyA)->withPhone('604-555-0101')->withEmail('a@example.com')->create(['first_name' => 'Alice', 'last_name' => 'Smith']);
     $this->customerB = Customer::factory()->for($this->companyB)->withPhone('604-555-0202')->withEmail('b@example.com')->create(['first_name' => 'Bella']);
-    $this->propertyA = Property::factory()->for($this->customerA)->create();
+    $this->propertyA = Property::factory()->for($this->customerA)->create(['line1' => '12 Main Street']);
     $this->propertyB = Property::factory()->for($this->customerB)->create(['line1' => '1 Secret St']);
     $this->applianceA = Appliance::factory()->for($this->propertyA)->create();
     $this->applianceB = Appliance::factory()->for($this->propertyB)->create(['type' => 'washer', 'model_number' => 'SECRETMODEL']);

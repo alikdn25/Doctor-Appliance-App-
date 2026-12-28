@@ -1434,18 +1434,34 @@ export default function JobShow({
                             />
                         )}
                         <div className="min-w-0 flex-1">
-                            {can.viewCustomer ? (
-                                <Link
-                                    href={showCustomer(job.customer.id)}
-                                    className="text-lg font-semibold underline-offset-4 hover:underline"
-                                >
-                                    {job.customer.display_name}
-                                </Link>
-                            ) : (
-                                <span className="text-lg font-semibold">
-                                    {job.customer.display_name}
-                                </span>
-                            )}
+                            <div className="flex items-start justify-between gap-2">
+                                {can.viewCustomer ? (
+                                    <Link
+                                        href={showCustomer(job.customer.id)}
+                                        className="text-lg font-semibold underline-offset-4 hover:underline"
+                                    >
+                                        {job.customer.display_name}
+                                    </Link>
+                                ) : (
+                                    <span className="text-lg font-semibold">
+                                        {job.customer.display_name}
+                                    </span>
+                                )}
+                                {/* Pencil: name, address, date, window and technician in one sheet. Beside the
+                            name, so that the address keeps the full width and On my way the first screen. */}
+                                {can.correct && (
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="-my-2 -mr-2 size-11 shrink-0"
+                                        aria-label={t('jobs.details.edit')}
+                                        onClick={() => setEditOpen(true)}
+                                        data-test="job-edit"
+                                    >
+                                        <Pencil />
+                                    </Button>
+                                )}
+                            </div>
                             {hasAddress ? (
                                 can.correct ? (
                                     <button
@@ -1477,19 +1493,6 @@ export default function JobShow({
                                 <NoAddressBadge className="mt-1" />
                             )}
                         </div>
-                        {/* Pencil: name, address, date, window and technician in one sheet. */}
-                        {can.correct && (
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                className="size-11 shrink-0"
-                                aria-label={t('jobs.details.edit')}
-                                onClick={() => setEditOpen(true)}
-                                data-test="job-edit"
-                            >
-                                <Pencil />
-                            </Button>
-                        )}
                     </div>
 
                     {/* Every phone in full under the address (a tap calls, a long press copies), WhatsApp beside each;
