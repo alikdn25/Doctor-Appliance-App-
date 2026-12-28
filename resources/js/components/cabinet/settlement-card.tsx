@@ -1,5 +1,5 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { Banknote, ChevronRight, HandCoins } from 'lucide-react';
+import { ChevronRight, HandCoins } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { normalizeNumber } from '@/components/billing/money';
@@ -8,6 +8,7 @@ import type {
     Cabinet,
     HandedOver,
     Settlement,
+    SettlementLine,
     SettlementResult,
 } from '@/components/cabinet/types';
 import { FormField } from '@/components/form-field';
@@ -38,40 +39,83 @@ type OwnerView = {
     today: string;
 };
 
-/** The result in words, for the Owner (with the technician's name) or for the technician. Never red. */
-export function ResultText({
+/**
+ * The two amounts, always both and of the same size: what goes by e-transfer and the cash to hand over. With the
+ * technician's name for the Owner, without it for the technician. A debt is never red.
+ */
+export function SettlementAmounts({
     result,
     name,
+    onOpen,
 }: {
     result: SettlementResult;
     name?: string;
+    /** Opens the jobs behind the amounts. */
+    onOpen?: () => void;
 }) {
     const t = useTrans();
+    const who = name === undefined ? 'mine' : 'owner';
 
     return (
-        <span
-            className={cn(
-                {
-                    to_technician: 'text-[#116130]',
-                    to_company: 'text-navy',
-                    settled: 'text-muted-foreground',
-                }[result.state],
-            )}
-        >
-            {result.state === 'settled'
-                ? t('cash.settlement.settled')
-                : t(
-                      `cash.settlement.${name === undefined ? 'mine' : 'owner'}.${result.state}`,
-                      { name: name ?? '', amount: result.amount },
-                  )}
-        </span>
+        <div className="grid gap-2">
+            {(['electronic', 'owes'] as const).map((part) => {
+                const body = (
+                    <>
+                        <span className="min-w-0 flex-1 text-sm leading-tight font-semibold [overflow-wrap:anywhere] text-foreground">
+                            {t(`cash.settlement.${who}.${part}`, {
+                                name: name ?? '',
+                            })}
+                            :
+                        </span>
+                        <span
+                            className={cn(
+                                'text-2xl leading-tight font-bold tabular-nums',
+                                part === 'electronic'
+                                    ? 'text-[#116130]'
+                                    : 'text-navy',
+                            )}
+                        >
+                            {result[part]}
+                        </span>
+                        {onOpen && (
+                            <ChevronRight
+                                className="size-5 shrink-0 text-muted-foreground"
+                                aria-hidden="true"
+                            />
+                        )}
+                    </>
+                );
+                const look =
+                    'da-raised flex min-h-14 w-full items-center gap-2 rounded-2xl px-3 py-2 text-left';
+
+                return onOpen ? (
+                    <button
+                        key={part}
+                        type="button"
+                        className={cn(look, 'da-press')}
+                        onClick={onOpen}
+                        data-test={`settlement-${part}`}
+                    >
+                        {body}
+                    </button>
+                ) : (
+                    <span
+                        key={part}
+                        className={look}
+                        data-test={`settlement-${part}`}
+                    >
+                        {body}
+                    </span>
+                );
+            })}
+        </div>
     );
 }
 
 /**
- * The settlement with a technician (December 26 task), the same card for the Owner (Overview and Payouts) and in My
- * cabinet: the share to pay out, the cash in hand (a tap lists the jobs) and the result. The Owner also notes "Cash
- * handed over" here and undoes a wrong entry in the list.
+ * The settlement with a technician (December 28 task), the same card for the Owner (Overview and Payouts) and in My
+ * cabinet: the two amounts (a tap lists the jobs) and what they are made of. The Owner also notes "Cash handed over"
+ * here and undoes a wrong entry in the list.
  */
 export function SettlementCard({
     cabinet,
@@ -84,68 +128,71 @@ export function SettlementCard({
     const { settlement } = cabinet;
     const [listOpen, setListOpen] = useState(false);
     const [handOver, setHandOver] = useState(false);
-    const parts = (['shares', 'bonuses', 'reimbursements'] as const).filter(
+    const name = owner?.member.name;
+    const parts = (['shares', 'bonuses'] as const).filter(
         (part) => cabinet.ready_parts[part],
     );
 
     return (
         <section className="da-card space-y-3 p-4" data-test="settlement-card">
-            <p
-                className="text-2xl leading-tight font-bold [overflow-wrap:anywhere]"
-                data-test="settlement-result"
-            >
-                <ResultText result={settlement} name={owner?.member.name} />
-            </p>
-            <div className="space-y-1">
-                <div className="flex items-baseline justify-between gap-3">
-                    <h2 className="text-sm font-medium">
-                        {t(
-                            owner
-                                ? 'cash.settlement.their_share'
-                                : 'cash.settlement.my_share',
-                        )}
-                    </h2>
-                    <span
-                        className="text-lg font-bold tabular-nums"
-                        data-test="cabinet-ready"
-                    >
-                        {settlement.share}
-                    </span>
-                </div>
-                {parts.length > 1 && (
-                    <dl className="space-y-1 text-sm">
-                        {parts.map((part) => (
+            <SettlementAmounts
+                result={settlement}
+                name={name}
+                onOpen={() => setListOpen(true)}
+            />
+            <dl className="space-y-1 text-sm" data-test="settlement-parts">
+                <Money
+                    label={t(
+                        owner
+                            ? 'cash.settlement.their_share'
+                            : 'cash.settlement.my_share',
+                    )}
+                    value={settlement.share}
+                    strong
+                />
+                {parts.length > 1 &&
+                    parts.map((part) => (
+                        <div key={part} className="pl-3 text-xs">
                             <Money
-                                key={part}
                                 label={t(`cabinet.ready_parts.${part}`)}
                                 value={cabinet.ready_parts[part] ?? ''}
                             />
-                        ))}
-                    </dl>
+                        </div>
+                    ))}
+                <Money
+                    label={t('cash.settlement.parts')}
+                    value={settlement.parts}
+                    strong
+                />
+                <Money
+                    label={t('cash.settlement.collected')}
+                    value={settlement.collected}
+                    strong
+                />
+                {settlement.settled && (
+                    <Money
+                        label={t('cash.settlement.already')}
+                        value={settlement.settled}
+                        strong
+                    />
                 )}
-            </div>
-            <button
-                type="button"
-                className="da-raised da-press flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 text-left"
-                onClick={() => setListOpen(true)}
-                data-test="cash-in-hand"
-            >
-                <Banknote
-                    className="size-5 shrink-0 text-[#116130]"
-                    aria-hidden="true"
+                <Money
+                    label={t(
+                        `cash.settlement.${owner ? 'owner' : 'mine'}.keeps`,
+                        { name: name ?? '' },
+                    )}
+                    value={settlement.keeps}
+                    strong
                 />
-                <span className="min-w-0 flex-1 text-sm font-medium">
-                    {t('cash.settlement.in_hand')}
-                </span>
-                <span className="text-lg font-bold tabular-nums">
-                    {settlement.cash}
-                </span>
-                <ChevronRight
-                    className="size-5 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                />
-            </button>
-            {owner && settlement.cash_minor > 0 && (
+                {settlement.returned && (
+                    <Money
+                        label={t('cash.settlement.returned')}
+                        value={settlement.returned}
+                        strong
+                    />
+                )}
+            </dl>
+            {owner && settlement.has_cash && (
                 <Button
                     variant="outline"
                     className="h-12 w-full"
@@ -156,7 +203,7 @@ export function SettlementCard({
                 </Button>
             )}
 
-            <CashList
+            <JobsSheet
                 open={listOpen}
                 onOpenChange={setListOpen}
                 settlement={settlement}
@@ -174,8 +221,8 @@ export function SettlementCard({
                             </DialogTitle>
                         </DialogHeader>
                         <HandOverForm
-                            memberId={owner.member.id}
-                            amount={settlement.cash_input}
+                            member={owner.member}
+                            settlement={settlement}
                             today={owner.today}
                             onDone={() => setHandOver(false)}
                         />
@@ -186,7 +233,48 @@ export function SettlementCard({
     );
 }
 
-function CashList({
+/** The amounts of a job, or of all of them. */
+function LineSums({
+    line,
+}: {
+    line: Omit<SettlementLine, 'date' | 'customer' | 'number' | 'url'>;
+}) {
+    const t = useTrans();
+
+    return (
+        <dl className="mt-2 grid gap-1 text-sm">
+            <Money
+                label={t('cash.settlement.line.collected')}
+                value={line.collected}
+            />
+            {line.settled && (
+                <Money
+                    label={t('cash.settlement.line.already')}
+                    value={line.settled}
+                />
+            )}
+            <Money label={t('cash.settlement.line.keeps')} value={line.keeps} />
+            <Money
+                label={t('cash.settlement.line.owes')}
+                value={line.owes}
+                strong
+            />
+            {line.returned && (
+                <Money
+                    label={t('cash.settlement.line.returned')}
+                    value={line.returned}
+                />
+            )}
+            <Money
+                label={t('cash.settlement.line.electronic')}
+                value={line.electronic}
+                strong
+            />
+        </dl>
+    );
+}
+
+function JobsSheet({
     open,
     onOpenChange,
     settlement,
@@ -207,62 +295,67 @@ function CashList({
                 side="bottom"
                 className="mx-auto flex max-h-[85dvh] max-w-xl flex-col gap-3 overflow-y-auto rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
                 aria-describedby={undefined}
-                data-test="cash-list"
+                data-test="settlement-list"
             >
                 <SheetHeader className="p-0 pr-8">
-                    <SheetTitle>
-                        {t('cash.settlement.in_hand')} · {settlement.cash}
-                    </SheetTitle>
+                    <SheetTitle>{t('cash.settlement.list')}</SheetTitle>
                 </SheetHeader>
                 {settlement.lines.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
                         {t('cash.settlement.empty')}
                     </p>
                 ) : (
-                    <ul className="space-y-2">
-                        {settlement.lines.map((line, index) => {
-                            const body = (
-                                <>
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block truncate font-semibold">
+                    <>
+                        <div
+                            className="da-raised rounded-2xl p-3"
+                            data-test="settlement-total"
+                        >
+                            <p className="font-semibold">
+                                {t('cash.settlement.total')}
+                            </p>
+                            <LineSums line={settlement} />
+                        </div>
+                        <ul className="space-y-2">
+                            {settlement.lines.map((line, index) => {
+                                const body = (
+                                    <>
+                                        <p className="truncate font-semibold">
                                             {line.customer ??
                                                 (line.number === null
                                                     ? t('cash.settlement.other')
                                                     : `#${line.number}`)}
-                                        </span>
-                                        <span className="block text-xs text-muted-foreground">
+                                        </p>
+                                        <p className="text-xs text-muted-foreground">
                                             <DateText
                                                 value={line.date}
                                                 format="date-only"
                                             />
                                             {line.number !== null &&
                                                 ` · #${line.number}`}
-                                        </span>
-                                    </span>
-                                    <span className="font-bold tabular-nums">
-                                        {line.amount}
-                                    </span>
-                                </>
-                            );
-                            const look =
-                                'da-card flex min-h-14 items-center gap-3 p-3';
+                                        </p>
+                                        <LineSums line={line} />
+                                    </>
+                                );
 
-                            return (
-                                <li key={index} data-test="cash-line">
-                                    {line.url ? (
-                                        <Link
-                                            href={line.url}
-                                            className={`${look} da-press`}
-                                        >
-                                            {body}
-                                        </Link>
-                                    ) : (
-                                        <div className={look}>{body}</div>
-                                    )}
-                                </li>
-                            );
-                        })}
-                    </ul>
+                                return (
+                                    <li key={index} data-test="settlement-line">
+                                        {line.url ? (
+                                            <Link
+                                                href={line.url}
+                                                className="da-card da-press block p-3"
+                                            >
+                                                {body}
+                                            </Link>
+                                        ) : (
+                                            <div className="da-card p-3">
+                                                {body}
+                                            </div>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </>
                 )}
                 {owner && owner.handedOver.length > 0 && (
                     <>
@@ -334,21 +427,25 @@ function CashList({
 }
 
 function HandOverForm({
-    memberId,
-    amount,
+    member,
+    settlement,
     today,
     onDone,
 }: {
-    memberId: number;
-    /** Everything in hand. */
-    amount: string;
+    member: { id: number; name: string };
+    settlement: Settlement;
     today: string;
     onDone: () => void;
 }) {
     const t = useTrans();
     // One key per window: the same tap sent twice is saved once.
     const key = useRef(newKey());
-    const form = useForm({ amount, date: today, note: '' });
+    const form = useForm({
+        // What the technician owes, not all the cash.
+        amount: settlement.owes_input,
+        date: today,
+        note: '',
+    });
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -357,7 +454,7 @@ function HandOverForm({
             amount: normalizeNumber(data.amount),
             request_key: key.current,
         }));
-        form.post(store(memberId).url, {
+        form.post(store(member.id).url, {
             preserveScroll: true,
             preserveState: true,
             onSuccess: onDone,
@@ -366,6 +463,12 @@ function HandOverForm({
 
     return (
         <form onSubmit={submit} className="grid gap-3">
+            <p className="text-sm text-muted-foreground">
+                {t('cash.handed_over.hint', {
+                    name: member.name,
+                    amount: settlement.owes,
+                })}
+            </p>
             <FormField
                 id="handed-amount"
                 label={t('cash.handed_over.amount')}

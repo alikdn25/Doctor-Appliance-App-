@@ -9,25 +9,22 @@ use App\Models\CustomerEmail;
 use App\Models\CustomerPhone;
 use App\Models\Estimate;
 use App\Models\Invoice;
-use App\Models\JobCostItem;
-use App\Models\JobNote;
-use App\Models\JobPart;
-use App\Models\JobReport;
-use App\Models\JobVisit;
 use App\Models\Payment;
 use App\Models\Property;
 use App\Models\ServiceJob;
 use App\Support\Audit\HistoryPresenter;
+use App\Support\Audit\JobHistory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The change log, for the Owner only: the history of one record (on its page) and the whole company's log
- * (Settings → Change log).
+ * The change log: the history of one record (on its page) and the whole company's log (Settings → Change log), for the
+ * Owner; the history of a job for everyone who can open the job (JobHistory). Nothing here changes an entry.
  */
 class HistoryController extends Controller
 {
@@ -41,13 +38,6 @@ class HistoryController extends Controller
 
     /** type => [model class, column pointing at the record] whose changes show in the record's history. */
     private const RELATED = [
-        'job' => [
-            [JobVisit::class, 'service_job_id'],
-            [JobPart::class, 'service_job_id'],
-            [JobCostItem::class, 'service_job_id'],
-            [JobNote::class, 'service_job_id'],
-            [JobReport::class, 'service_job_id'],
-        ],
         'customer' => [
             [Property::class, 'customer_id'],
             [CustomerPhone::class, 'customer_id'],
@@ -57,8 +47,16 @@ class HistoryController extends Controller
 
     public function show(Request $request, string $type, int $id): JsonResponse
     {
-        $this->authorizeOwner($request);
         abort_unless(isset(self::TYPES[$type]), 404);
+
+        // A job's history: everyone who can open the job (December 28 task). All other history is the Owner's.
+        if ($type === 'job') {
+            $job = ServiceJob::withTrashed()->findOrFail($id);
+            abort_unless($request->user()->hasRole(UserRole::Owner) || Gate::allows('view', $job), 403);
+
+            return response()->json(['entries' => JobHistory::entries($job, $request->user())]);
+        }
+        $this->authorizeOwner($request);
 
         $class = self::TYPES[$type];
         // The record must be the company's own (the global scope); deleted ones keep their history.
@@ -74,8 +72,8 @@ class HistoryController extends Controller
                     $query->orWhere(fn (Builder $q) => $q->where('auditable_type', (new Payment)->getMorphClass())->whereIn('auditable_id', $paymentIds));
                 }
 
-                // A job's history includes its visits, parts, cost lines, notes and reports; a customer's its
-                // addresses, phones and emails (owner's task of November 25: every correction is logged).
+                // A customer's history includes its addresses, phones and emails (owner's task of November 25: every
+                // correction is logged).
                 foreach (self::RELATED[$type] ?? [] as [$class, $column]) {
                     $ids = $class::query()->when(method_exists($class, 'bootSoftDeletes'), fn ($q) => $q->withTrashed())
                         ->where($column, $record->getKey())->pluck('id');
@@ -95,7 +93,7 @@ class HistoryController extends Controller
         $this->authorizeOwner($request);
 
         $filters = $request->validate([
-            'type' => ['nullable', Rule::in(['customer', 'job', 'estimate', 'invoice', 'payment', 'assistant', 'square_import', 'property', 'visit', 'task', 'part', 'expense', 'trip', 'note', 'cost', 'report', 'phone', 'email'])],
+            'type' => ['nullable', Rule::in(['customer', 'job', 'estimate', 'invoice', 'payment', 'assistant', 'square_import', 'property', 'visit', 'task', 'part', 'expense', 'trip', 'note', 'cost', 'report', 'phone', 'email', 'appliance'])],
             'source' => ['nullable', Rule::in(['web', 'bot', 'ai_assistant', 'public', 'console'])],
             'user' => ['nullable', 'integer'],
         ]);

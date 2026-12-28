@@ -41,6 +41,10 @@ class SaveBusinessExpense
                     $data['category_id'] = $category->id;
                 }
 
+                $expense->assertNotPaidBack();
+                if (array_key_exists('paid_by_user_id', $data) && ($request->has('paid_by') || $data['paid_by_user_id'] !== null)) {
+                    $expense->buyer_unknown = false;
+                }
                 $expense->fill($data);
                 if ($creating) {
                     $expense->forceFill(['currency' => currentCompany()->currency, 'created_by' => $request->user()->id]);

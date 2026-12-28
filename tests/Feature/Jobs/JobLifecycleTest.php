@@ -20,6 +20,7 @@ use App\Models\ServiceJob;
 use App\Models\SmsAccount;
 use App\Notifications\StrictArrivalReminder;
 use App\Support\Tenancy\CurrentCompany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -131,15 +132,12 @@ describe('deleting jobs', function () {
             ->and(Payment::withoutCompanyScope()->onlyTrashed()->where('provider_payment_id', 'D1')->exists())->toBeTrue();
     });
 
-    test('technicians delete their own jobs only when the company allows it', function () {
+    test('technicians never delete jobs, whatever the old company setting says', function () {
         $this->actingAs($this->tech)->delete(route('jobs.destroy', $this->job))->assertForbidden();
 
-        $this->company->update(['technicians_can_delete_jobs' => true]);
-        $notMine = ServiceJob::factory()->for($this->property)->create(['brand_id' => $this->brand->id]);
-        $this->delete(route('jobs.destroy', $notMine))->assertForbidden();
-
-        $this->delete(route('jobs.destroy', $this->job))->assertRedirect(route('jobs.mine'));
-        expect(ServiceJob::withoutCompanyScope()->withTrashed()->find($this->job->id)->deleted_by)->toBe($this->tech->id);
+        DB::table('companies')->where('id', $this->company->id)->update(['technicians_can_delete_jobs' => true]);
+        $this->delete(route('jobs.destroy', $this->job))->assertForbidden();
+        expect($this->job->fresh()->trashed())->toBeFalse();
 
         // Technicians cannot see or use the deleted list.
         $this->get(route('jobs.trash'))->assertForbidden();
@@ -310,13 +308,11 @@ describe('closing a job', function () {
             'default_payment_terms' => $settings->default_payment_terms->value,
             'business_hours' => $settings->business_hours ?? Company::defaultBusinessHours(),
             'closure_reasons' => ['customer_declined' => ['Too old to repair ', '', 'Other'], 'unable_to_repair' => []],
-            'technicians_can_delete_jobs' => true,
         ])->assertSessionHasNoErrors();
 
         $company = $this->company->fresh();
         expect($company->closureReasons(JobOutcome::CustomerDeclined))->toBe(['Too old to repair', 'Other'])
-            ->and($company->closureReasons(JobOutcome::UnableToRepair)[0])->toBe('Parts no longer available')
-            ->and($company->technicians_can_delete_jobs)->toBeTrue();
+            ->and($company->closureReasons(JobOutcome::UnableToRepair)[0])->toBe('Parts no longer available');
     });
 });
 

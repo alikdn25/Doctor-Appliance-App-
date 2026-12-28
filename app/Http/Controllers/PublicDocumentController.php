@@ -13,7 +13,6 @@ use App\Payments\PaymentProviderException;
 use App\Payments\PaymentProviders;
 use App\Support\Billing\DocumentPdf;
 use App\Support\Billing\DocumentPrint;
-use App\Support\Billing\Money;
 use App\Support\Billing\PublicDocument;
 use App\Support\PrivateMedia;
 use App\Support\Tenancy\CurrentCompany;
@@ -51,11 +50,11 @@ class PublicDocumentController extends Controller
                 && $document->balance > 0
                 && $providers->readyFor($company) !== null;
 
-            // Lock until paid: only the brand, number, date, a short description, the amount due and Pay.
+            // Lock until paid (December 28 task): the lines and prices, but no report, photos, part numbers or PDF.
             if ($document instanceof Invoice && $document->lockedForCustomer()) {
                 return Inertia::render('public/document', [
                     'token' => $document->public_token,
-                    'locked' => self::lockedData($document, $company),
+                    'locked' => DocumentPrint::locked($document),
                     'document' => null,
                     'canPay' => $canPay,
                     'locale' => $company->locale,
@@ -286,29 +285,6 @@ class PublicDocumentController extends Controller
     /**
      * @return array{0: Estimate|Invoice, 1: Company}
      */
-    /**
-     * What a locked invoice shows before it is paid.
-     *
-     * @return array<string, mixed>
-     */
-    private static function lockedData(Invoice $invoice, Company $company): array
-    {
-        $invoice->loadMissing(['brand', 'job', 'items']);
-        $description = trim((string) ($invoice->job?->description ?: $invoice->items->sortBy('position')->first()?->description));
-        $brand = DocumentPrint::data($invoice)['brand'];
-
-        return [
-            'brand' => $brand['name'] ?? $company->name,
-            'logo' => $brand['logo'] ?? null,
-            'color' => $brand['color'] ?? null,
-            'number' => $invoice->number,
-            'issued_on' => $invoice->issued_on?->toDateString(),
-            'description' => $description === '' ? null : mb_substr($description, 0, 160),
-            'amount_due' => Money::format(max(0, $invoice->balance), $invoice->currency, $company->locale),
-            'currency' => $invoice->currency,
-        ];
-    }
-
     private function resolve(string $token): array
     {
         $document = PublicDocument::find($token) ?? abort(404);

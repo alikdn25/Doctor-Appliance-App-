@@ -45,6 +45,9 @@ export type DocumentItem = {
     supplier: string | null;
     unit_cost: number | null;
     costs_editable?: boolean;
+    paid_by?: number | null;
+    paid_by_editable?: boolean;
+    paid_out?: boolean;
     private_difference?: number | null;
     supplier_taxes: {
         tax_rate_id: number | null;
@@ -101,6 +104,8 @@ export type BillingDocument = DocumentRow & {
     prices_include_tax: boolean;
     /** Invoices: the customer sees only the amount and Pay until it is paid. */
     lock_until_paid?: boolean;
+    /** Locked and not paid in full: the customer cannot open the PDF now. */
+    locked_now?: boolean;
     subtotal: number;
     discount_total: number;
     tax_total: number;

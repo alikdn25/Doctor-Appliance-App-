@@ -26,7 +26,7 @@ use Inertia\Testing\AssertableInertia as Assert;
  */
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-10-14 12:00', 'America/Vancouver'));
-    $this->company = Company::factory()->create();
+    $this->company = Company::factory()->create(['warranty_labor_value' => 30, 'warranty_labor_unit' => 'days', 'warranty_parts_value' => 90, 'warranty_parts_unit' => 'days']);
     $this->owner = memberOf($this->company, UserRole::Owner);
     $this->tech = memberOf($this->company, UserRole::Technician);
     $this->brand = Brand::factory()->create(['company_id' => $this->company->id]);

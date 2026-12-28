@@ -35,6 +35,7 @@ use App\Support\Billing\Money;
 use App\Support\Billing\PublicDocument;
 use App\Support\Jobs\JobPayer;
 use App\Support\Locale\Currencies;
+use App\Support\Payouts\PartBuyers;
 use App\Support\Statistics\ApplianceGuess;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -87,16 +88,17 @@ class VoiceCloser
         )->json();
 
         $lines = [];
-        $defaultTaxes = ChargeLines::defaultIds();
+        $defaultTaxes = ['service' => ChargeLines::defaultIds(), 'part' => ChargeLines::kindIds(LineKind::Part)];
         foreach ((array) ($raw['lines'] ?? []) as $line) {
             $amount = (float) ($line['amount'] ?? 0);
             if ($amount > 0) {
+                $kind = ($line['kind'] ?? '') === 'part' ? 'part' : 'service';
                 $lines[] = [
                     'description' => mb_substr(trim((string) ($line['description'] ?? '')) ?: __('assistant.invoice.default_line'), 0, 500),
                     'amount' => round($amount, 2),
-                    'kind' => ($line['kind'] ?? '') === 'part' ? 'part' : 'service',
-                    // The first company tax is ticked; the technician changes the ticks in the preview.
-                    'tax_rate_ids' => $defaultTaxes,
+                    'kind' => $kind,
+                    // Work: the first company tax; a part: every tax charged on parts. The technician changes the ticks.
+                    'tax_rate_ids' => $defaultTaxes[$kind],
                     'check' => (bool) ($line['check'] ?? false),
                 ];
             }
@@ -215,6 +217,7 @@ class VoiceCloser
             app(JobExpenses::class)->add($job, $user, array_map(fn (array $line) => [
                 'description' => $line['description'] ?? null,
                 'amount' => Currencies::toMinor((string) $line['amount'], $company->currency),
+                ...(array_key_exists('paid_by', $line) ? ['paid_by' => PartBuyers::resolve($user, $line['paid_by'])] : []),
             ], array_values((array) ($data['expenses'] ?? []))));
 
             $invoice = null;

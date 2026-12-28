@@ -15,6 +15,9 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { DayMap } from '@/components/calendar/day-map';
 import { NoTimeStrip } from '@/components/calendar/no-time-strip';
+import type { Paginated } from '@/components/pagination-links';
+import { filterQuery, JobFilters } from '@/components/jobs/job-filters';
+import type { JobFilterState } from '@/components/jobs/job-filters';
 import { JobSearchResults } from '@/components/jobs/job-search-results';
 import type { JobRow } from '@/components/jobs/types';
 import { SearchField } from '@/components/ui/search-field';
@@ -84,7 +87,12 @@ import {
 type Props = {
     /** The same search as Jobs: any job, deleted ones marked. */
     search?: string;
-    searchResults?: { data: JobRow[]; total: number } | null;
+    jobFilters: JobFilterState;
+    searchResults?: {
+        data: JobRow[];
+        total: number;
+        links: Paginated<JobRow>['links'];
+    } | null;
     view: 'day' | 'week' | 'map';
     date: string;
     today: string;
@@ -113,6 +121,7 @@ const snap = (minutes: number) => Math.round(minutes / 15) * 15;
 
 export default function CalendarPage({
     search = '',
+    jobFilters,
     searchResults = null,
     view,
     date,
@@ -153,6 +162,12 @@ export default function CalendarPage({
             // Storage unavailable (private mode): the choice lasts for this page only.
         }
     };
+    const find = (text: string, chosen: Record<string, string>) =>
+        router.get(
+            calendar().url,
+            { view, date, ...(text ? { search: text } : {}), ...chosen },
+            { preserveScroll: true, preserveState: true },
+        );
     const [filtersOpen, setFiltersOpen] = useState(false);
     // All / Me / one person, over Day, Week and Map (December 23 task).
     const {
@@ -600,29 +615,26 @@ export default function CalendarPage({
                             <div className="border-t p-3">{toSchedule}</div>
                         </details>
 
-                        <SearchField
-                            value={search}
-                            placeholder={t('jobs.search')}
-                            onSearch={(value) =>
-                                router.get(
-                                    calendar().url,
-                                    {
-                                        view,
-                                        date,
-                                        ...(value ? { search: value } : {}),
-                                    },
-                                    {
-                                        preserveScroll: true,
-                                        preserveState: true,
-                                    },
-                                )
-                            }
-                        />
+                        <JobFilters
+                            state={jobFilters}
+                            total={searchResults?.total ?? null}
+                            onChange={(next) => find(search, next)}
+                        >
+                            <SearchField
+                                value={search}
+                                placeholder={t('jobs.search')}
+                                onSearch={(value) =>
+                                    find(value, filterQuery(jobFilters))
+                                }
+                            />
+                        </JobFilters>
                         {searchResults && (
                             <section data-test="calendar-search-results">
                                 <JobSearchResults
                                     jobs={searchResults.data}
                                     total={searchResults.total}
+                                    links={searchResults.links}
+                                    filtered={jobFilters.chips.length > 0}
                                 />
                             </section>
                         )}

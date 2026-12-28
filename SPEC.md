@@ -90,7 +90,7 @@ Every customer-facing document and message uses the brand of the job.
 | ------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Owner         | Everything in the company, billing, settings                                                                               |
 | Office/Admin  | Customers, jobs, scheduling, estimates, invoices, messaging, reports                                                       |
-| Technician    | Own assigned jobs, customers/appliances on those jobs, create estimates/invoices on site, take payments                    |
+| Technician    | Own assigned jobs, customers/appliances on those jobs, create estimates/invoices on site, take payments; corrects their jobs while "Can edit jobs" is on (§7.34) |
 | Subcontractor | Only jobs explicitly passed to them; no prices/margins unless allowed; their payout share is recorded                      |
 | Collector     | Unpaid invoices list, customer contact info for those invoices, messaging and calling from the brand number. Nothing else. |
 
@@ -931,7 +931,8 @@ set up is built, stays off and says what is missing.
   number of deleted jobs when it is above 0).
 - In All jobs and Deleted a line under the header names the mode; its ✕ goes back to the open jobs.
 - The count under the header ("1 job") is the count of the mode shown.
-- The trash is unchanged: deleted jobs are kept 30 days and restored with one tap.
+- The trash is unchanged: deleted jobs are kept 30 days and restored with one tap. Only the Owner and Admins delete and
+  restore jobs (December 28).
 
 ### 7.24 Deleting jobs, no Cash on hand, Statistics, My expenses, Close by voice (owner's task of November 24)
 
@@ -1344,19 +1345,93 @@ RU / EN, independent of the keyboard.**
   in part. A cancelled payment, another method, a deleted job and a refund in cash change it at once. A refund in cash
   comes out of the payment's cash while its holder still has it, otherwise from the person giving it back. Cash with the
   Owner is not in the settlement.
-- **Result** = to pay out (shares + bonuses + money back for parts, §7.32) − cash in hand. Above zero the company owes the
-  technician, below zero the technician owes the company, zero is "All settled". One calculation
-  (`TechnicianLedger::settlement`) for every screen and for the payout. Shares, records and statistics do not depend on
-  cash.
-- **Owner**: the card on top of Overview and Payouts ("You owe Anton $55.00" / "Anton owes you $80.00", Technician's share,
-  Cash in hand with the list of jobs), and cash and result on every card of Technicians. "Cash handed over" (Owner only:
-  amount, all of it by default; date; note) can be undone.
-- **Paid out**: the share of the ticked jobs, minus cash, to transfer; "Deduct cash in hand" is on by default. The cash is
-  settled together with the payout, in one step, up to the share; more cash than share transfers 0 and the rest stays for
-  the next payout. A payment cancelled after it was settled leaves the past payout as it is and is paid back with the next
-  one. History: share, taken off in cash, transferred, method.
-- **Technician**: the same card in My cabinet ("You will receive $55.00" / "You owe the company $80.00") and the result on
-  Today; only their own money, and a debt is never red.
+- **Two amounts, job by job** (owner's task of December 28; they replace the single result). Due for a job = share + bonus
+  + money back for parts. Out of the cash of that job the technician keeps what is due for it, never more than the cash.
+  "Owes in cash" = the job's cash − what they keep; "By e-transfer" = due − what they kept. On a job that is not closed or
+  is paid in part all its cash is owed until it is closed. Both amounts are added up over the unpaid jobs and are never
+  taken off each other. One calculation (`TechnicianLedger::settlement`) for every screen and for the payout. Shares,
+  records and statistics do not depend on cash.
+- **Owner** (Overview and Payouts): "Send to Anton by e-transfer: $214.76" and "Anton owes you in cash: $46.75", the same
+  size, always both, also at $0.00; below in small print Technician's share, Parts paid back, Cash collected, Anton keeps
+  from cash. A tap on an amount lists the jobs (date, customer, number, cash collected, keeps, hands over, by e-transfer);
+  the totals of the list are the amounts of the card. Every card of Technicians shows both amounts.
+- **Cash handed over** (Owner only) starts with what the technician owes, not all the cash. The entry records the jobs the
+  cash came from: first what is owed, oldest job first; anything over it comes out of what the technician kept and is
+  added to the e-transfer. A part is possible, and undo puts everything back.
+- **Paid out**: share, parts paid back, kept from cash, "Send by e-transfer", and on a line of its own "Anton still owes
+  you in cash". "Deduct cash owed from the transfer" is off by default; on, it takes the debt off the transfer (never more
+  than the transfer) and settles it in the same step. A payout settles only the cash kept on its jobs. Jobs with a
+  transfer of $0 can be closed by a payout too. History: share, parts paid back, kept from cash, taken off for the debt,
+  transferred, method. The same tap sent twice pays once.
+- A payment cancelled after it was settled leaves the past payout as it is and is evened out later. Payouts made before
+  December 28 keep their amounts; cash handed over or settled before counts and is not asked for again.
+- **Technician** (the card on Today and My cabinet): "You will receive by e-transfer" and "You owe the company in cash" with
+  the same list, only their own money. No profit, percent or other technicians reach their device; a debt is never red.
+
+### 7.34 Who bought the part, the invoice before payment, corrections by technicians, filters (owner's task of December 28)
+
+#### 7.34.1 Who paid
+
+- "Who paid" replaces the tick "Paid by technician": "Company" or a technician by name (those of the job first). It is on
+  every line of its own: My expenses, the cost of a part or material on the invoice, the job's other costs, Close by
+  voice, and an expense from a receipt photo linked to a job. Default: the office → Company, a technician → themselves.
+  The Owner and Admins choose anybody, a technician only themselves or the company.
+- The cost always comes off the job's profit before the shares, whoever paid. Bought by a technician: the full amount with
+  tax is paid back to that technician on top of the share, also when they are not on the job (then without a share) and
+  whoever entered it. Bought by the company: nothing is paid back.
+- One purchase counts once: the same amount in an expense and in a part's cost shows "Same part entered twice?" with
+  "Remove one"; saving is never refused.
+- Each line on the job says "Paid by Anton" or "Paid by company". The Owner's "Settlement for this job": invoice without
+  taxes, parts, profit, percent, share, parts paid back and to whom. The buyer can be corrected until the money is paid
+  back; then it says "Paid out". Changes are in the history.
+- Older lines: ticked and entered by a technician → that technician; ticked and entered by the office → the job's only
+  technician, or with several the Owner is asked "Who paid?" and nothing is paid back until answered; not ticked → Company.
+
+#### 7.34.2 The customer's invoice before payment
+
+- With "Lock until paid" the page and the email show the appliance (type and brand), the job's address, the lines under
+  Labour, Parts and Materials (text, quantity, price), discount, subtotal, each tax, total, paid, balance, the warranty of
+  each labour and part line, the warranty terms and Pay. An invoice without lines shows the job's description.
+- Until it is paid in full the work report, photos, PDF and part numbers are not sent to the customer in any way: page,
+  its data, email, receipt of a part payment or direct link. After payment everything opens at the same link. The cost,
+  supplier, internal lines and notes and the buyer of a part are never shown.
+- It applies to unpaid invoices sent before, by their old links; nothing is sent again. "See what the customer sees"
+  before sending opens the same page.
+
+#### 7.34.3 Corrections by technicians, history, notice
+
+- **Can edit jobs** (Owner → Technicians → technician; on for everyone at first, only the Owner changes it): on the jobs
+  they are assigned to, open or closed, a technician corrects the customer's name, phones and email, the address, unit
+  and gate code, tenant, appliance, problem, notes, and the date and time (on a closed job: of its last visit). It is a
+  right of its own (`ServiceJobPolicy::correct`), not `update`: no deleting, restoring, handing over, assigning, shares or
+  payouts. With it off a technician still fills in an empty address, brand, model or serial. Nothing goes to the customer
+  without its box ticked.
+- **History** of a job is open to everyone who can open the job: who, when, the field, old and new value; also the
+  customer's name, contacts, address, tenant and appliance when they were changed from this job (not from another one).
+  Costs, the company's expenses, profit, percent, shares, bonuses and payouts are for the Owner only (a technician sees
+  their own expenses); the server leaves them out. Entries cannot be changed or deleted. The company's change log and the
+  history of other records stay the Owner's.
+- **Notice**: "Anton changed job #1107 (Shez): phone, address", a push and a notification to the Owner that opens the job's
+  History. Corrections of one job by one technician within 5 minutes are one notice. Filling in what was empty on the
+  rating plate and the Owner's own corrections send none.
+
+#### 7.34.4 Filters of the job search
+
+- "Filters" with the number of filters on, next to the search field of My Jobs, Jobs and the calendar: Status (Open /
+  Closed / All), City, Brand of the appliance, Appliance type, Technician (office only), period From – To. They work
+  together, with the text or without it. City and Brand are lists of what is in the jobs the person may open, with a
+  search. Each one is a chip over the results; "Clear all"; the number of jobs found.
+- A misspelt brand is found ("Bloomberg" → "Blomberg"), after the exact matches.
+
+#### 7.34.5 Warranty and tax on parts
+
+- Defaults of a new company: labour 12 months, parts 3 months. "3 months · 12 months · Custom" (days, weeks, months) for
+  parts stands on the invoice and estimate as soon as there is a part, on each part line and in the settings. A price
+  book item's own warranty comes first; an invoice from an estimate takes the estimate's; saved documents keep theirs.
+- New lines get the default taxes of their type on every path (form, price book, the job's parts, Close by voice,
+  assistant, "+"): a tax can apply to parts by default and not to labour (Settings → Taxes). Changing a line's type
+  brings the defaults of that type unless the taxes were ticked by hand. Lines without a type (New charge, Close job)
+  start with the first tax, as before.
 
 ## 8. Google review requests
 

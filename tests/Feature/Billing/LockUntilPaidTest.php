@@ -37,7 +37,7 @@ test('a new invoice is locked until paid by default and the checkbox turns it of
     expect($invoice->fresh()->lock_until_paid)->toBeFalse();
 });
 
-test('a locked invoice gives no PDF and no lines online until it is paid in full', function () {
+test('a locked invoice shows its lines but gives no PDF online until it is paid in full', function () {
     $invoice = lockedInvoice($this);
     $token = inCompany($this->company, fn () => PublicDocument::token($invoice));
     app(CurrentCompany::class)->forget();
@@ -49,7 +49,7 @@ test('a locked invoice gives no PDF and no lines online until it is paid in full
         ->where('report', null)
         ->where('locked.number', $invoice->number)
         ->where('locked.amount_due', '$280.50')
-        ->missing('locked.items'));
+        ->has('locked.groups.0.items', 2));
     $this->get(route('documents.public.pdf', $token))->assertNotFound();
 
     // Paid in full: the whole invoice and the PDF.
@@ -74,7 +74,7 @@ test('a partly paid locked invoice stays locked', function () {
     $this->get(route('documents.public.pdf', $token))->assertNotFound();
 });
 
-test('the email of a locked invoice carries only the payment link, no PDF', function () {
+test('the email of a locked invoice carries the payment link and no PDF', function () {
     Mail::fake();
     $invoice = lockedInvoice($this);
 
@@ -103,7 +103,7 @@ test('the email of a locked unpaid invoice says nothing about an attachment, on 
     $total = inCompany($this->company, fn () => Money::format($invoice->fresh()->total, $invoice->currency, $this->company->locale));
 
     expect($message)
-        ->toContain("Your invoice {$invoice->number} for {$total} is ready.\n\nYou can pay it securely online using the button below. The full invoice with the work report and photos will be available after payment.")
+        ->toContain("Your invoice {$invoice->number} for {$total} is ready.\n\nYou can pay it securely online using the button below. The work report, photos and PDF will be available after payment.")
         ->not->toContain('attached');
 
     // Send, then Resend.
@@ -113,7 +113,7 @@ test('the email of a locked unpaid invoice says nothing about an attachment, on 
     Mail::assertQueued(DocumentMail::class, 2);
     Mail::assertQueued(DocumentMail::class, fn (DocumentMail $mail) => $mail->attachments() === []
         && ! str_contains(mb_strtolower($mail->render()), 'attached')
-        && str_contains($mail->render(), 'The full invoice with the work report and photos will be available after payment.'));
+        && str_contains($mail->render(), 'The work report, photos and PDF will be available after payment.'));
 });
 
 test('an invoice without the lock keeps the usual text with the PDF attached', function () {

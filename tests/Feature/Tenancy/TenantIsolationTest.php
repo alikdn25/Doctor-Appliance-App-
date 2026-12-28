@@ -19,6 +19,7 @@ use App\Models\BrandAddress;
 use App\Models\BusinessExpense;
 use App\Models\BusinessExpenseCategory;
 use App\Models\CashMovement;
+use App\Models\CashMovementPart;
 use App\Models\Charge;
 use App\Models\Company;
 use App\Models\Concerns\BelongsToCompany;
@@ -37,6 +38,7 @@ use App\Models\InvoicePaymentLink;
 use App\Models\JobAppliance;
 use App\Models\JobAssignee;
 use App\Models\JobBringItem;
+use App\Models\JobCorrectionAlert;
 use App\Models\JobCostItem;
 use App\Models\JobNote;
 use App\Models\JobPart;
@@ -96,9 +98,9 @@ beforeEach(function () {
     $this->taxA = TaxRate::factory()->create(['company_id' => $this->companyA->id]);
     $this->taxB = TaxRate::factory()->create(['company_id' => $this->companyB->id]);
 
-    $this->customerA = Customer::factory()->for($this->companyA)->withPhone('604-555-0101')->withEmail('a@example.com')->create(['first_name' => 'Alice']);
+    $this->customerA = Customer::factory()->for($this->companyA)->withPhone('604-555-0101')->withEmail('a@example.com')->create(['first_name' => 'Alice', 'last_name' => 'Smith']);
     $this->customerB = Customer::factory()->for($this->companyB)->withPhone('604-555-0202')->withEmail('b@example.com')->create(['first_name' => 'Bella']);
-    $this->propertyA = Property::factory()->for($this->customerA)->create();
+    $this->propertyA = Property::factory()->for($this->customerA)->create(['line1' => '12 Main Street']);
     $this->propertyB = Property::factory()->for($this->customerB)->create(['line1' => '1 Secret St']);
     $this->applianceA = Appliance::factory()->for($this->propertyA)->create();
     $this->applianceB = Appliance::factory()->for($this->propertyB)->create(['type' => 'washer', 'model_number' => 'SECRETMODEL']);
@@ -151,6 +153,7 @@ beforeEach(function () {
             ]);
             $link->invoice_id = $invoice->id;
             $link->save();
+            JobCorrectionAlert::create(['service_job_id' => $job->id, 'user_id' => $owner->id, 'fields' => ['phone'], 'due_at' => now()]);
             SmsThread::create(['phone' => '+1604555'.str_pad((string) currentCompany()->id, 4, '0', STR_PAD_LEFT), 'urgent' => true]);
             PushAction::create(['user_id' => $owner->id, 'token' => Str::random(48), 'kind' => 'sms_incoming', 'title' => 'Secret', 'body' => 'Secret', 'actions' => [], 'expires_at' => now()->addDay()]);
             BookingLink::create(['token' => Str::random(40), 'phone' => '+16045550199', 'name' => 'Secret', 'expires_at' => now()->addDays(7)]);
@@ -178,7 +181,8 @@ beforeEach(function () {
             ReportPhoto::create(['reportable_type' => 'job_report', 'reportable_id' => $report->id,
                 'job_photo_id' => JobPhoto::query()->where('service_job_id', $job->id)->value('id'), 'position' => 0]);
             TaxReserveTransfer::create(['month' => now()->startOfMonth()->toDateString(), 'amount' => 777, 'currency' => $invoice->currency, 'transferred_on' => now()->toDateString(), 'created_by' => $owner->id]);
-            CashMovement::create(['user_id' => $owner->id, 'type' => 'collected', 'amount' => 5000, 'currency' => $invoice->currency, 'occurred_on' => now()->toDateString()]);
+            CashMovement::create(['user_id' => $owner->id, 'type' => 'collected', 'amount' => 5000, 'currency' => $invoice->currency, 'occurred_on' => now()->toDateString()])
+                ->parts()->create(['amount' => 100]);
             $company = currentCompany();
             $expenseCategory = BusinessExpenseCategory::query()->forceCreate(['name' => 'Fuel', 'created_by' => $owner->id]);
             BusinessExpense::query()->forceCreate([
@@ -247,10 +251,12 @@ dataset('tenant models', [
     'job status changes' => [JobStatusChange::class],
     'job photos' => [JobPhoto::class],
     'job bring items' => [JobBringItem::class],
+    'job correction alerts' => [JobCorrectionAlert::class],
     'job cost items' => [JobCostItem::class],
     'supplier receipts' => [SupplierReceipt::class],
     'supplier receipt links' => [SupplierReceiptLink::class],
     'cash movements' => [CashMovement::class],
+    'cash movement parts' => [CashMovementPart::class],
     'trips' => [Trip::class],
     'tasks' => [Task::class],
     'suppliers' => [Supplier::class],
@@ -316,7 +322,7 @@ test('every tenant-owned model is covered by isolation tests', function () {
         Appliance::class, Brand::class, BrandAddress::class, BusinessExpense::class, BusinessExpenseCategory::class, Customer::class, CustomerEmail::class, GoogleProfile::class, Message::class, MessageRead::class, ReviewRequest::class, SmsAccount::class, SmsRegistration::class, SmsThread::class, PushAction::class, DriveBackup::class, BookingLink::class,
         CustomerPhone::class, Estimate::class, EstimateItem::class, Invoice::class, InvoiceAttachment::class, InvoiceItem::class, InvoicePaymentLink::class, Payment::class,
         PaymentProviderConnection::class,
-        JobAppliance::class, JobAssignee::class, JobBringItem::class, JobCostItem::class, SupplierReceipt::class, SupplierReceiptLink::class, CashMovement::class, JobPhoto::class, JobStatusChange::class,
+        JobAppliance::class, JobAssignee::class, JobBringItem::class, JobCorrectionAlert::class, JobCostItem::class, SupplierReceipt::class, SupplierReceiptLink::class, CashMovement::class, CashMovementPart::class, JobPhoto::class, JobStatusChange::class,
         JobVisit::class, JobVisitAssignee::class,
         Membership::class, Property::class, Service::class, ServiceJob::class, TaxRate::class, TaxReserveTransfer::class, Trip::class, BotToken::class,
         Task::class, Supplier::class, Charge::class, JobPart::class, JobNote::class, JobReport::class, ReportPhoto::class, AiRequest::class, AssistantMessage::class, AssistantAction::class, SquareImport::class, SquareImportCustomer::class, SquareInvoice::class, ProblemReport::class, UsageEvent::class, InconvenienceReport::class, AppReview::class, AppReviewSuggestion::class,

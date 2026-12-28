@@ -12,6 +12,7 @@ use App\Support\Payouts\TechnicianPayouts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 /**
@@ -56,7 +57,6 @@ class PayoutController extends Controller
         TechnicianController::authorizeTechnician($membership);
         $request->replace(MoneyInput::cleanPaths($request->input(), ['amount']));
         $data = $request->validate([
-            // Empty: only money owed back for cash taken off before.
             'job_ids' => ['present', 'array'],
             'job_ids.*' => ['integer'],
             'paid_on' => ['required', 'date'],
@@ -66,11 +66,16 @@ class PayoutController extends Controller
             'to' => ['nullable', 'date'],
             // The total on the screen (minor units) and the key of this tap.
             'expected' => ['nullable', 'integer'],
-            // "Deduct cash in hand", on by default, and the cash on the screen.
+            'expected_transfer' => ['nullable', 'integer'],
+            // "Deduct cash owed from the transfer", off by default.
             'deduct_cash' => ['nullable', 'boolean'],
-            'expected_cash' => ['nullable', 'integer'],
             'request_key' => ['nullable', 'string', 'max:64'],
         ]);
+
+        // A window opened before the two amounts counted the transfer another way.
+        if ($request->has('expected_cash') && ! isset($data['expected_transfer'])) {
+            throw ValidationException::withMessages(['amount' => __('cabinet.errors.changed')]);
+        }
 
         TechnicianPayouts::payOut(
             $membership,
@@ -83,8 +88,8 @@ class PayoutController extends Controller
             $data['to'] ?? null,
             $data['request_key'] ?? null,
             isset($data['expected']) ? (int) $data['expected'] : null,
-            (bool) ($data['deduct_cash'] ?? true),
-            isset($data['expected_cash']) ? (int) $data['expected_cash'] : null,
+            (bool) ($data['deduct_cash'] ?? false),
+            isset($data['expected_transfer']) ? (int) $data['expected_transfer'] : null,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('payouts.paid_out_done')]);

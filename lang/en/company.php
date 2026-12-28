@@ -104,7 +104,6 @@ return [
         'parts_stale_days' => 'Parts waiting too long after (days)',
         'estimate_stale_days' => 'Estimate without an answer after (days)',
         'estimate_valid_days' => 'Estimates valid for (days)',
-        'technicians_can_delete_jobs' => 'Allow technicians to delete jobs',
         'works_alone' => 'Who does the jobs',
         'technicians_see_costs' => 'Technicians can view shared job expenses and receipts',
         'accepts_cash' => 'Accept cash payments',

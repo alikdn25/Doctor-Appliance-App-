@@ -250,6 +250,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('today', [JobController::class, 'mine'])->name('jobs.mine');
         Route::get('my-jobs', fn (Request $request) => redirect()->to('/today'.($request->getQueryString() ? '?'.$request->getQueryString() : '')));
         Route::get('jobs/not-completed', JobBacklogController::class)->name('jobs.backlog');
+        Route::get('jobs/filter-options', [JobController::class, 'filterOptions'])->name('jobs.filter-options');
         Route::get('jobs/customers', [JobController::class, 'lookup'])->name('jobs.lookup');
         Route::post('jobs/parse-message', BookingTextController::class)->middleware('throttle:30,1')->name('jobs.parse-message');
         Route::get('jobs/quick-booking', [QuickBookingController::class, 'show'])->name('jobs.quick-booking');
@@ -271,6 +272,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         // My expenses of a job (owner's task of November 24): business expenses linked to the job.
         Route::post('jobs/{job}/my-expenses', [JobExpenseController::class, 'store'])->name('jobs.my-expenses.store');
         Route::put('jobs/{job}/my-expenses/{expense}', [JobExpenseController::class, 'update'])->name('jobs.my-expenses.update');
+        // "Who paid" of any purchase of the job, and "Same part entered twice?" → "Remove one".
+        Route::put('jobs/{job}/purchases/{type}/{id}/buyer', [JobExpenseController::class, 'buyer'])->whereNumber('id')->name('jobs.purchases.buyer');
+        Route::post('jobs/{job}/purchases/remove-duplicate', [JobExpenseController::class, 'removeDuplicate'])->name('jobs.purchases.remove-duplicate');
         Route::delete('jobs/{job}/my-expenses/{expense}', [JobExpenseController::class, 'destroy'])->name('jobs.my-expenses.destroy');
         Route::post('receipts/{receipt}/links', [JobCostController::class, 'linkReceipt'])->name('receipts.link');
         Route::get('receipts/{receipt}', [JobCostController::class, 'showReceipt'])->name('receipts.show');
@@ -433,6 +437,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('invoices/{invoice}/payment-link', [PaymentLinkController::class, 'store'])->name('invoices.payment-link');
         Route::get('estimates/{estimate}/pdf', [DocumentDeliveryController::class, 'estimatePdf'])->name('estimates.pdf');
         Route::get('invoices/{invoice}/pdf', [DocumentDeliveryController::class, 'invoicePdf'])->name('invoices.pdf');
+        Route::get('invoices/{invoice}/customer-view', [DocumentDeliveryController::class, 'customerView'])->name('invoices.customer-view');
         Route::post('estimates/{estimate}/send', [DocumentDeliveryController::class, 'sendEstimate'])->middleware('throttle:30,1')->name('estimates.send');
         Route::post('invoices/{invoice}/send', [DocumentDeliveryController::class, 'sendInvoice'])->middleware('throttle:30,1')->name('invoices.send');
         Route::post('estimates/{estimate}/sms', [DocumentDeliveryController::class, 'smsEstimate'])->middleware('throttle:30,1')->name('estimates.sms');
@@ -549,6 +554,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('technicians', [TechnicianController::class, 'index'])->name('technicians.index');
             Route::get('technicians/{membership}', [TechnicianController::class, 'show'])->name('technicians.show');
             Route::get('technicians/{membership}/need-to-close', [TechnicianController::class, 'needToClose'])->name('technicians.need-to-close');
+            Route::put('technicians/{membership}/edit-jobs', [TechnicianController::class, 'editJobs'])->name('technicians.edit-jobs');
             Route::put('technicians/{membership}/percent', [TechnicianController::class, 'percent'])->name('technicians.percent');
             Route::post('technicians/{membership}/percent/apply', [TechnicianController::class, 'applyPercent'])->name('technicians.percent.apply');
             Route::get('team/{membership}/payouts', [PayoutController::class, 'show'])->name('team.payouts');

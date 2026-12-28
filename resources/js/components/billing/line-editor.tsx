@@ -15,6 +15,10 @@ import {
     toNumber,
 } from './money';
 import { NumberHint } from './number-hint';
+import { WarrantyLength } from './warranty-length';
+import type { Length } from './warranty-length';
+import { WhoPaid } from './who-paid';
+import type { Buyers } from './who-paid';
 import type { ServiceOption } from './types';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -66,12 +70,22 @@ export type Line = {
     warranty_own: boolean;
     /** The price was typed by hand or came from the price book. */
     price_touched: boolean;
+    /** The taxes were ticked by hand: another line type keeps them. */
+    taxes_own: boolean;
+    /** Who paid for the part: a technician, or null = the company. */
+    paid_by: number | null;
+    /** As saved; undefined = not saved yet. Only a change is sent. */
+    paid_by_saved?: number | null;
+    paid_by_editable: boolean;
+    /** Paid back to the technician: the cost and the buyer stay as they are. */
+    paid_out: boolean;
 };
 
-export type Length = { value: number; unit: string };
+export type { Length } from './warranty-length';
 
 export type LineSetup = {
     costs_visible: boolean;
+    buyers?: Buyers | null;
     warranty: {
         labor: Length;
         parts: Length;
@@ -117,6 +131,10 @@ export const newLine = (patch: Partial<Line> = {}): Line => ({
     warranty_unit: 'days',
     warranty_own: false,
     price_touched: false,
+    taxes_own: false,
+    paid_by: null,
+    paid_by_editable: false,
+    paid_out: false,
     ...patch,
 });
 
@@ -393,7 +411,11 @@ export function LineEditor({
         const ids = on
             ? [...new Set([...activeTaxIds, id])]
             : activeTaxIds.filter((x) => x !== id);
-        onChange({ tax_rate_ids: ids, taxable: ids.length > 0 });
+        onChange({
+            tax_rate_ids: ids,
+            taxable: ids.length > 0,
+            taxes_own: true,
+        });
     };
 
     const saveToPriceBook = () => {
@@ -650,66 +672,21 @@ export function LineEditor({
                             {/* Materials carry no warranty; a line follows the document's warranty until changed here. */}
                             {warranty && (
                                 <div className="space-y-1">
-                                    <div className="grid grid-cols-[1fr_2fr] gap-2">
-                                        <div>
-                                            <label className="text-xs text-muted-foreground">
-                                                {t('billing.line.own_warranty')}
-                                            </label>
-                                            <Input
-                                                aria-label={t(
-                                                    'billing.warranty',
-                                                )}
-                                                inputMode="numeric"
-                                                value={String(warranty.value)}
-                                                onChange={(e) =>
-                                                    onChange({
-                                                        warranty_value:
-                                                            e.target.value.replace(
-                                                                /\D/g,
-                                                                '',
-                                                            ),
-                                                        warranty_unit:
-                                                            warranty.unit,
-                                                        warranty_own: true,
-                                                    })
-                                                }
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="text-xs text-muted-foreground">
-                                                {warranty.value === 0
-                                                    ? t('billing.no_warranty')
-                                                    : ' '}
-                                            </label>
-                                            <NativeSelect
-                                                aria-label={t(
-                                                    'billing.warranty_unit',
-                                                )}
-                                                value={warranty.unit}
-                                                onChange={(e) =>
-                                                    onChange({
-                                                        warranty_value: String(
-                                                            warranty.value,
-                                                        ),
-                                                        warranty_unit:
-                                                            e.target.value,
-                                                        warranty_own: true,
-                                                    })
-                                                }
-                                            >
-                                                {setup.warranty_units.map(
-                                                    (u) => (
-                                                        <option
-                                                            key={u.value}
-                                                            value={u.value}
-                                                        >
-                                                            {u.label}
-                                                        </option>
-                                                    ),
-                                                )}
-                                            </NativeSelect>
-                                        </div>
-                                    </div>
+                                    <WarrantyLength
+                                        label={t('billing.line.own_warranty')}
+                                        value={warranty}
+                                        units={setup.warranty_units}
+                                        onChange={(length) =>
+                                            onChange({
+                                                warranty_value: String(
+                                                    length.value,
+                                                ),
+                                                warranty_unit: length.unit,
+                                                warranty_own: true,
+                                            })
+                                        }
+                                        testId="line-warranty"
+                                    />
                                     {line.warranty_own && (
                                         <button
                                             type="button"
@@ -909,6 +886,38 @@ export function LineEditor({
                                         </p>
                                     )}
                                 </div>
+                            )}
+
+                            {goods && line.paid_out ? (
+                                <p
+                                    className="flex items-center justify-between gap-2 text-sm"
+                                    data-test="line-paid-out"
+                                >
+                                    <span>
+                                        {t('expenses.buyer.by', {
+                                            name:
+                                                setup.buyers?.people.find(
+                                                    (p) =>
+                                                        p.id === line.paid_by,
+                                                )?.name ?? '—',
+                                        })}
+                                    </span>
+                                    <span className="da-chip rounded-full px-3 py-1 text-xs font-semibold">
+                                        {t('expenses.buyer.paid_out')}
+                                    </span>
+                                </p>
+                            ) : (
+                                goods &&
+                                (privateCosts || line.paid_by_editable) && (
+                                    <WhoPaid
+                                        id={`line-${line.key}-paid-by`}
+                                        buyers={setup.buyers}
+                                        value={line.paid_by}
+                                        onChange={(paid_by) =>
+                                            onChange({ paid_by })
+                                        }
+                                    />
+                                )
                             )}
 
                             {estimate && (

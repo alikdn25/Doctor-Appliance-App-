@@ -98,7 +98,7 @@ function cabPayOut(User $person, array $jobs, array $data = []): TestResponse
 function cabParts(ServiceJob $job, User $by, int $amount): void
 {
     inCompany(test()->company, function () use ($job, $by, $amount) {
-        $expense = new BusinessExpense(['service_job_id' => $job->id, 'spent_on' => now()->toDateString(), 'description' => 'Part', 'amount' => $amount, 'tax_amount' => 0, 'paid_by_technician' => true]);
+        $expense = new BusinessExpense(['service_job_id' => $job->id, 'spent_on' => now()->toDateString(), 'description' => 'Part', 'amount' => $amount, 'tax_amount' => 0, 'paid_by_user_id' => $by->id]);
         $expense->forceFill(['currency' => 'CAD', 'created_by' => $by->id, 'category_id' => BusinessExpenseCategory::query()->firstOrCreate(['normalized_name' => 'job'], ['name' => 'Job'])->id])->save();
     });
 }
@@ -336,7 +336,7 @@ test('the technician gets no profit, cost, percent or data of the others', funct
     expect($props['cabinet']['ready'])->toBe('$338.57')->and($props['cabinet']['jobs'])->toHaveCount(1)
         ->and(array_keys($props['cabinet']['jobs'][0]))->toBe(['job_id', 'number', 'date', 'customer', 'url', 'status', 'share', 'bonus', 'reimbursement']);
 
-    $sent = json_encode(['cabinet' => $props['cabinet'], 'auth' => $props['auth'], 'rest' => collect($props)->except(['cabinet', 'auth', 'translations'])]);
+    $sent = json_encode(['cabinet' => $props['cabinet'], 'auth' => $props['auth'], 'rest' => collect($props)->except(['cabinet', 'auth', 'translations', 'appVersion'])]);
     foreach (['777', '987', '$210', '210.00', '$66.00', '$31.00', 'Sam', 'percent', 'profit', 'revenue', '"expenses"', '"41'] as $secret) {
         expect($sent)->not->toContain($secret);
     }
@@ -448,9 +448,9 @@ test('Need to close lists what is missing with the right action, and done jobs l
 test('Today shows the technician what is ready, and nobody else', function () {
     cabPercent($this->tom, 40);
     cabinetJob([$this->tom]);
-    $this->actingAs($this->tom)->get(route('jobs.mine'))->assertInertia(fn (Assert $page) => $page->where('mySettlement', ['state' => 'to_technician', 'amount' => '$40.00']));
+    $this->actingAs($this->tom)->get(route('jobs.mine'))->assertInertia(fn (Assert $page) => $page->where('mySettlement', ['electronic' => '$40.00', 'owes' => '$0.00']));
     $this->get(route('jobs.mine', ['date' => '2026-12-03']))->assertInertia(fn (Assert $page) => $page->where('mySettlement', null));
-    $this->get(route('today'))->assertInertia(fn (Assert $page) => $page->where('mySettlement', ['state' => 'to_technician', 'amount' => '$40.00']));
+    $this->get(route('today'))->assertInertia(fn (Assert $page) => $page->where('mySettlement', ['electronic' => '$40.00', 'owes' => '$0.00']));
     $this->get('/my-earnings')->assertRedirect('/my-cabinet');
     $this->actingAs($this->owner)->get(route('jobs.mine'))->assertInertia(fn (Assert $page) => $page->where('mySettlement', null));
 });

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\UserRole;
 use App\Models\Concerns\BelongsToCompany;
+use App\Models\Concerns\IsPurchase;
 use App\Models\Concerns\RecordsChanges;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -20,18 +21,23 @@ class BusinessExpense extends Model
     /** Change log type (owner's task of November 25: every correction is logged). */
     public const AUDIT_TYPE = 'expense';
 
-    use BelongsToCompany, RecordsChanges, SoftDeletes;
+    use BelongsToCompany, IsPurchase, RecordsChanges, SoftDeletes;
 
-    protected $fillable = ['category_id', 'service_job_id', 'spent_on', 'description', 'merchant', 'amount', 'tax_amount', 'taxes', 'notes', 'paid_by_technician'];
+    protected $fillable = ['category_id', 'service_job_id', 'spent_on', 'description', 'merchant', 'amount', 'tax_amount', 'taxes', 'notes', 'paid_by_user_id'];
 
     protected function casts(): array
     {
-        return ['spent_on' => 'date:Y-m-d', 'amount' => 'integer', 'tax_amount' => 'integer', 'taxes' => 'array', 'paid_by_technician' => 'boolean', 'reimbursed_amount' => 'integer'];
+        return ['spent_on' => 'date:Y-m-d', 'amount' => 'integer', 'tax_amount' => 'integer', 'taxes' => 'array', 'buyer_unknown' => 'boolean', 'reimbursed_amount' => 'integer'];
     }
 
     public function total(): int
     {
         return $this->amount + $this->tax_amount;
+    }
+
+    public function totalPaid(): int
+    {
+        return $this->total();
     }
 
     /**

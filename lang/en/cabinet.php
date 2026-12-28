@@ -2,6 +2,8 @@
 
 return [
     'title' => 'My cabinet',
+    'can_edit_jobs' => 'Can edit jobs',
+    'can_edit_jobs_hint' => 'Corrects the customer, address, appliance, problem, notes and time in their own jobs. You get a notification.',
     'ready' => 'Ready to be paid',
     'ready_parts' => [
         'shares' => 'Shares',

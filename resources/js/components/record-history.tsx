@@ -1,5 +1,5 @@
 import { History } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useCompanyTime } from '@/lib/datetime';
@@ -23,9 +23,12 @@ export type HistoryEntry = {
 export function HistoryEntryRow({
     entry,
     showRecord = false,
+    withType = false,
 }: {
     entry: HistoryEntry;
     showRecord?: boolean;
+    /** What was changed (Phone, Address, Visit…): a job's history holds several records. */
+    withType?: boolean;
 }) {
     const t = useTrans();
     const time = useCompanyTime();
@@ -41,7 +44,9 @@ export function HistoryEntryRow({
                 <span className="font-semibold">
                     {showRecord
                         ? `${t(`history.types.${entry.type}`)} ${entry.record ?? ''} · ${label}`
-                        : label}
+                        : withType
+                          ? `${t(`history.types.${entry.type}`)} · ${label}`
+                          : label}
                 </span>
                 <span className="text-xs text-muted-foreground">
                     {[
@@ -77,27 +82,31 @@ export function HistoryEntryRow({
 }
 
 /**
- * History of a customer, job, estimate or invoice, for the Owner: loaded when opened.
+ * History of a customer, job, estimate or invoice: loaded when opened. A job's is for everyone who can open the job,
+ * the others are the Owner's.
  */
 export function RecordHistory({
     type,
     id,
+    startOpen = false,
 }: {
     type: 'customer' | 'job' | 'estimate' | 'invoice';
     id: number;
+    /** On a job's History tab it is read as soon as the tab is shown. */
+    startOpen?: boolean;
 }) {
     const t = useTrans();
     const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
     const [open, setOpen] = useState(false);
     const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle');
 
-    const toggle = async () => {
-        if (open) {
-            setOpen(false);
+    useEffect(() => {
+        if (startOpen) void load();
+        // Read once, when it appears.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [startOpen]);
 
-            return;
-        }
-
+    const load = async () => {
         setOpen(true);
         setState('loading');
 
@@ -117,6 +126,7 @@ export function RecordHistory({
             setState('failed');
         }
     };
+    const toggle = () => (open ? setOpen(false) : void load());
 
     return (
         <section className="space-y-2" data-test="record-history">
@@ -149,7 +159,11 @@ export function RecordHistory({
                 ) : (
                     <ul className="divide-y rounded-xl border bg-card shadow-sm">
                         {entries.map((entry) => (
-                            <HistoryEntryRow key={entry.id} entry={entry} />
+                            <HistoryEntryRow
+                                key={entry.id}
+                                entry={entry}
+                                withType={type === 'job'}
+                            />
                         ))}
                     </ul>
                 ))}

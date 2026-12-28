@@ -71,8 +71,10 @@ class AssistantInvoice
                     'description' => $line['description'],
                     'quantity' => '1',
                     'unit_price' => $line['unit_price'],
-                    'taxable' => true,
-                    'kind' => LineKind::Service->value,
+                    'taxable' => ($line['tax_rate_ids'] ?? null) !== [],
+                    'kind' => $line['kind'] ?? LineKind::Service->value,
+                    // Drafts proposed before the line types have none: the document's taxes.
+                    ...(isset($line['tax_rate_ids']) ? ['tax_rate_ids' => $line['tax_rate_ids']] : []),
                 ], $draft['lines']),
             ], $user);
 

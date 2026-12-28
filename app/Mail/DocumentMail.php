@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\Estimate;
 use App\Models\Invoice;
 use App\Support\Billing\DocumentPdf;
+use App\Support\Billing\DocumentPrint;
 use App\Support\Billing\PublicDocument;
 use App\Support\Mail\MailSender;
 use App\Support\Reviews\ReviewImage;
@@ -22,7 +23,7 @@ use Illuminate\Mail\Mailables\Envelope;
 
 /**
  * An estimate or invoice sent to the customer: the message typed by the user, a button to the online page and
- * the PDF attached. Sent in the name of the document's brand (queued).
+ * the PDF attached (an invoice locked until paid: its lines and prices in the email, no PDF). Sent in the name of the document's brand (queued).
  */
 class DocumentMail extends Mailable implements ShouldQueue
 {
@@ -79,6 +80,8 @@ class DocumentMail extends Mailable implements ShouldQueue
             [$before, $after] = $this->splitMessage($review !== null);
 
             return new Content(view: 'mail.document', with: [
+                // Lock until paid: the same lines and prices as on the page, nothing attached.
+                'locked' => $document instanceof Invoice && $document->lockedForCustomer() ? DocumentPrint::locked($document) : null,
                 'messageBefore' => $before,
                 'messageAfter' => $after,
                 'review' => $review,

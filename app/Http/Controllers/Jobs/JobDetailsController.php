@@ -18,6 +18,7 @@ use App\Models\JobVisit;
 use App\Models\ServiceJob;
 use App\Support\Jobs\CrewNotifier;
 use App\Support\Jobs\JobAppliances;
+use App\Support\Jobs\JobCorrections;
 use App\Support\Jobs\JobPayer;
 use App\Support\Parts\JobParts;
 use App\Support\PhoneNumber;
@@ -37,7 +38,9 @@ class JobDetailsController extends Controller
 {
     public function __invoke(Request $request, ServiceJob $job, SaveVisit $saveVisit, AssignJob $assign, SaveProperty $saveProperty, BookingConfirmation $confirmation): RedirectResponse
     {
-        Gate::authorize('update', $job);
+        // The office, and a technician on the job while "Can edit jobs" is on (December 28 task).
+        Gate::authorize('correct', $job);
+        $office = Gate::allows('update', $job);
         $customer = $job->customer()->firstOrFail();
 
         $data = $request->validate([
@@ -45,7 +48,14 @@ class JobDetailsController extends Controller
             'last_name' => ['sometimes', 'nullable', 'string', 'max:100'],
             'company_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             // Absent = unchanged; property_id = another address of the customer; "new" = the address fields.
-            'address' => ['nullable', 'in:new'],
+            // "current" = the address the job is at is corrected in place (its fields below).
+            'address' => ['nullable', 'in:new,current'],
+            'unit' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'gate_code' => ['sometimes', 'nullable', 'string', 'max:100'],
+            // Every phone of the customer: a number without an id is added, an emptied one is removed.
+            'phones' => ['sometimes', 'array', 'max:10'],
+            'phones.*.id' => ['nullable', 'integer'],
+            'phones.*.number' => ['nullable', 'string', 'max:32'],
             'property_id' => ['nullable', 'integer'],
             // Nothing is required: a day without a time makes a "No time" job, a time without a day is today.
             'date' => ['nullable', 'date_format:Y-m-d'],
@@ -84,16 +94,20 @@ class JobDetailsController extends Controller
             'appliances.*.problem' => ['nullable', 'string', 'max:2000'],
         ], [], [...VisitRequest::visitAttributes(), ...JobPayer::attributes(), 'occupant.phone' => __('properties.fields.occupant_phone'), 'occupant.email' => __('properties.fields.occupant_email')]);
 
-        $renaming = $request->hasAny(['first_name', 'last_name', 'company_name', 'phone', 'email']);
-        if ($renaming) {
+        $renaming = $request->hasAny(['first_name', 'last_name', 'company_name', 'phone', 'phones', 'email']);
+        if ($renaming && $office) {
             Gate::authorize('update', $customer);
         }
         $reassigning = $request->hasAny(['technician_id', 'technician_ids']);
         if ($reassigning) {
             Gate::authorize('dispatch', ServiceJob::class);
         }
+        // Another address of the customer: the office (a technician knows only the job's own).
+        if (filled($data['property_id'] ?? null) && (int) $data['property_id'] !== $job->property_id) {
+            abort_unless($office, 403);
+        }
 
-        CrewNotifier::track($job, $request->user(), fn () => DB::transaction(function () use ($request, $data, $job, $customer, $renaming, $reassigning, $saveVisit, $assign, $saveProperty) {
+        JobCorrections::track($job, $request->user(), fn () => CrewNotifier::track($job, $request->user(), fn () => DB::transaction(function () use ($request, $data, $job, $customer, $renaming, $reassigning, $saveVisit, $assign, $saveProperty) {
             if ($renaming) {
                 foreach (['first_name', 'last_name', 'company_name'] as $field) {
                     if ($request->has($field)) {
@@ -117,6 +131,16 @@ class JobDetailsController extends Controller
                 JobAddressController::change($job, ['property_id' => $data['property_id']], $saveProperty);
             } elseif (($data['address'] ?? null) === 'new') {
                 JobAddressController::change($job, $request->except(['property_id']), $saveProperty);
+            } elseif (($data['address'] ?? null) === 'current') {
+                JobAddressController::correct($job, $request->all(), $saveProperty);
+            }
+            // The unit and gate code have fields of their own, whatever else of the address changed.
+            $entry = collect($data)->only(['unit', 'gate_code'])->map(fn ($value) => filled($value) ? trim((string) $value) : null);
+            if (($data['address'] ?? null) !== null) {
+                $entry->forget('unit');
+            }
+            if ($entry->isNotEmpty()) {
+                $job->refresh()->property?->fill($entry->all())->save();
             }
 
             if (is_array($data['appliances'] ?? null)) {
@@ -148,7 +172,8 @@ class JobDetailsController extends Controller
             }
 
             if (filled($data['start_time'] ?? null)) {
-                $visit = self::currentVisit($job);
+                // A finished job: its last visit is corrected, no new one is booked.
+                $visit = self::currentVisit($job) ?? self::lastVisitOfClosed($job);
                 $time = VisitRequest::toVisit([
                     'date' => $data['date'] ?? null,
                     'start_time' => $data['start_time'],
@@ -181,7 +206,7 @@ class JobDetailsController extends Controller
                     $assign->assign($job, $to, $request->user());
                 }
             }
-        }));
+        })));
 
         $job->refresh();
         if ($request->boolean('notify') && $job->status !== JobStatus::Draft) {
@@ -218,6 +243,28 @@ class JobDetailsController extends Controller
             }
         }
 
+        foreach ($data['phones'] ?? [] as $row) {
+            $phone = isset($row['id']) ? $customer->phones()->whereKey($row['id'])->firstOrFail() : null;
+            $number = PhoneNumber::normalize((string) ($row['number'] ?? ''), currentCompany()->country);
+            if ($number === '') {
+                // The last phone is not lost by clearing its field.
+                if ($phone !== null && $customer->phones()->count() > 1) {
+                    $phone->delete();
+                }
+
+                continue;
+            }
+            if ($phone === null || $phone->number !== $number) {
+                $phone ??= new CustomerPhone(['label' => 'mobile', 'is_primary' => $customer->phones()->doesntExist()]);
+                $phone->number = $number;
+                $phone->customer_id = $customer->id;
+                $phone->save();
+            }
+        }
+        if (isset($data['phones']) && $customer->phones()->where('is_primary', true)->doesntExist()) {
+            $customer->phones()->orderBy('id')->first()?->update(['is_primary' => true]);
+        }
+
         if ($request->filled('email')) {
             $email = mb_strtolower(trim($data['email']));
             $row = $customer->primaryEmail()->first();
@@ -228,6 +275,13 @@ class JobDetailsController extends Controller
                 $row->save();
             }
         }
+    }
+
+    /** The visit whose time a closed job shows. */
+    private static function lastVisitOfClosed(ServiceJob $job): ?JobVisit
+    {
+        return $job->closed_at === null && $job->completed_at === null ? null : $job->visits()->where('status', VisitStatus::Completed->value)
+            ->orderByDesc('scheduled_start')->orderByDesc('id')->first();
     }
 
     /** The time the job is booked for now: the latest visit not finished or cancelled. */

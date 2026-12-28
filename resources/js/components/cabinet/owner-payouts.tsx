@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { normalizeNumber, toMinor, useMoney } from '@/components/billing/money';
 import { Money } from '@/components/cabinet/money-row';
 import { PayoutHistory } from '@/components/cabinet/payout-history';
-import type { OwnerJob, PayoutHistoryRow } from '@/components/cabinet/types';
+import type { Payable, PayoutHistoryRow } from '@/components/cabinet/types';
 import { FormField } from '@/components/form-field';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -27,22 +27,26 @@ import type { Option } from '@/types';
 
 /**
  * The Owner's Payouts tab: everything not paid out yet (a period is optional), all jobs ticked, and "Paid out", which
- * takes the technician's cash off the transfer, freezes the amounts and moves the jobs to History.
+ * freezes the amounts, settles the cash the technician kept on those jobs and moves them to History. Cash the technician
+ * owes is not taken off the transfer unless the Owner switches it on.
  */
 export function OwnerPayouts({
-    jobs,
-    cash,
+    payables,
+    missing,
+    owes,
     history,
-    memberId,
+    member,
     methods,
     today,
     onSetShares,
 }: {
-    jobs: OwnerJob[];
-    /** Cash in hand, minor units; below zero = taken off before for a payment cancelled since. */
-    cash: number;
+    payables: Payable[];
+    /** Jobs without a share to count. */
+    missing: number;
+    /** The cash the technician owes, minor units. */
+    owes: number;
     history: PayoutHistoryRow[];
-    memberId: number;
+    member: { id: number; name: string };
     methods: Option[];
     today: string;
     /** Opens the Jobs tab, where the missing shares are typed. */
@@ -54,20 +58,21 @@ export function OwnerPayouts({
     const [period, setPeriod] = useState({ from: '', to: '' });
     const [off, setOff] = useState<number[]>([]);
     const [paying, setPaying] = useState(false);
-    const [deduct, setDeduct] = useState(true);
+    const [deduct, setDeduct] = useState(false);
     // One key per payout: the same tap sent twice is saved once.
     const key = useRef(newKey());
     const form = useForm({ paid_on: today, amount: '', method: 'e_transfer' });
 
-    const inPeriod = (job: OwnerJob) =>
+    const inPeriod = (job: Payable) =>
         (period.from === '' || (job.ready_on ?? '') >= period.from) &&
         (period.to === '' || (job.ready_on ?? '9999') <= period.to);
-    const rows = jobs.filter((job) => job.payable && inPeriod(job));
-    const missing = jobs.filter((job) => job.missing).length;
-    const ticked = rows.filter((job) => !off.includes(job.job_id));
-    const total = ticked.reduce((sum, job) => sum + job.due, 0);
-    const offset = deduct ? Math.min(cash, total) : 0;
-    const transfer = total - offset;
+    const rows = payables.filter(inPeriod);
+    const ticked = rows.filter((job) => !off.includes(job.key));
+    const sum = (part: 'due' | 'parts' | 'keeps' | 'returned' | 'electronic') =>
+        ticked.reduce((total, job) => total + job[part], 0);
+    const total = sum('due');
+    const debt = deduct ? Math.min(owes, sum('electronic')) : 0;
+    const transfer = sum('electronic') - debt;
     const filtered = period.from !== '' || period.to !== '';
 
     const submit = (event: FormEvent) => {
@@ -79,15 +84,15 @@ export function OwnerPayouts({
                 transfer === 0 || data.amount.trim() === ''
                     ? null
                     : normalizeNumber(data.amount),
-            job_ids: ticked.map((job) => job.job_id),
+            job_ids: ticked.map((job) => job.key),
             from: period.from || null,
             to: period.to || null,
             expected: total,
             deduct_cash: deduct,
-            expected_cash: deduct ? cash : null,
+            expected_transfer: transfer,
             request_key: key.current,
         }));
-        form.post(payOut(memberId).url, {
+        form.post(payOut(member.id).url, {
             preserveScroll: true,
             preserveState: true,
             onSuccess: () => {
@@ -183,35 +188,39 @@ export function OwnerPayouts({
                 ) : (
                     <ul className="space-y-2">
                         {rows.map((job) => (
-                            <li key={job.job_id}>
+                            <li key={job.key}>
                                 <label
                                     className="da-card flex cursor-pointer items-center gap-3 p-3"
                                     data-test="payout-row"
                                 >
                                     <Checkbox
                                         className="size-6"
-                                        checked={!off.includes(job.job_id)}
+                                        checked={!off.includes(job.key)}
                                         onCheckedChange={(on) =>
                                             setOff(
                                                 on === true
                                                     ? off.filter(
                                                           (id) =>
-                                                              id !== job.job_id,
+                                                              id !== job.key,
                                                       )
-                                                    : [...off, job.job_id],
+                                                    : [...off, job.key],
                                             )
                                         }
                                     />
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate font-semibold">
-                                            {job.customer ?? `#${job.number}`}
+                                            {job.customer ??
+                                                (job.number === null
+                                                    ? t('cash.settlement.other')
+                                                    : `#${job.number}`)}
                                         </span>
                                         <span className="block text-xs text-muted-foreground">
                                             <DateText
                                                 value={job.ready_on}
                                                 format="date-only"
-                                            />{' '}
-                                            · #{job.number}
+                                            />
+                                            {job.number !== null &&
+                                                ` · #${job.number}`}
                                         </span>
                                         <span className="block text-xs text-muted-foreground tabular-nums">
                                             {(
@@ -231,6 +240,14 @@ export function OwnerPayouts({
                                                 )
                                                 .join(' · ')}
                                         </span>
+                                        {(job.keeps > 0 ||
+                                            job.returned > 0) && (
+                                            <span className="block text-xs text-muted-foreground tabular-nums">
+                                                {job.keeps > 0
+                                                    ? `${t('cash.payout.keeps')} ${money(job.keeps)}`
+                                                    : `${t('cash.payout.returned')} ${money(job.returned)}`}
+                                            </span>
+                                        )}
                                     </span>
                                     <span className="font-bold tabular-nums">
                                         {money(job.due)}
@@ -252,9 +269,9 @@ export function OwnerPayouts({
                 </div>
                 <Button
                     className="h-14 w-full text-base"
-                    disabled={total === 0 && cash >= 0}
+                    disabled={ticked.length === 0}
                     onClick={() => {
-                        setDeduct(true);
+                        setDeduct(false);
                         form.clearErrors();
                         setPaying(true);
                     }}
@@ -287,23 +304,30 @@ export function OwnerPayouts({
                             <dl className="grid gap-1">
                                 <Money
                                     label={t('cash.payout.share')}
-                                    value={money(total)}
+                                    value={money(total - sum('parts'))}
                                     strong
                                 />
-                                {offset >= 0 ? (
+                                <Money
+                                    label={t('cash.payout.parts')}
+                                    value={money(sum('parts'))}
+                                    strong
+                                />
+                                <Money
+                                    label={t('cash.payout.keeps')}
+                                    value={money(sum('keeps'))}
+                                    strong
+                                />
+                                {sum('returned') > 0 && (
                                     <Money
-                                        label={t('cash.payout.minus')}
-                                        value={money(
-                                            offset === 0 ? 0 : -offset,
-                                        )}
+                                        label={t('cash.payout.returned')}
+                                        value={money(sum('returned'))}
                                         strong
                                     />
-                                ) : (
+                                )}
+                                {debt > 0 && (
                                     <Money
-                                        label={t('cash.payout.back')}
-                                        value={money(
-                                            offset === 0 ? 0 : -offset,
-                                        )}
+                                        label={t('cash.payout.debt')}
+                                        value={money(debt)}
                                         strong
                                     />
                                 )}
@@ -317,20 +341,24 @@ export function OwnerPayouts({
                                     {money(transfer)}
                                 </span>
                             </p>
-                            {cash - offset > 0 && (
-                                <p className="text-xs text-muted-foreground">
-                                    {t('cash.payout.left', {
-                                        amount: money(cash - offset),
-                                    })}
-                                </p>
-                            )}
                         </div>
-                        <SwitchRow
-                            checked={deduct}
-                            onChange={setDeduct}
-                            label={t('cash.payout.deduct')}
-                            testId="deduct-cash"
-                        />
+                        <p
+                            className="text-sm font-semibold text-navy"
+                            data-test="payout-still-owes"
+                        >
+                            {t('cash.payout.still_owes', {
+                                name: member.name,
+                                amount: money(owes - debt),
+                            })}
+                        </p>
+                        {owes > 0 && sum('electronic') > 0 && (
+                            <SwitchRow
+                                checked={deduct}
+                                onChange={setDeduct}
+                                label={t('cash.payout.deduct')}
+                                testId="deduct-cash"
+                            />
+                        )}
                         <FormField
                             id="paid_on"
                             label={t('payouts.paid_on')}

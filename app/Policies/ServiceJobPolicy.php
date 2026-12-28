@@ -67,19 +67,25 @@ class ServiceJobPolicy
     }
 
     /**
-     * Owners and Admins always (an Owner going on calls deletes as the Owner); technicians only on their own jobs
-     * and only when the company allows it. Jobs with invoices or payments are never deleted (checked on delete).
+     * Correcting what is written in the job (December 28 task): the customer's name and contacts, address, tenant,
+     * appliance, problem, notes, date and time. The office, and a technician on this job while "Can edit jobs" is on.
+     * It gives nothing else: no assigning, deleting, shares or payouts.
+     */
+    public function correct(User $user, ServiceJob $job): bool
+    {
+        return $this->managesJob($user, $job)
+            || ($this->inCurrentCompany($job)
+                && $user->hasRole(UserRole::Technician)
+                && $job->isAssigned($user)
+                && (bool) $user->membershipFor(currentCompany())?->can_edit_jobs);
+    }
+
+    /**
+     * Owners and Admins only (December 28 task). Jobs with invoices or payments are never deleted (checked on delete).
      */
     public function delete(User $user, ServiceJob $job): bool
     {
-        if ($this->managesJob($user, $job)) {
-            return true;
-        }
-
-        return currentCompany()->technicians_can_delete_jobs
-            && $user->hasRole(UserRole::Technician)
-            && $this->inCurrentCompany($job)
-            && $job->isAssigned($user);
+        return $this->managesJob($user, $job);
     }
 
     /**

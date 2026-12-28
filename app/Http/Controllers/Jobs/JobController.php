@@ -64,6 +64,7 @@ use App\Support\Jobs\BookingPhotos;
 use App\Support\Jobs\CrewNotifier;
 use App\Support\Jobs\JobAppliances;
 use App\Support\Jobs\JobBacklog;
+use App\Support\Jobs\JobFilters;
 use App\Support\Jobs\JobPayer;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Jobs\PossibleWarranty;
@@ -71,6 +72,7 @@ use App\Support\Jobs\UnscheduledJobs;
 use App\Support\Locale\LocalTime;
 use App\Support\Parts\JobParts;
 use App\Support\Payments\ReceiptSender;
+use App\Support\Payouts\JobSettlement;
 use App\Support\Payouts\ReviewBonuses;
 use App\Support\PhoneNumber;
 use App\Support\Routing\DayOrder;
@@ -129,8 +131,10 @@ class JobController extends Controller
 
         $sort = in_array($request->query('sort'), ['urgency', 'newest', ...self::TABLE_SORTS], true) ? $request->query('sort') : '';
         $dir = $request->query('dir') === 'asc' ? 'asc' : 'desc';
+        $jobFilters = JobFilters::from($request);
         $shared = [
             'tab' => $tab,
+            'jobFilters' => $jobFilters->present(),
             'sort' => $sort,
             'dir' => $dir,
             'canViewAll' => $canAll,
@@ -152,8 +156,8 @@ class JobController extends Controller
                 ...$shared,
                 // A search finds any job (owner's task of November 25): every status, with a time or not, deleted too.
                 // The reason chips do not narrow a search (owner's task of November 26).
-                'jobs' => $filters['search'] !== ''
-                    ? self::searchJobs($user, $filters['search'])
+                'jobs' => $filters['search'] !== '' || $jobFilters->any()
+                    ? self::searchJobs($user, $filters['search'], filters: $jobFilters)
                     : JobBacklogController::jobs($user, $filters),
                 'filters' => $filters,
             ]);
@@ -184,10 +188,10 @@ class JobController extends Controller
 
         // A search on All finds every job too: open first, then closed, newest first; the filters do not narrow it
         // (owner's task of November 26).
-        if ($filters['search'] !== '') {
+        if ($filters['search'] !== '' || $jobFilters->any()) {
             return Inertia::render('jobs/index', [
                 ...$shared,
-                'jobs' => self::searchJobs($user, $filters['search']),
+                'jobs' => self::searchJobs($user, $filters['search'], filters: $jobFilters),
                 'statusCounts' => (object) [],
                 'filters' => $filters,
                 'statuses' => JobStatus::options(),
@@ -284,19 +288,29 @@ class JobController extends Controller
      * or without a date or a time, open and closed, and deleted ones (marked Deleted, at the bottom) for people who see
      * the trash. The same search on every job search field (Jobs, My Jobs, the calendar, the assistant). Open jobs
      * first, nearest date on top and those without a date last; then closed jobs, newest first; then the trash.
+     * "Filters" narrow it, with the text or without it, and a misspelt appliance brand is found after the exact matches
+     * (December 28 task).
      */
-    public static function searchJobs(User $user, string $search, int $perPage = 50): LengthAwarePaginator
+    public static function searchJobs(User $user, string $search, int $perPage = 50, ?JobFilters $filters = null): LengthAwarePaginator
     {
+        $close = JobFilters::closeBrands($user, $search);
+        $chosen = $filters->values['brand'] ?? '';
+        // What was typed or chosen, spelled the same way: first.
+        $exact = ServiceJob::query()->withTrashed()->select('service_jobs.id')
+            ->when($close !== [], fn (Builder $q) => $q->search($search))
+            ->when($chosen !== '', fn (Builder $q) => $q->tap(fn (Builder $b) => JobFilters::ofBrands($b, [$chosen])));
         $closed = "'".implode("','", array_map(fn (JobStatus $s) => $s->value, self::SEARCH_CLOSED))."'";
         $visitDay = "(select max(v.scheduled_start) from job_visits v where v.service_job_id = service_jobs.id and v.status != '".VisitStatus::Cancelled->value."')";
 
         return ServiceJob::query()
             ->visibleTo($user)
             ->when(Gate::forUser($user)->allows('viewTrash', ServiceJob::class), fn (Builder $q) => $q->withTrashed())
-            ->search($search)
+            ->where(fn (Builder $q) => $q->search($search)->when($close !== [], fn (Builder $b) => $b->orWhere(fn (Builder $brand) => JobFilters::ofBrands($brand, $close))))
+            ->when($filters, fn (Builder $q) => $filters->apply($q, self::SEARCH_CLOSED))
             ->with(['customer.primaryPhone', 'billToCustomer.primaryPhone', 'property', 'brand', 'appliances', 'visits.assignees'])
             ->when(Gate::forUser($user)->allows('viewAny', Invoice::class), fn ($q) => $q->with('invoices'))
             ->orderByRaw('service_jobs.deleted_at is not null')
+            ->when($close !== [] || $chosen !== '', fn (Builder $q) => $q->orderByRaw("case when service_jobs.id in ({$exact->toSql()}) then 0 else 1 end", $exact->getBindings()))
             ->orderByRaw("case when service_jobs.status in ({$closed}) then 1 else 0 end")
             ->orderByRaw("case when service_jobs.status in ({$closed}) then null else coalesce({$visitDay}, service_jobs.planned_date) end asc nulls last")
             ->orderByRaw("coalesce({$visitDay}, service_jobs.planned_date, service_jobs.created_at) desc")
@@ -304,6 +318,14 @@ class JobController extends Controller
             ->paginate($perPage)
             ->withQueryString()
             ->through(fn (ServiceJob $job) => [...JobPresenter::row($job), ...JobPresenter::searchFields($job)]);
+    }
+
+    /** The lists of "Filters": only what is in the jobs this person may open. */
+    public function filterOptions(Request $request): JsonResponse
+    {
+        abort_unless(Gate::any(['viewAny', 'viewMine'], ServiceJob::class), 403);
+
+        return response()->json(JobFilters::options($request->user()));
     }
 
     /**
@@ -333,7 +355,8 @@ class JobController extends Controller
         // A search finds any job of the company on any date (December 8 task): past and future, without a date or a
         // time, open, closed and in the trash, and the to-dos too. The day, the tabs and the feed filters do not
         // narrow it; clearing the field brings the chosen day back.
-        if ($search !== '') {
+        $jobFilters = JobFilters::from($request);
+        if ($search !== '' || $jobFilters->any()) {
             return Inertia::render('jobs/mine', [
                 'tab' => $tab,
                 'canTasks' => Gate::allows('viewAny', Task::class),
@@ -341,8 +364,10 @@ class JobController extends Controller
                 'date' => $date->toDateString(),
                 'today' => $today->toDateString(),
                 'search' => $search,
-                'searchResults' => self::searchJobs($user, $search),
-                'searchTasks' => TaskController::search($user, $search),
+                'jobFilters' => $jobFilters->present(),
+                'searchResults' => self::searchJobs($user, $search, filters: $jobFilters),
+                // A to-do has no city or brand: only the text finds it.
+                'searchTasks' => $search !== '' && ! $jobFilters->any() ? TaskController::search($user, $search) : [],
                 'tasks' => [],
                 'noTime' => [],
                 'noDate' => [],
@@ -426,6 +451,7 @@ class JobController extends Controller
             'date' => $date->toDateString(),
             'today' => $today->toDateString(),
             'search' => $search,
+            'jobFilters' => $jobFilters->present(),
             // The person's own to-dos of the day, in one feed with the jobs (All / Jobs / To Do on the screen).
             'tasks' => $search === '' ? TaskController::between($user, $date, $date->addDay(), onlyOwn: true) : [],
             // Jobs of the day without a time first (marked No time), and on today the jobs with no day yet (owner's
@@ -792,11 +818,15 @@ class JobController extends Controller
                 'update' => $canUpdate,
                 'delete' => Gate::allows('delete', $job),
                 'work' => Gate::allows('work', $job),
+                // The pencil, problem, notes and appliance: also a technician with "Can edit jobs".
+                'correct' => Gate::allows('correct', $job),
                 'close' => Gate::allows('work', $job) && $job->status !== JobStatus::Cancelled && ! $job->trashed(),
                 // "Reopen job" in the header of a closed job (owner's task of November 26).
                 'reopen' => $canUpdate && ReopenJob::canReopen($job) && ! $job->trashed(),
                 'viewCustomer' => Gate::allows('view', $job->customer),
                 'updateCustomer' => Gate::allows('update', $job->customer),
+                // The name, phones and email in the job's edit sheet.
+                'renameCustomer' => Gate::allows('update', $job->customer) || (! $canUpdate && Gate::allows('correct', $job)),
                 // One tap on "Technician" (office, team mode).
                 'assign' => $canUpdate && Gate::allows('dispatch', ServiceJob::class) && ! currentCompany()->works_alone,
             ],
@@ -842,6 +872,8 @@ class JobController extends Controller
                         'unit' => $item->unit,
                         'unit_cost' => $item->unit_cost,
                         'total_cost' => $item->totalCost(),
+                        'paid_by' => $item->paid_by_user_id,
+                        'paid_out' => $item->paidBack(),
                     ])->values(),
                 'receipts' => SupplierReceipt::query()
                     ->whereHas('jobs', fn ($q) => $q->where('service_jobs.id', $job->id))
@@ -863,6 +895,8 @@ class JobController extends Controller
             ] : null,
             // My expenses (owner's task of November 24): the Owner and the job's technicians (their own lines).
             'myExpenses' => JobExpenses::present($user, $job),
+            // The technicians' money on this job (Owner only).
+            'settlement' => Gate::allows('managePayouts') && ! $job->trashed() ? JobSettlement::present($job) : null,
             'openWarranty' => $request->boolean('warranty'),
             // "Finish visit" on My Jobs opens the finish dialog straight away.
             'assignableUsers' => $canUpdate ? $this->assignableUsers() : [],

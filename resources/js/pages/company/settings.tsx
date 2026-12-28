@@ -9,6 +9,7 @@ import InputError from '@/components/input-error';
 import { ScreenHeader } from '@/components/screen-header';
 import { StickyActionBar } from '@/components/ui/sticky-action-bar';
 import { SquareReaderSettings } from '@/components/payments/reader-settings';
+import { WarrantyLength } from '@/components/billing/warranty-length';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -49,7 +50,6 @@ type CompanySettings = {
     estimate_followup_days: number | null;
     parts_stale_days?: number;
     estimate_stale_days?: number;
-    technicians_can_delete_jobs: boolean;
     works_alone: boolean;
     diagnostic_service_id: number | null;
     strict_arrival_reminder_minutes: number;
@@ -165,7 +165,6 @@ export default function CompanySettingsPage({
         estimate_followup_days: company.estimate_followup_days,
         parts_stale_days: company.parts_stale_days ?? 7,
         estimate_stale_days: company.estimate_stale_days ?? 3,
-        technicians_can_delete_jobs: company.technicians_can_delete_jobs,
         works_alone: company.works_alone,
         diagnostic_service_id: company.diagnostic_service_id,
         strict_arrival_reminder_minutes:
@@ -923,18 +922,6 @@ export default function CompanySettingsPage({
                         <h2 className="text-base font-medium">
                             {t('company.jobs_section')}
                         </h2>
-                        <label className="flex min-h-10 items-center gap-2 text-sm">
-                            <Checkbox
-                                checked={form.data.technicians_can_delete_jobs}
-                                onCheckedChange={(c) =>
-                                    form.setData(
-                                        'technicians_can_delete_jobs',
-                                        c === true,
-                                    )
-                                }
-                            />
-                            {t('company.fields.technicians_can_delete_jobs')}
-                        </label>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <FormField
                                 id="diagnostic_service_id"
@@ -1055,43 +1042,23 @@ export default function CompanySettingsPage({
                                 ],
                             ] as const
                         ).map(([key, value, unit]) => (
-                            <div
+                            <WarrantyLength
                                 key={key}
-                                className="grid grid-cols-[1fr_5rem_8rem] items-end gap-2"
-                            >
-                                <span className="text-sm">
-                                    {t(`company.warranty_${key}`)}
-                                </span>
-                                <Input
-                                    aria-label={t(`company.warranty_${key}`)}
-                                    inputMode="numeric"
-                                    value={form.data[value]}
-                                    onChange={(e) =>
-                                        form.setData(
-                                            value,
-                                            Number(
-                                                e.target.value.replace(
-                                                    /\D/g,
-                                                    '',
-                                                ) || 0,
-                                            ),
-                                        )
-                                    }
-                                />
-                                <NativeSelect
-                                    aria-label={t(`company.warranty_${key}`)}
-                                    value={form.data[unit]}
-                                    onChange={(e) =>
-                                        form.setData(unit, e.target.value)
-                                    }
-                                >
-                                    {warrantyUnits.map((o) => (
-                                        <option key={o.value} value={o.value}>
-                                            {o.label}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                            </div>
+                                label={t(`company.warranty_${key}`)}
+                                value={{
+                                    value: form.data[value],
+                                    unit: form.data[unit],
+                                }}
+                                units={warrantyUnits}
+                                onChange={(length) =>
+                                    form.setData((data) => ({
+                                        ...data,
+                                        [value]: length.value,
+                                        [unit]: length.unit,
+                                    }))
+                                }
+                                testId={`company-warranty-${key}`}
+                            />
                         ))}
                         <div className="grid grid-cols-[1fr_6rem] items-end gap-2">
                             <span className="text-sm">

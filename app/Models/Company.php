@@ -48,7 +48,6 @@ use Illuminate\Support\Carbon;
  * @property int $job_next_number
  * @property int $travel_buffer_minutes
  * @property int|null $estimate_valid_days Prefills "Valid until" on new estimates
- * @property bool $technicians_can_delete_jobs
  * @property bool $works_alone One person does every job: no technician choice, every visit goes to the Owner
  * @property array<string, list<string>>|null $closure_reasons Reasons per job outcome; null/missing = defaults
  * @property int|null $diagnostic_service_id Price book service for "Invoice diagnosis only"
@@ -140,7 +139,6 @@ class Company extends Model
         'service_area_west',
         'service_area_east',
         'estimate_stale_days',
-        'technicians_can_delete_jobs',
         'works_alone',
         'closure_reasons',
         'diagnostic_service_id',
@@ -200,12 +198,11 @@ class Company extends Model
 
     protected $attributes = [
         'status' => 'active',
-        'warranty_labor_value' => 30,
-        'warranty_labor_unit' => 'days',
-        'warranty_parts_value' => 90,
-        'warranty_parts_unit' => 'days',
+        'warranty_labor_value' => 12,
+        'warranty_labor_unit' => 'months',
+        'warranty_parts_value' => 3,
+        'warranty_parts_unit' => 'months',
         'technicians_see_costs' => false,
-        'technicians_can_delete_jobs' => false,
         'works_alone' => false,
         'accepts_cash' => true,
         'strict_arrival_reminder_minutes' => 60,
@@ -271,7 +268,6 @@ class Company extends Model
             'estimate_followup_days' => 'integer',
             'parts_stale_days' => 'integer',
             'estimate_stale_days' => 'integer',
-            'technicians_can_delete_jobs' => 'boolean',
             'works_alone' => 'boolean',
             'closure_reasons' => 'array',
             'strict_arrival_reminder_minutes' => 'integer',

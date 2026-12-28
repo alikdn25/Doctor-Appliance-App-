@@ -27,6 +27,8 @@ use Illuminate\Support\Carbon;
  */
 trait IsBillingLine
 {
+    use IsPurchase;
+
     public static function bootIsBillingLine(): void
     {
         static::creating(function (Model $line) {
@@ -38,7 +40,7 @@ trait IsBillingLine
 
     /** Fields of a line besides description/quantity/price/taxable. */
     public const LINE_FIELDS = [
-        'tax_rate_ids', 'kind', 'service_id', 'part_number', 'supplier', 'unit', 'unit_cost', 'cost_owner_id', 'supplier_taxes', 'bill_to_customer',
+        'tax_rate_ids', 'kind', 'service_id', 'part_number', 'supplier', 'unit', 'unit_cost', 'cost_owner_id', 'supplier_taxes', 'paid_by_user_id', 'bill_to_customer',
         'warranty_value', 'warranty_unit',
     ];
 
@@ -75,6 +77,11 @@ trait IsBillingLine
         }
 
         return $cost;
+    }
+
+    public function totalPaid(): int
+    {
+        return (int) round((float) $this->quantity * (int) ($this->unit_cost ?? 0)) + (int) collect($this->supplier_taxes)->sum('amount');
     }
 
     /**

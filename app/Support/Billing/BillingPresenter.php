@@ -6,6 +6,7 @@ use App\Actions\Billing\SendDocument;
 use App\Enums\EstimateStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\LineKind;
+use App\Enums\UserRole;
 use App\Enums\WarrantyUnit;
 use App\Models\Estimate;
 use App\Models\Invoice;
@@ -17,6 +18,7 @@ use App\Support\Jobs\JobPayer;
 use App\Support\Jobs\JobPresenter;
 use App\Support\Messaging\SendTargets;
 use App\Support\Payments\ReceiptSender;
+use App\Support\Payouts\PartBuyers;
 use App\Support\Reports\ServiceReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
@@ -85,6 +87,8 @@ class BillingPresenter
             'discount_value' => $document->discount_value,
             'prices_include_tax' => $document->prices_include_tax,
             'lock_until_paid' => $document instanceof Invoice ? (bool) $document->lock_until_paid : false,
+            // The customer cannot open the PDF now: the preview is their page.
+            'locked_now' => $document instanceof Invoice && $document->lockedForCustomer(),
             'subtotal' => $document->subtotal,
             'discount_total' => $document->discount_total,
             'tax_total' => $document->tax_total,
@@ -110,7 +114,11 @@ class BillingPresenter
                 'warranty_unit' => $item->hasWarranty() ? $item->warranty_unit : null,
                 'warranty_label' => $item->hasWarranty() ? $item->warrantyLabel() : '',
                 'warranty_ends_on' => $invoice && $item->hasWarranty() ? $item->warranty_ends_on?->toDateString() : null,
-                'costs_editable' => $item->cost_owner_id === null || CostAccess::owns(auth()->user(), $item),
+                // Who paid for the part: with a cost only; the office may correct it on anybody's line.
+                'paid_by' => $item->unit_cost !== null && self::seesBuyer($item) ? $item->paid_by_user_id : null,
+                'paid_by_editable' => $item->unit_cost !== null && ! $item->paidBack() && self::seesBuyer($item),
+                'paid_out' => $item->paidBack() && self::seesBuyer($item),
+                'costs_editable' => ! $item->paidBack() && ($item->cost_owner_id === null || CostAccess::owns(auth()->user(), $item)),
                 // Purchase values are private to their author, including for Owners/Admins.
                 'supplier' => CostAccess::owns(auth()->user(), $item) ? $item->supplier : null,
                 'unit_cost' => CostAccess::owns(auth()->user(), $item) ? $item->unit_cost : null,
@@ -192,6 +200,13 @@ class BillingPresenter
                 ])->values()->all()
                 : [],
         ];
+    }
+
+    private static function seesBuyer(Model $item): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && ($user->hasRole(UserRole::Owner, UserRole::Admin) || CostAccess::owns($user, $item) || $item->paid_by_user_id === $user->id);
     }
 
     /**
@@ -341,6 +356,8 @@ class BillingPresenter
 
         return [
             'pdf_url' => route($invoice ? 'invoices.pdf' : 'estimates.pdf', $document),
+            // An invoice locked until paid: the preview is the customer's page, not the PDF they cannot open yet.
+            'customer_view_url' => $invoice && $document->lockedForCustomer() ? route('invoices.customer-view', $document) : null,
             'send_url' => route($invoice ? 'invoices.send' : 'estimates.send', $document),
             'public_url' => $document->public_token ? route('documents.public', $document->public_token) : null,
             'link_url' => route($invoice ? 'invoices.link' : 'estimates.link', $document),
@@ -402,12 +419,13 @@ class BillingPresenter
      *
      * @return array<string, mixed>
      */
-    public static function lineSetup(): array
+    public static function lineSetup(?ServiceJob $job = null): array
     {
         $company = currentCompany();
 
         return [
             'costs_visible' => CostAccess::canEnterPrivate(auth()->user()),
+            'buyers' => auth()->user() === null ? null : PartBuyers::options(auth()->user(), $job),
             'warranty' => [
                 'labor' => ['value' => $company->warranty_labor_value, 'unit' => $company->warranty_labor_unit],
                 'parts' => ['value' => $company->warranty_parts_value, 'unit' => $company->warranty_parts_unit],

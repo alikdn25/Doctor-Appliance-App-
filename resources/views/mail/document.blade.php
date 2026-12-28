@@ -44,9 +44,12 @@
                 @if ($messageAfter !== '')
                 <div style="font-size:14px;line-height:1.5;white-space:pre-line;">{{ $messageAfter }}</div>
                 @endif
+                @if ($locked)
+                @include('mail.partials.locked-invoice', ['locked' => $locked, 'color' => $color])
+                @endif
                 <p style="margin:24px 0;">
                     <a href="{{ $url }}" style="display:inline-block;padding:12px 20px;background:{{ $color }};color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">
-                        {{ __('documents.mail.view', ['kind' => mb_strtolower($kind)]) }}
+                        {{ $locked ? __('documents.public.pay_button', ['amount' => $locked['amount_due']]) : __('documents.mail.view', ['kind' => mb_strtolower($kind)]) }}
                     </a>
                 </p>
                 <p style="margin:0;font-size:12px;color:#6b7280;">{{ __('documents.mail.link_hint') }}<br><a href="{{ $url }}" style="color:#6b7280;word-break:break-all;">{{ $url }}</a></p>

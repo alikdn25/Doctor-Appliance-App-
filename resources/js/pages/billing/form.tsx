@@ -20,6 +20,8 @@ import {
     toNumber,
     useMoney,
 } from '@/components/billing/money';
+import { WarrantyLength } from '@/components/billing/warranty-length';
+import { buyerValue } from '@/components/billing/who-paid';
 import { TaxIncludedSwitch } from '@/components/billing/tax-included-switch';
 import { NumberHint } from '@/components/billing/number-hint';
 import { depositFor } from '@/components/billing/estimate-approval';
@@ -74,6 +76,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompanyTime } from '@/lib/datetime';
 import { useTrans } from '@/lib/i18n';
+import { customerView } from '@/routes/invoices';
 import { withServiceCall } from '@/lib/service-call';
 import type { ServiceCall } from '@/lib/service-call';
 import {
@@ -242,6 +245,22 @@ export default function BillingForm({
             // A saved line follows the document's warranty when it has the same one.
             warranty_own: ownWarranty(item),
             price_touched: true,
+            // Other taxes than its type gets by default: chosen by hand.
+            taxes_own:
+                item.taxable !== true ||
+                (item.tax_rate_ids !== null &&
+                    [...item.tax_rate_ids].sort((a, b) => a - b).join() !==
+                        [...defaultTaxIds(item.kind)]
+                            .sort((a, b) => a - b)
+                            .join()),
+            ...(item.paid_by_editable || item.paid_out
+                ? {
+                      paid_by: item.paid_by ?? null,
+                      paid_by_saved: item.paid_by ?? null,
+                      paid_by_editable: item.paid_by_editable === true,
+                      paid_out: item.paid_out === true,
+                  }
+                : { paid_by: lineSetup.buyers?.default ?? null }),
         });
     const fromEstimate = document
         ? undefined
@@ -273,12 +292,19 @@ export default function BillingForm({
             !sameLength(docWarranty.parts, lineSetup.warranty.parts),
     );
     const [warrantyOpen, setWarrantyOpen] = useState(false);
-    const changeWarranty = (
-        part: keyof DocumentWarranty,
-        patch: Partial<Length>,
-    ) => {
-        setDocWarranty((w) => ({ ...w, [part]: { ...w[part], ...patch } }));
+    const changeWarranty = (part: keyof DocumentWarranty, length: Length) => {
+        const lineKind = part === 'parts' ? 'part' : 'service';
+        setDocWarranty((w) => ({ ...w, [part]: length }));
         setWarrantyTouched(true);
+        // Chosen for the whole document: every line of the type follows it.
+        form.setData((d) => ({
+            ...d,
+            items: d.items.map((line) =>
+                line.kind === lineKind
+                    ? { ...line, warranty_own: false }
+                    : line,
+            ),
+        }));
     };
     const lengthText = (length: Length) =>
         length.value === 0
@@ -437,6 +463,8 @@ export default function BillingForm({
             ? `/invoices/${document.id}/pdf`
             : `/estimates/${document.id}/pdf`
         : '';
+    // The saved invoice is locked: the customer gets the page without the PDF.
+    const lockedPreview = document?.locked_now === true;
     const lineTaxOptions = taxRates.map((r) => ({
         id: r.id,
         name: r.name,
@@ -448,7 +476,11 @@ export default function BillingForm({
     };
     const addCustom = (lineKind: LineKind) =>
         addLine(
-            newLine({ kind: lineKind, tax_rate_ids: defaultTaxIds(lineKind) }),
+            newLine({
+                kind: lineKind,
+                tax_rate_ids: defaultTaxIds(lineKind),
+                paid_by: lineSetup.buyers?.default ?? null,
+            }),
         );
     // "From estimate": all its lines at once, the rows stay folded.
     const addEstimate = (estimate: JobEstimate) =>
@@ -463,6 +495,7 @@ export default function BillingForm({
         const line = newLine({
             kind: service.kind,
             tax_rate_ids: defaultTaxIds(service.kind),
+            paid_by: lineSetup.buyers?.default ?? null,
         });
         const patch = servicePatch(service, currency, line);
         // A price book item with a price is a finished line: no form.
@@ -639,6 +672,13 @@ export default function BillingForm({
                                       amount: normalizeNumber(amount),
                                   })),
                           }
+                    : {}),
+                // Who paid: only a new answer; nobody else's is sent back.
+                ...(line.kind !== 'service' &&
+                !line.paid_out &&
+                line.paid_by !== line.paid_by_saved &&
+                (lineSetup.costs_visible || line.paid_by_editable)
+                    ? { paid_by: buyerValue(line.paid_by) }
                     : {}),
                 ...(kind === 'estimate'
                     ? { optional: line.optional, selected: line.selected }
@@ -1040,12 +1080,16 @@ export default function BillingForm({
                                         );
                                     }
 
-                                    // A line switched to another type takes that type's default taxes.
+                                    // A line switched to another type takes that type's default taxes, unless the taxes were
+                                    // ticked by hand.
                                     setLine(
                                         line.key,
-                                        patch.kind && patch.kind !== line.kind
+                                        patch.kind &&
+                                            patch.kind !== line.kind &&
+                                            !line.taxes_own
                                             ? {
                                                   ...patch,
+                                                  taxable: true,
                                                   tax_rate_ids: defaultTaxIds(
                                                       patch.kind,
                                                   ),
@@ -1179,112 +1223,65 @@ export default function BillingForm({
                     {/* One warranty for the whole document; a line has its own only under More. */}
                     {data.items.some((line) => line.kind !== 'material') && (
                         <div
-                            className="space-y-2"
+                            className="da-card space-y-3 p-3"
                             data-test="document-warranty"
                         >
-                            <button
-                                type="button"
-                                className="flex min-h-11 w-full items-center gap-2 text-left text-sm"
-                                aria-expanded={warrantyOpen}
-                                onClick={() => setWarrantyOpen((o) => !o)}
-                            >
-                                <ShieldCheck className="size-4 shrink-0 text-muted-foreground" />
-                                <span className="min-w-0 flex-1 truncate">
-                                    {t('billing.document_warranty.summary', {
-                                        kind: t('billing.kinds.service'),
-                                        labor: lengthText(
-                                            effectiveWarranty?.labor ??
-                                                lineSetup.warranty.labor,
-                                        ),
-                                        parts: lengthText(
-                                            effectiveWarranty?.parts ??
-                                                lineSetup.warranty.parts,
-                                        ),
-                                    })}
-                                </span>
-                                <span className="font-medium text-primary">
-                                    {t('common.edit')}
-                                </span>
-                            </button>
-                            {warrantyOpen && (
-                                <div className="grid gap-2">
-                                    {(['labor', 'parts'] as const).map(
-                                        (part) => (
-                                            <div
-                                                key={part}
-                                                className="grid grid-cols-[6rem_1fr_2fr] items-center gap-2"
-                                            >
-                                                <span className="text-sm">
-                                                    {part === 'labor'
-                                                        ? t(
-                                                              'billing.kinds.service',
-                                                          )
-                                                        : t(
-                                                              'billing.document_warranty.parts',
-                                                          )}
-                                                </span>
-                                                <Input
-                                                    aria-label={
-                                                        part === 'labor'
-                                                            ? t(
-                                                                  'billing.kinds.service',
-                                                              )
-                                                            : t(
-                                                                  'billing.document_warranty.parts',
-                                                              )
-                                                    }
-                                                    inputMode="numeric"
-                                                    value={String(
-                                                        docWarranty[part].value,
-                                                    )}
-                                                    onChange={(e) =>
-                                                        changeWarranty(part, {
-                                                            value: Number(
-                                                                e.target.value.replace(
-                                                                    /\D/g,
-                                                                    '',
-                                                                ) || 0,
-                                                            ),
-                                                        })
-                                                    }
-                                                />
-                                                <NativeSelect
-                                                    aria-label={t(
-                                                        'billing.warranty_unit',
-                                                    )}
-                                                    value={
-                                                        docWarranty[part].unit
-                                                    }
-                                                    onChange={(e) =>
-                                                        changeWarranty(part, {
-                                                            unit: e.target
-                                                                .value,
-                                                        })
-                                                    }
-                                                >
-                                                    {lineSetup.warranty_units.map(
-                                                        (u) => (
-                                                            <option
-                                                                key={u.value}
-                                                                value={u.value}
-                                                            >
-                                                                {u.label}
-                                                            </option>
-                                                        ),
-                                                    )}
-                                                </NativeSelect>
-                                            </div>
-                                        ),
+                            {data.items.some(
+                                (line) => line.kind === 'service',
+                            ) && (
+                                <div className="space-y-2">
+                                    <button
+                                        type="button"
+                                        className="flex min-h-11 w-full items-center gap-2 text-left text-sm"
+                                        aria-expanded={warrantyOpen}
+                                        onClick={() =>
+                                            setWarrantyOpen((o) => !o)
+                                        }
+                                    >
+                                        <ShieldCheck className="size-4 shrink-0 text-muted-foreground" />
+                                        <span className="min-w-0 flex-1 truncate">
+                                            {t(
+                                                'billing.document_warranty.labor',
+                                                {
+                                                    length: lengthText(
+                                                        docWarranty.labor,
+                                                    ),
+                                                },
+                                            )}
+                                        </span>
+                                        <span className="font-medium text-primary">
+                                            {t('common.edit')}
+                                        </span>
+                                    </button>
+                                    {warrantyOpen && (
+                                        <WarrantyLength
+                                            label={t('billing.kinds.service')}
+                                            value={docWarranty.labor}
+                                            units={lineSetup.warranty_units}
+                                            onChange={(length) =>
+                                                changeWarranty('labor', length)
+                                            }
+                                            testId="labor-warranty"
+                                        />
                                     )}
-                                    <p className="text-xs text-muted-foreground">
-                                        {t('billing.document_warranty.hint', {
-                                            kind: t(
-                                                'billing.kinds.service',
-                                            ).toLowerCase(),
-                                        })}
-                                    </p>
                                 </div>
                             )}
+                            {data.items.some(
+                                (line) => line.kind === 'part',
+                            ) && (
+                                <WarrantyLength
+                                    label={t('billing.document_warranty.parts')}
+                                    value={docWarranty.parts}
+                                    units={lineSetup.warranty_units}
+                                    onChange={(length) =>
+                                        changeWarranty('parts', length)
+                                    }
+                                    testId="parts-warranty"
+                                />
+                            )}
+                            <p className="text-xs text-muted-foreground">
+                                {t('billing.document_warranty.hint')}
+                            </p>
                         </div>
                     )}
                 </section>
@@ -1360,12 +1357,22 @@ export default function BillingForm({
                     <div className="grid grid-cols-2 gap-2">
                         <Button asChild variant="outline" className="min-h-11">
                             <a
-                                href={pdfUrl}
+                                // Locked until paid: the preview is what the customer sees.
+                                href={
+                                    lockedPreview
+                                        ? customerView(document.id).url
+                                        : pdfUrl
+                                }
                                 target="_blank"
                                 rel="noreferrer"
                                 data-test="document-preview-pdf"
                             >
-                                <FileText /> {t('service_reports.preview_pdf')}
+                                <FileText />{' '}
+                                {t(
+                                    lockedPreview
+                                        ? 'documents.customer_view'
+                                        : 'service_reports.preview_pdf',
+                                )}
                             </a>
                         </Button>
                         <Button asChild variant="outline" className="min-h-11">

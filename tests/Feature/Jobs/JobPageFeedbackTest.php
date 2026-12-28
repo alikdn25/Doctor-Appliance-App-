@@ -257,7 +257,7 @@ test('my jobs shows the day, the problem and the appliance picture', function ()
             ->where('visits.0.job.appliance_types', ['Microwave']));
 });
 
-test('instructions for the technician are written by the office and only read by the technician', function () {
+test('instructions for the technician are written by the office; a technician corrects them only with "Can edit jobs"', function () {
     $company = Company::factory()->create();
     $owner = memberOf($company);
     $tech = memberOf($company, UserRole::Technician);
@@ -269,6 +269,7 @@ test('instructions for the technician are written by the office and only read by
         ->assertOk()->assertJson(['saved' => true]);
     expect(inCompany($company, fn () => $job->fresh()->notes))->toBe('Bring a door gasket');
 
+    $tech->membershipFor($company)->forceFill(['can_edit_jobs' => false])->save();
     $this->actingAs($tech)->putJson(route('jobs.instructions', $job), ['notes' => 'changed'])->assertForbidden();
     $this->actingAs($tech)->get(route('jobs.show', $job))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('job.notes', 'Bring a door gasket'));

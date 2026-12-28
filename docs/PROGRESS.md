@@ -20,6 +20,26 @@
   message (they only make sense with a number that can be texted).
 - Next: deploy.
 
+# December 28 — Owner's task: settlement in two amounts, who bought the part, the invoice before payment, corrections, filters, warranty and tax on parts (done)
+
+1. **Settlement** (SPEC §7.33): two amounts job by job (`TechnicianLedger::settlement`), the jobs behind them, "Cash handed
+   over" from the job it belongs to (`cash_movement_parts`, `CashParts`), "Deduct cash owed from the transfer" off by default.
+2. **Who paid** (§7.34.1): `paid_by_user_id` on expenses, invoice lines and job costs; `PartBuyers`, `JobPurchases`,
+   `JobSettlement`; "Same part entered twice?".
+3. **Invoice before payment** (§7.34.2): `DocumentPrint::locked`, the same in the email; no part numbers, report, photos or PDF.
+4. **Corrections** (§7.34.3): `ServiceJobPolicy::correct` and "Can edit jobs"; `JobHistory` (what each role may read);
+   `JobCorrections` and `jobs:correction-alerts` (every minute). `technicians_can_delete_jobs` is no longer used (the column stays).
+5. **Filters** (§7.34.4): `JobFilters` and `components/jobs/job-filters.tsx` on My Jobs, Jobs and the calendar.
+6. **Warranty and tax on parts** (§7.34.5): `components/billing/warranty-length.tsx`, `ChargeLines::kindIds`.
+
+- Tests: `tests/Feature/December28/*`, `tests/js/close-match.test.ts`, `tests/browser/zzzz-december-26.spec.ts` (settlement)
+  and `zzzz-december-28.spec.ts` (360 and 412 px).
+- Screenshots: `docs/screenshots/december-28/*-{360,412}.png`.
+- Migrations, adding only: `2026_12_28_000100` … `000400`. The last one sets the owner's companies: labour 12 months, parts
+  3 months, no price threshold, a sentence in the warranty terms, PST on parts by default.
+- A calendar opened by a technician has no job search field, so it has no Filters there.
+- Next: deploy with `php artisan migrate`; the scheduler must run every minute (notices of corrections).
+
 # December 26 — Owner's task: cash with the technician and the settlement (done)
 
 1. **One ledger** (`cash_movements`, `CashLedger`): `collected` now goes to who has the cash; `follow` moves it with a

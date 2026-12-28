@@ -3,18 +3,20 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToCompany;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
- * A movement of the cash a person holds: collected from a customer (+), handed to the office (−), taken off a payout
- * (offset, −), or a reversal of an earlier movement (with the reason). Never deleted or edited.
+ * A movement of the cash a person holds: collected from a customer (+), handed to the office (−), kept by the
+ * technician with a payout (kept, −), a debt taken off a payout (offset, −; + pays cash back), or a reversal of an earlier movement (with the reason). Never deleted or edited.
  *
  * @property int $id
  * @property int $company_id
  * @property int $user_id The technician holding the cash
- * @property string $type collected, deposit, offset or reversal
+ * @property string $type collected, deposit, kept, offset or reversal
  * @property int $amount Signed, minor units
  * @property string $currency
  * @property Carbon $occurred_on
@@ -22,11 +24,12 @@ use Illuminate\Support\Carbon;
  * @property int|null $reverses_id
  * @property string|null $note
  * @property int|null $created_by
- * @property int|null $technician_payout_id The payout an offset belongs to
+ * @property int|null $technician_payout_id The payout a kept or offset entry belongs to
  * @property string|null $request_key The same tap sent twice is saved once
  * @property-read User $user
  * @property-read User|null $creator
  * @property-read Payment|null $payment
+ * @property-read Collection<int, CashMovementPart> $parts
  */
 class CashMovement extends Model
 {
@@ -35,6 +38,8 @@ class CashMovement extends Model
     public const COLLECTED = 'collected';
 
     public const DEPOSIT = 'deposit';
+
+    public const KEPT = 'kept';
 
     public const OFFSET = 'offset';
 
@@ -73,5 +78,15 @@ class CashMovement extends Model
     {
         // The payment of a deleted job too: CashOnHand leaves it out.
         return $this->belongsTo(Payment::class)->withTrashed();
+    }
+
+    /**
+     * The jobs the cash of this entry came from.
+     *
+     * @return HasMany<CashMovementPart, $this>
+     */
+    public function parts(): HasMany
+    {
+        return $this->hasMany(CashMovementPart::class);
     }
 }

@@ -11,6 +11,7 @@ use App\Rules\MoneyAmount;
 use App\Support\Billing\CostAccess;
 use App\Support\Billing\MoneyInput;
 use App\Support\Locale\Currencies;
+use App\Support\Payouts\PartBuyers;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Database\Eloquent\Model;
@@ -135,6 +136,8 @@ class DocumentRequest extends FormRequest
             'items.*.supplier' => ['nullable', 'string', 'max:150'],
             'items.*.unit' => ['nullable', 'string', 'max:20'],
             'items.*.unit_cost' => ['nullable', 'numeric', self::moneyRule($this->currency())],
+            // "Who paid" for the part: a technician's id, or null / "company".
+            'items.*.paid_by' => ['nullable'],
             'items.*.supplier_taxes' => ['nullable', 'array'],
             'items.*.supplier_taxes.*.tax_rate_id' => ['nullable', 'integer', Rule::exists('tax_rates', 'id')->where('company_id', currentCompany()->id)],
             'items.*.supplier_taxes.*.amount' => ['nullable', 'numeric', self::moneyRule($this->currency())],
@@ -204,6 +207,8 @@ class DocumentRequest extends FormRequest
             'bill_to_customer' => (bool) ($item['bill_to_customer'] ?? true),
             'warranty_value' => isset($item['warranty_value']) ? (int) $item['warranty_value'] : null,
             'warranty_unit' => $item['warranty_unit'] ?? null,
+            // Absent = unchanged, or the default of who enters the cost.
+            ...($costs && array_key_exists('paid_by', $item) ? ['paid_by_user_id' => PartBuyers::resolve($this->user(), $item['paid_by'])] : []),
             // Without access to costs these are left out, and the saved line keeps what it had.
             ...($costs ? [
                 'supplier' => $item['supplier'] ?? null,
