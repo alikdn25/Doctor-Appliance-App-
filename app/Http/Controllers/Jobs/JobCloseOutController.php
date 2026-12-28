@@ -135,7 +135,7 @@ class JobCloseOutController extends Controller
         // A part is paid: on to the next one, or back to Today with "Finish later".
         if ($left !== null) {
             if ($data['method'] !== 'later') {
-                return to_route('invoices.take-payment', $left);
+                return to_route('invoices.take-payment', ['invoice' => $left, 'part' => 1]);
             }
             $state = PaymentState::of($left);
             Inertia::flash('toast', ['type' => 'success', 'message' => __('charges.split.part_paid', ['paid' => $state['paid_formatted'], 'left' => $state['left_formatted']])]);

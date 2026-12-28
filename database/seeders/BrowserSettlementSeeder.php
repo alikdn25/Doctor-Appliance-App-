@@ -40,7 +40,8 @@ class BrowserSettlementSeeder extends Seeder
 
             $cash = $this->job($company, $tech, ['Henry', 'Lopez']);
             $this->invoice($cash, $owner, 31500);
-            $second = $this->job($company, $tech, ['Nora', 'Kim']);
+            // Its visit is still ahead at any hour of the day: a payment does not close the job.
+            $second = $this->job($company, $tech, ['Nora', 'Kim'], 1);
             $invoice = $this->invoice($second, $owner, 20000);
 
             file_put_contents(storage_path('framework/testing/browser-settlement.json'), json_encode([
@@ -52,10 +53,10 @@ class BrowserSettlementSeeder extends Seeder
     /**
      * @param  array{0: string, 1: string}  $name
      */
-    private function job(Company $company, User $tech, array $name): ServiceJob
+    private function job(Company $company, User $tech, array $name, int $daysAhead = 0): ServiceJob
     {
         $customer = Customer::factory()->for($company)->create(['first_name' => $name[0], 'last_name' => $name[1]]);
-        $day = now()->startOfDay();
+        $day = now()->startOfDay()->addDays($daysAhead);
 
         return ServiceJob::factory()->for(Property::factory()->for($customer))->withVisit($tech, [
             'scheduled_start' => $day->copy()->setTime(17, 0), 'scheduled_end' => $day->copy()->setTime(19, 0),

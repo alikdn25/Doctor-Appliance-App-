@@ -352,7 +352,7 @@ test('two people on one job: each has a grid with it, "Me" and a name show one s
         new_customer: {
             first_name: 'Toby',
             last_name: 'Together',
-            phone: '604 555 0177',
+            phone: '604 555 0179',
             email: 'toby@example.com',
             property: {
                 line1: '18 Team Street',
@@ -455,7 +455,7 @@ test('two people on one job: each has a grid with it, "Me" and a name show one s
         );
         await expect(
             card.locator('[data-test="contact-phone"]').first(),
-        ).toHaveText('+1 (604) 555-0177');
+        ).toHaveText('+1 (604) 555-0179');
         const button = (await card
             .locator('[data-test="whatsapp"]')
             .first()

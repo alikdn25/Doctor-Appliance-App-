@@ -188,10 +188,13 @@ test('the Owner closes the job for the technician and corrects the cash', async 
     await shoot(page, 'close-job');
     await sheet.getByLabel('Cash received').fill('300');
     await expect(sheet).toContainText('$15.00 stays unpaid');
-    for (const key of ['close-send-receipt', 'close-request-review'])
-        await page.locator(`[data-test="${key}"]`).click();
+    // A part only: no receipt or review yet, the rest is offered next.
+    await expect(page.locator('[data-test="close-send-receipt"]')).toBeHidden();
     await page.locator('[data-test="close-done"]').click();
-    await expect(sheet).toHaveCount(0);
+    await expect(page).toHaveURL(/\/take-payment/);
+    await expect(page.locator('[data-test="next-payment"]')).toContainText(
+        '$15.00',
+    );
 
     await page.goto(`/jobs/${ids.cash_job}`);
     const row = page.locator('[data-test="job-cash-row"]');

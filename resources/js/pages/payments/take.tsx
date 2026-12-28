@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import {
     ChargeReport,
@@ -44,6 +44,7 @@ type Props = ChargeScreen & {
 export default function TakePaymentPage(props: Props) {
     const t = useTrans();
     const { invoice } = props;
+    const { url } = usePage();
     const [report, setReport] = useState<ChargeReportValue>(emptyChargeReport);
     // "+ Add report": saved on the invoice after the payment, then the Paid screen (or back to the invoice).
     const leave = (paid: PaidResult, to = paid.paid_url) => {
@@ -81,6 +82,7 @@ export default function TakePaymentPage(props: Props) {
                     screen={props}
                     state={props.state}
                     checking={props.checking}
+                    afterPart={/[?&]part=1/.test(url)}
                     onPaid={(paid) => leave(paid)}
                     onLater={(state, last) =>
                         last

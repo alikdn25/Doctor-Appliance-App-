@@ -212,6 +212,7 @@ export function TakePayment({
     draft,
     checking: open = null,
     startSplit = false,
+    afterPart = false,
     onPaid,
     onLater,
     onNotCharged,
@@ -224,6 +225,8 @@ export function TakePayment({
     checking?: Checking | null;
     /** Opened by "Split payment". */
     startSplit?: boolean;
+    /** A part was just paid in Close job: "paid · left" with Next payment first. */
+    afterPart?: boolean;
     /** Everything is paid. */
     onPaid: (paid: PaidResult) => void;
     /** "Finish later" after a part, or "Done" with a payment link; `last` = the last payment taken here. */
@@ -241,7 +244,9 @@ export function TakePayment({
     const [state, setState] = useState(initial);
     const [last, setLast] = useState<PaidResult | null>(null);
     // After a part: what is paid and left, until "Next payment".
-    const [between, setBetween] = useState(false);
+    const [between, setBetween] = useState(
+        afterPart && initial.paid > 0 && initial.left > 0,
+    );
     const [split, setSplit] = useState(startSplit);
     /** The amount of this payment as typed; null = all that is left. */
     const [part, setPart] = useState<string | null>(null);

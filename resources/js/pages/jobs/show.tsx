@@ -1245,7 +1245,11 @@ export default function JobShow({
             {canTakePayment && (
                 <Button
                     variant="outline"
-                    className={jobButton}
+                    className={cn(
+                        jobButton,
+                        // With the amount left it needs the whole row.
+                        jobPayments?.open && 'col-span-2',
+                    )}
                     asChild
                     data-test="job-take-payment"
                 >

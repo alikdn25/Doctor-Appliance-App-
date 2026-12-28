@@ -254,7 +254,7 @@ test('a refund names its payment and is never more than it', function () {
 
 test('Close job with a part: not closed as paid, among the unpaid, no receipt; the last part closes it', function () {
     $this->actingAs($this->tech)->post(route('jobs.close-out', $this->job), ['token' => 'c1', 'method' => 'cash', 'cash_received' => '200.00', 'send_receipt' => true])
-        ->assertRedirect(route('invoices.take-payment', $this->invoice));
+        ->assertRedirect(route('invoices.take-payment', ['invoice' => $this->invoice, 'part' => 1]));
     expect($this->job->fresh()->status)->toBe(JobStatus::AwaitingPayment)->and($this->invoice->fresh()->balance)->toBe(30000);
     Mail::assertNothingOutgoing();
     // Sent twice: one payment.
